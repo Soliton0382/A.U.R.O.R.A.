@@ -277,3 +277,34 @@ def test_a_proposal_kept_from_before_that_publishes_often_is_never_shown_nor_app
     with pytest.raises(KeyError):
         A.apply(cfg, key, {"facebook"})
     assert sys_routines.get(cfg, r["id"])["schedule"]["times"] == ["08:30"]
+
+
+def test_c765_a_guess_a_move_late_for_its_own_result_and_a_copy_every_n_hours_are_not_shown():
+    """28 Nov: the three open proposals were a private-repository guess («è probabile»), the night's plan moved from
+    17:00 to 19:00 past its own «dark 18:30, start 19:00», and a camera agent every 4 hours beside a paused one."""
+    plan = _r("p", "Pianificazione riprese notturne", plugins=["astro"], at="17:00",
+              last_text="Dark time is 18:30-05:50. Start with the first target at 19:00.")
+    paused = {"id": "o", "title": "Monitoraggio dispositivi offline", "kind": "agent", "enabled": False,
+              "plugins": ["homeassistant"], "schedule": {"every": "hours", "hours": 4},
+              "goal": "Usa homeassistant states e segnala i dispositivi unavailable."}
+    news = _r("g", "Nuove issue", plugins=["github"], at="10:30", last_text="NIENTE")
+    reply = json.dumps([
+        {"action": "change", "routine": "g", "title": "Includi i privati", "why": "È probabile che ci siano repo privati.",
+         "change": {"goal": "cerca anche nei privati"}},
+        {"action": "change", "routine": "p", "title": "Alle 19", "why": "Previsioni migliori.",
+         "change": {"schedule": {"every": "custom", "times": ["19:00"], "group": "all"}}},
+        {"action": "change", "routine": "p", "title": "Alle 16", "why": "Più margine.",
+         "change": {"schedule": {"every": "custom", "times": ["16:00"], "group": "all"}}},
+        {"action": "new", "routine": None, "title": "Monitoraggio stato telecamera", "why": "È offline.",
+         "change": {"goal": "Controlla la telecamera con local_tapo check.", "title": "Monitoraggio stato telecamera",
+                    "plugins": ["local_tapo", "homeassistant"], "schedule": {"every": "hours", "hours": 4}}},
+    ])
+    llm = SimpleNamespace(complete=lambda *a, **k: SimpleNamespace(answer=reply))
+    out = A.review(llm, [plan, paused, news], [{"name": "astro"}, {"name": "github"}, {"name": "homeassistant"}])
+    assert [a["title"] for a in out] == ["Alle 16"]              # earlier is fine; the other three are not shown
+    assert A.same_job({"kind": "agent", "title": "Monitoraggio stato telecamera", "plugins": ["local_tapo", "homeassistant"],
+                       "schedule": {"every": "hours", "hours": 4}}, paused)
+    assert not A.same_job({"kind": "agent", "title": "Monitoraggio stato telecamera", "plugins": ["local_tapo"],
+                           "schedule": {"every": "hours", "hours": 6}}, paused)      # another period: not a copy
+    assert A.unsound({"action": "change", "routine": "p", "why": "ok",
+                      "change": {"schedule": {"every": "day", "at": "19:00"}}}, {"p": plan})

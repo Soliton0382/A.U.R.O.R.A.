@@ -110,7 +110,7 @@ SECURITY.md (encryption, ethics, AI Act), COMPATIBILITY.md (tested stack), ECOSY
 | senses | plugin `senses`: camera photo described by Aurora's vision, microphone transcribed locally (Whisper on a GPU with room, else the CPU: M204, 0.14 s a sentence); 📷 photo and 🎙️ dictation in the chat; devices chosen from a list | live (M35) |
 | knowledge sources | harvester per domain (off / a round / until exhausted) from arXiv, Normattiva (Akoma Ntoso, one passage per group of articles), Europe PMC, bioRxiv/medRxiv, Wikipedia, GitHub; licence kept with every text; certificate chains completed (AIA) | M43–M44, tests |
 | chat → services | a third route "tools": requests about connected services go to the agent with the plugins | M45 |
-| routines | 🔁 page: plugins' suggestions, tool or agent routines by aurora-rem, notify always / if any / if new, failures recorded and notified, documents linked | M46, M52, tests |
+| routines | 🔁 page: plugins' suggestions, tool or agent routines by aurora-rem, notify always / if any / if new, failures recorded and notified, documents linked; Aurora's proposals never from a guess, never late for the routine's own result, never a copy (C765) | M46, M52, M354, tests |
 | projects | 📁 page: local projects and GitHub repositories, clone, tree, files, history, sandboxed page preview, ask Aurora | M46 |
 | project terminal | 🖥️ a terminal in the project's cage (no network, only its folder, a pty: input() works), SSE + POST, 2 a user, idle/age limits | tests (project_term); live on prova-meteo through the API |
 | weather | plugin: now, forecast, morning report, alerts on sudden changes, MeteoAlarm warnings; coordinates never logged | M46, C65 |

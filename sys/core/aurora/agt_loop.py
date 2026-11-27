@@ -173,6 +173,9 @@ class Agent(AgentMakers, AgentReport):
         self.asked = False                                    # the owner's own words in the chat: their consent (C281)
         self.max_steps = int(self.cfg["AURORA_AGENT_MAX_STEPS"])
         self.max_min = float(self.cfg["AURORA_AGENT_MAX_MIN"])
+        # C768: the last calls are told how many are left (a lead's agent spent 40 calls in 1.7 min, never told, and
+        # its report_lead never came: at the cap the loop asks for a report without tools). 0: never said
+        self.countdown = 0
 
     def _model(self):
         """The model of the next step: the one the Models page gave the agent, the local one after private data."""
@@ -675,7 +678,10 @@ class Agent(AgentMakers, AgentReport):
                     self.reads.append((name, result[:1200]))
                 emit("tool.result", {"name": name, "ok": not result.startswith(("ERROR", "REFUSED")),
                                      "text": result[:1500]})
-                messages.append({"role": "tool", "content": agt_tools.clip(result)})
+                left = self.max_steps - steps
+                messages.append({"role": "tool", "content": agt_tools.clip(result) + (
+                    f"\n\n[{left} tool call{'s' if left != 1 else ''} left of {self.max_steps}: report now]"
+                    if self.countdown and left <= self.countdown else "")})
                 path = str(args.get("path", "")).removeprefix("./")
                 if path and name.endswith("read_file") and path in goal and not result.startswith(("ERROR", "REFUSED")):
                     # a source the goal names (C396: the paper's material cut to 400 characters, the model filled

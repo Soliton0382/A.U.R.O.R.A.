@@ -50,6 +50,11 @@ def test_the_worker_takes_one_lead_and_drops_one_it_cannot_close(cfg, monkeypatc
     st = W.state(cfg); st["started_at"] = 0; st["tries"]["7"] = W.TRIES; W.save(st, cfg)
     W.tick("owner")
     assert ("DELETE", "/leads/7") in asked and W.state(cfg)["last"][0]["result"] == "dropped"
+    assert "7" not in W.state(cfg)["tries"]                         # C766: the count goes with the drop
+    st = W.state(cfg); st["tries"]["7"] = W.TRIES; W.save(st, cfg)  # a count left by a worker before C766
+    asked.clear()
+    W.tick("owner")                                                 # the owner opened it again: a fresh try
+    assert ("DELETE", "/leads/7") not in asked and len(started) == 2 and W.state(cfg)["tries"]["7"] == 1
 
 
 def test_a_lead_run_is_kept_to_evidentia_local_and_stops_when_the_worker_is_switched_off(cfg, monkeypatch):
@@ -82,3 +87,32 @@ def test_a_lead_run_is_kept_to_evidentia_local_and_stops_when_the_worker_is_swit
     a = made["agent"]
     assert a.loop_tools == set() and a.local_only and a.between is not None
     assert made["on"] is False and made["off"] is True
+
+
+def test_c767_a_lead_run_s_steps_reach_its_case_file(cfg, monkeypatch):
+    """28 Nov: a claimed lead carries «case_id», the worker asked for «case»: no run's steps ever reached a case."""
+    from types import SimpleNamespace
+    import aurora.agt_loop as L
+    import sys
+    import aurora.api.core  # noqa: F401
+    core = sys.modules["aurora.api.core"]
+    monkeypatch.setattr(W.sys_config, "get", lambda: cfg)
+    cfg.path("AURORA_STATUS_DIR").mkdir(parents=True, exist_ok=True)
+    W.save({"on": True, "tries": {}, "last": []}, cfg)
+
+    class FakeAgent:
+        def __init__(self, *a, **k):
+            self.ledger = []
+
+        def run(self, goal, emit, run_id, context=""):
+            self.audit_sink({"tool": "search", "args": {"q": "x"}})
+            return SimpleNamespace(text="done")
+    monkeypatch.setattr(L, "Agent", FakeAgent)
+    monkeypatch.setattr(core, "pipeline", lambda: None)
+    monkeypatch.setattr(core, "plugin_host", lambda: None)
+    monkeypatch.setattr(core, "_runs", {})
+    asked = []
+    monkeypatch.setattr(W, "_ask", lambda m, p, b=None: asked.append((m, p, b)) or {"status": "cold"})
+    W._job({"id": 4, "what": "x", "token": "t", "case_id": "abcdef012345", "cases": ["abcdef012345"]}, "P")("q", lambda *a: None, "r1")
+    posts = [(p, b) for m, p, b in asked if m == "POST"]
+    assert posts and posts[0][0] == "/cases/abcdef012345/trace" and posts[0][1]["who"] == "lead worker #4"

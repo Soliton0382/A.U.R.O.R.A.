@@ -6036,3 +6036,13 @@ couriers or phone bills (Verizon 8, call detail 6, AT&T 3, tracking 3, FedEx 3, 
 — 0 of 25 wrong, which with 25 pages bounds the wrong ones below ~11 % (95 %). Not measured: the 4,733 kept pages with
 no bank named (bank statements whose bank the reader misses, or other kinds of account), the ties that are real
 transfers (lead 31 of the case is that sample).
+
+## M354 — Aurora's routine proposals checked against the routines (C765) (28 November 2026)
+
+The 3 proposals open on the 🔁 page, read with the 45 routines (37 on): 3 of 3 wrong — a guess (private
+repositories, «è probabile»), a move past the routine's own result (night plan two hours later, past the start of dark and of
+the first target its result named), a copy of a paused routine every 4 hours (`same_job` false before the fix: an «every n hours» routine
+had no time to compare). After the fix all 3 are dropped (guess, late move, copy of «Monitoraggio dispositivi
+offline»), and `same_job` over every pair of the 37 routines on gives 0 doubles (none before either): the fix adds no
+false pause to the code's checks. Not measured: how many of the proposals applied or dismissed before would the new
+checks have dropped (only the open ones are read by the API), and the hedge words' false refusals on future reviews.

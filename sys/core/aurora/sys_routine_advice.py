@@ -92,12 +92,47 @@ def same_job(a: dict, b: dict) -> bool:
     if a.get("kind") == b.get("kind") == "agent" and _plugins(a) and _plugins(a) == _plugins(b) and \
             _tools(a) & _tools(b):                         # two agents of the same plugins calling the same tool
         return True
-    when = _first(a["schedule"]) and _first(a["schedule"]) == _first(b["schedule"]) \
+    when = _when(a["schedule"]) and _when(a["schedule"]) == _when(b["schedule"]) \
         and _days(a["schedule"]) == _days(b["schedule"])
     pa, pb = _plugins(a), _plugins(b)
     if not pa or not pb:
         return bool(when) and len(_words(a) & _words(b)) >= 2
     return bool(when) and (pa <= pb or pb <= pa) and len(_words(a) & _words(b)) >= 1
+
+
+def _when(sch: dict) -> str:
+    """The time two routines are compared at: the first start, or the period of one «every n hours» (C765: those had no
+    time here, so an agent every 4 hours was never a copy of a paused one every 4 hours)."""
+    return _first(sch) or (f"every {sch.get('hours')}h" if sch.get("every") == "hours" else "")
+
+
+def _minutes(at: str) -> int:
+    h, m = map(int, at.split(":"))
+    return h * 60 + m
+
+
+HEDGE = re.compile(r"\b(probabil|presumibil|forse|probably|likely|perhaps|maybe)", re.I)
+CLOCK = re.compile(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b")
+
+
+def late_for(r: dict, change: dict) -> bool:
+    """C765: a change that moves a routine past a time its own last result names, between the old start and the new
+    one (28 Nov: the night's shooting plan moved two hours later, past the start of dark and of the first target its
+    result named: the plan would come when the night has begun). What a result is about is read only from its clock times."""
+    old, new = _first(r.get("schedule") or {}), _first(change.get("schedule") or {})
+    if not old or not new or _minutes(new) <= _minutes(old):
+        return False
+    named = {int(h) * 60 + int(m) for h, m in CLOCK.findall(str(r.get("last_text") or ""))}
+    return any(_minutes(old) < t <= _minutes(new) for t in named)
+
+
+def unsound(a: dict, by_id: dict) -> bool:
+    """C765: Aurora's proposal read from a guess («è probabile che…»: a GitHub search with a qualifier that does not
+    exist, for private repositories no result had shown) or moving a routine late for its own result."""
+    if HEDGE.search(str(a.get("why", ""))):
+        return True
+    r = by_id.get(a.get("routine"))
+    return bool(a.get("action") == "change" and r and late_for(r, a.get("change") or {}))
 
 
 def _later(at: str, minutes: int) -> str:
@@ -246,7 +281,8 @@ SYS_REVIEW = (
     "in a goal («invia sempre», «ogni mattina») is their wish, not a fault. A result that waits for the owner's approval "
     "(«⏳ … aspetta la tua approvazione») is the design: never a problem to fix. A routine that publishes on a social page "
     "(a post, a photo, a video) runs at most once a day: never make one more frequent, never a new one more than once "
-    "a day. Judge only by the last result as shown. "
+    "a day. Judge only by the last result as shown: never from a guess about what it does not show (no «probably»). A "
+    "routine that prepares something (a plan, a forecast) runs before the times its result names: never move it past them. "
     "Reply ONLY with a JSON list of "
     "objects: {{\"action\": \"change\"|\"pause\"|\"new\", \"routine\": the id (change, pause) or null (new), \"title\": a short "
     "Italian title, \"why\": one or two Italian sentences, \"change\": for change only the fields to change among goal, "
@@ -304,6 +340,8 @@ def _checked(a: dict, by_id: dict, every: dict | None = None, pub: dict[str, set
     pub = publishing_tools() if pub is None else pub
     if act not in ("change", "pause", "new") or not str(a.get("title", "")).strip():
         return None
+    if HEDGE.search(str(a.get("why", ""))):               # C765: from a guess, not from a result
+        return None
     out = {"action": act, "routine": rid, "title": str(a["title"])[:120], "why": str(a.get("why", ""))[:400]}
     try:
         if act in ("change", "pause"):
@@ -317,7 +355,7 @@ def _checked(a: dict, by_id: dict, every: dict | None = None, pub: dict[str, set
                 if not change:
                     return None
                 sys_routines.validate({**r, **change})
-                if too_often({**r, **change}, pub):
+                if too_often({**r, **change}, pub) or late_for(r, change):
                     return None
                 out["change"] = change
         else:
@@ -378,6 +416,9 @@ def current(cfg: sys_config.Config, ready: set[str]) -> dict:
             else float(now[a["routine"]].get("last_run") or 0) <= a.get("at", 0))]
     # C727: a proposal kept from before — never shown, so never applied — when it makes a publishing routine frequent
     kept = [a for a in kept if not _makes_too_often(a, now, pub)]
+    # C765: kept from before the checks of 28 Nov — a guess, a move late for the result, a copy of a routine (paused too)
+    kept = [a for a in kept if not unsound(a, now)
+            and not (a["action"] == "new" and _copy_of(a.get("change") or {}, now))]
     return {"items": code + kept, "reviewed": data.get("reviewed", 0)}
 
 

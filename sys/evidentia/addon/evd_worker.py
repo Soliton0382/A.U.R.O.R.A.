@@ -91,8 +91,11 @@ def tick(who) -> None:
     if not lead or not prompt:
         return
     tries = st["tries"].get(str(lead["id"]), 0)
+    if tries >= TRIES and any(x.get("lead") == lead["id"] and x.get("result") == "dropped" for x in st["last"]):
+        tries = 0                                      # C766: dropped here before, so the owner opened it again
     if tries >= TRIES:                                 # twice and not closed: dropped, said why, never a loop
         _ask("DELETE", f"/leads/{lead['id']}", {"why": f"Aurora's worker could not close it in {TRIES} tries"})
+        st["tries"].pop(str(lead["id"]), None)         # C766: a lead opened again starts from its first try
         st["last"] = ([{"lead": lead["id"], "at": time.time(), "result": "dropped"}] + st["last"])[:20]
         save(st, cfg)
         return
@@ -118,6 +121,7 @@ def _job(lead: dict, prompt: str):
         # 🛑 stops it, and so does switching the worker off on the 🔁 page (before: only the next tick)
         agent.cancelled = lambda: bool((_runs.get(run_id) or {}).get("cancel")) or not state(cfg).get("on")
         agent.max_steps, agent.max_min = STEPS, MINUTES
+        agent.countdown = STEPS - REPORT_BY               # C768: the last calls say how many are left
         goal = (f"{prompt}\n\nTHIS LEAD: number {lead['id']}, token {lead['token']}. Work it with the tools of "
                 f"Evidentia only, then close it with report_lead(lead={lead['id']}, token=\"{lead['token']}\", status, "
                 "summary, evidence). Do not open other leads unless the evidence asks for one (open_lead, parent). "
@@ -127,7 +131,7 @@ def _job(lead: dict, prompt: str):
         try:
             ans = agent.run(goal, emit, run_id, "Evidentia's lead worker: read only on the archive, report the lead.")
         finally:
-            hand_over(lead.get("case"), f"lead worker #{lead.get('id')}", trail)
+            hand_over(lead.get("case_id") or lead.get("case"), f"lead worker #{lead.get('id')}", trail)
         try:
             now = _ask("GET", f"/leads/{lead['id']}")
         except (httpx.HTTPError, ValueError):

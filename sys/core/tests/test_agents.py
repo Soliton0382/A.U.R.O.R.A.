@@ -561,3 +561,21 @@ def test_a_pdf_never_fetches_an_image_of_its_text(cfg):
     from aurora import doc_pdf
     page = doc_pdf.to_html("t", "![b](http://10.0.0.1/beacon?x=1)\n\ntext", "it", cfg)
     assert "<img" not in page
+
+
+def test_c768_the_last_calls_say_how_many_are_left(cfg):
+    """28 Nov: a lead's agent spent its 40 calls never told how many were left, and its report_lead never came."""
+    llm = FakeLLM([call("demo__read_log", n=i) for i in range(4)] + [call("finish", summary="fatto")])
+    agent = Agent(fake_pipeline(llm), cfg)
+    agent.host = FakeHost()
+    agent.max_steps, agent.countdown = 5, 2
+    agent.run("prova", lambda e, p: None, "run1")
+    results = [m["content"] for m in llm.seen[1:5]]
+    assert ["left of" in r for r in results] == [False, False, True, True]
+    assert results[2].endswith("[2 tool calls left of 5: report now]") and results[3].endswith("[1 tool call left of 5: report now]")
+    quiet = FakeLLM([call("demo__read_log"), call("finish", summary="ok")])
+    plain = Agent(fake_pipeline(quiet), cfg)
+    plain.host = FakeHost()
+    plain.max_steps = 2
+    plain.run("prova", lambda e, p: None, "run2")
+    assert all("left of" not in str(m["content"]) for m in quiet.seen)    # off by default
