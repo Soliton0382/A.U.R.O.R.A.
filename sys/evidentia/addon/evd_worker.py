@@ -91,8 +91,6 @@ def tick(who) -> None:
     if not lead or not prompt:
         return
     tries = st["tries"].get(str(lead["id"]), 0)
-    if tries >= TRIES and any(x.get("lead") == lead["id"] and x.get("result") == "dropped" for x in st["last"]):
-        tries = 0                                      # C766: dropped here before, so the owner opened it again
     if tries >= TRIES:                                 # twice and not closed: dropped, said why, never a loop
         _ask("DELETE", f"/leads/{lead['id']}", {"why": f"Aurora's worker could not close it in {TRIES} tries"})
         st["tries"].pop(str(lead["id"]), None)         # C766: a lead opened again starts from its first try

@@ -54,3 +54,12 @@ def test_a_protected_name_never_leaves_the_server_and_is_never_kept(tmp_path, mo
     why = out["refused"][0]["why"]                             # C769: what the page says, from the masked text
     assert why.startswith("the page does not say these words") and "Roe" not in why and "Jane" not in why
     assert "Roe" not in c.get(f"/cases/{cid}").text                                # the diary as served
+
+
+def test_c774_a_name_split_by_a_line_break_or_a_tab_never_leaves_in_json(monkeypatch):
+    """28 Nov, the audit: masked only after json.dumps, «Jane\\nDoe» was «Jane\\\\nDoe» and passed."""
+    from evidentia import api
+    monkeypatch.setattr(api, "_protected", lambda: ("jane roe",))
+    for said in ("Jane\nRoe", "Jane\tRoe", "Roe,\nJane", "Ms.\nRoe", "Jane\r\nA.\nRoe"):
+        body = api.JSONResponse({"text": said, "list": [said], said: 1}).body.decode()
+        assert "Roe" not in body and protect.MASK in body, said

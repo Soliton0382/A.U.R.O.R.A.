@@ -33,7 +33,7 @@ def _mesh(g: dict, n: int):
         return mesh.create_box(COMM, [[0.0, 0.0, 0.0], [g["w"], g["h"], g["d"]]], m, mesh.CellType.tetrahedron)
     import gmsh
     from dolfinx.io import gmshio
-    gmsh.initialize()
+    gmsh.initialize(readConfigFiles=False)            # C777: never a planted .gmshrc («System "…"» runs a shell)
     gmsh.option.setNumber("General.Terminal", 0)
     gmsh.model.add("m")
     outer = gmsh.model.occ.addDisk(0, 0, 0, g["r"], g["r"])

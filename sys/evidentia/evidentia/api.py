@@ -57,7 +57,25 @@ class JSONResponse(_PlainJSON):
     """Every answer of the server with the protected names masked, whatever handler made it (B24): passages, pages,
     quotes, subjects, the diary, the leads. The citations hold no name: they stay as they are."""
     def render(self, content) -> bytes:
-        return protect.names(super().render(content).decode("utf-8"), _protected()).encode("utf-8")
+        # C774 (28 Nov, the security audit): masked only after json.dumps, a name split by a line break or a tab
+        # («Jane\nDoe», common on scanned pages) was «Jane\\nDoe» in the JSON and the pattern's [\s.]+ no longer saw
+        # the gap — the name left the server. Every string (keys too: maps by name) is masked before it is dumped;
+        # the pass on the JSON stays as a second net.
+        ks = _protected()
+        rx = protect._rx(ks)
+        if rx is not None:
+            content = _masked(content, rx)
+        return protect.names(super().render(content).decode("utf-8"), ks).encode("utf-8")
+
+
+def _masked(x, rx):
+    if isinstance(x, str):
+        return rx.sub(protect.MASK, x)
+    if isinstance(x, dict):
+        return {(_masked(k, rx) if isinstance(k, str) else k): _masked(v, rx) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_masked(v, rx) for v in x]
+    return x
 
 
 def _cases():
@@ -397,10 +415,15 @@ async def lead_claim(request: Request):
 
 async def lead_report(request: Request):
     body = await _json(request)
+    from starlette.concurrency import run_in_threadpool
+
+    def work():                                       # C775: the pages' checks off the event loop (one report of 30
+        return leads.report(_cases(), _ro("corpus.db"), int(request.path_params["lid"]),   # lines held every request)
+                            str(body.get("token", "")), str(body.get("status", "")),
+                            protect.answer(str(body.get("summary", "")), _protected()),
+                            body.get("evidence") or [], mask=lambda t: protect.names(t, _protected()))
     try:
-        out = leads.report(_cases(), _ro("corpus.db"), int(request.path_params["lid"]), str(body.get("token", "")),
-                           str(body.get("status", "")), protect.answer(str(body.get("summary", "")), _protected()),
-                           body.get("evidence") or [], mask=lambda t: protect.names(t, _protected()))
+        out = await run_in_threadpool(work)
         return JSONResponse(out)
     except KeyError:
         return _err(404, "no such lead")

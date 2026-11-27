@@ -428,6 +428,11 @@ def main() -> int:
                 h.round()
                 kno_harvest.set_status(cfg, last_round=time.time())
             elif c["cmd"] == "batch":
+                # C776: a batch from the routines' readings (N154) waits for the harvest being on and the disk's room;
+                # the owner's own batch from the page goes as before
+                if c.get("origin") == "reading" and (not cfg["AURORA_HARVEST_ENABLED"] or disk_low() is not None):
+                    log.info("a reading's batch not taken: harvest off or the disk low")
+                    continue
                 h.batch(c.get("ids", []), c["id"])
             elif c["cmd"] == "wake":                      # the owner changed the domains: look again now
                 next_round = time.time()

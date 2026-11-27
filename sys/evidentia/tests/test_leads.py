@@ -67,7 +67,7 @@ def test_a_quote_is_kept_as_the_page_writes_it(tmp_path, monkeypatch, pdfs):
         kept, refused = leads.check(corpus, [{"doc": "ABCD:ABCD00000001", "page": 1, "quote": wrote}])
         assert not refused and kept[0]["quote"] in page, wrote
     kept, refused = leads.check(corpus, [{"doc": "ABCD:ABCD00000001", "page": 1, "quote": "Wire transfer " * 5000}])
-    assert not kept and "at most" in refused[0]["why"] and len(refused[0]["quote"]) < 100   # refused unread
+    assert not kept and "at most" in refused[0]["why"] and "quote" not in refused[0]   # refused unread, never echoed (C775)
 
 
 def test_the_owner_reopens_a_lead_closed_cold(tmp_path, monkeypatch, pdfs):
@@ -267,3 +267,17 @@ def test_c769_a_refused_quote_is_told_the_longest_part_its_page_says(tmp_path, m
     why = bad.json()["refused"][0]["why"]
     assert bad.status_code == 422 and why.startswith("the page does not say these words; ")
     assert "«Flight N908JE from Teterboro" in why                         # the page's own characters, to copy
+
+
+def test_c775_a_refusal_names_the_line_never_the_agent_s_quote(tmp_path, monkeypatch, pdfs):
+    """28 Nov, the audit: an echoed quote went out through the mask — it told whether a name written in it is protected."""
+    c = setup(tmp_path, monkeypatch, pdfs)
+    case = c.post("/cases", json={"title": "Voli"}).json()["id"]
+    c.post(f"/cases/{case}/leads", json={"what": "Where did flight N908JE leave from", "agent": "sniper"})
+    work = c.post("/leads/claim", json={"worker": "w1"}).json()
+    ev = [{"doc": "ABCD:ABCD00000001", "page": 2, "quote": "Flight N908JE from Miami with Mister Nobody"},
+          {"doc": "ABCD:ABCD00000001", "page": 99, "quote": "Flight N908JE from Teterboro"}]
+    bad = c.post(f"/leads/{work['lead']['id']}/report", json={"token": work["lead"]["token"], "status": "done",
+                                                              "summary": "s" * 30, "evidence": ev}).json()
+    assert [r["line"] for r in bad["refused"]] == [0, 1] and not any("quote" in r for r in bad["refused"])
+    assert "Mister Nobody" not in str(bad)

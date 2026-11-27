@@ -9,7 +9,7 @@
 .chat-tabs[hidden] { display: none; }
 /* C772: a drawer under the top bar — the row slides up, a small tab stays to open it again */
 .chat-tabs { position: relative; padding-bottom: 0; }
-.chat-tabs .chat-tabs-row { margin: 0 0 .15rem; overflow: hidden; max-height: 6rem; opacity: 1;
+.chat-tabs .chat-tabs-row { justify-content: center; margin: 0 0 .15rem; overflow: hidden; max-height: 6rem; opacity: 1;
   transition: max-height .25s ease, opacity .2s ease, margin .25s ease; }
 .chat-tabs.closed .chat-tabs-row { max-height: 0; opacity: 0; margin: 0; }
 .chat-tabs-handle { display: block; margin: 0 auto; padding: .05rem .9rem .15rem; min-height: 0; font-size: .8rem; line-height: 1.2;
@@ -17,7 +17,9 @@
   backdrop-filter: blur(10px); cursor: pointer; }
 .chat-tabs-handle:hover, .chat-tabs-handle:focus-visible { color: var(--text); border-color: var(--accent); }
 /* The whole window: messages keep a readable width inside it, the scrollbar sits at the window edge. */
-.conversation { display: flex; flex-direction: column; height: 100%; padding: 0 0 max(.8rem, env(safe-area-inset-bottom)); }
+/* C770: the bottom inset capped — the phone app reported its navigation bar (drawn outside the page) as one, a
+   strip of 40 px under the box */
+.conversation { display: flex; flex-direction: column; height: 100%; padding: 0 0 max(.6rem, min(env(safe-area-inset-bottom), 1.2rem)); }
 .messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .8rem;
   padding: .8rem clamp(.8rem, 4vw, 3rem) 1rem; scrollbar-width: thin; scrollbar-color: rgba(122,162,255,.25) transparent; }
 .messages::-webkit-scrollbar { width: 6px; }
@@ -63,7 +65,9 @@ details.thought pre, pre.facts { white-space: pre-wrap; font: .78rem/1.4 var(--m
 .msg.user .chip img { width: 7rem; height: auto; max-height: 9rem; }
 .chip .x { padding: 0 .35rem; border: 0; background: none; font-size: 1rem; }
 .conversation.drop { outline: 2px dashed var(--accent); outline-offset: -6px; border-radius: var(--radius); }
-@media (max-width: 820px) { .msg.aurora { min-width: 0; } .msg { max-width: 96%; } }
+/* C770 bis (owner, 28 Nov: «è ancora decentrata»): on a phone Aurora's messages take the column's whole width, the
+   composer's own margins — before they shrank to their text and sat on the left, the box below them full width */
+@media (max-width: 820px) { .msg.aurora { min-width: 0; align-self: stretch; max-width: none; } .msg { max-width: 96%; } }
 .activity { align-self: center; display: flex; gap: .45rem; align-items: baseline; font-size: .8rem; color: #b9c4dc;
   background: rgba(14, 18, 28, .6); border: 1px solid var(--line); border-radius: 999px; padding: .2rem .8rem; max-width: 92%; }
 .activity .meta { color: var(--muted); font-size: .72rem; }

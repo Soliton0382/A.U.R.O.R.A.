@@ -526,3 +526,16 @@ The level B exemption and the private-cloud consent carry root's revocation numb
 signed into their message: `sudo aurora-root revoke` raises it, and a copy put back by Aurora's account no longer
 verifies. The phone app is built only from the owner's signed sources, with tools and a key nobody else may write
 (sys/app/build.py refuses otherwise): a misled Aurora can neither change the app nor a program of its build.
+
+## The security audit of 28 Nov (after N154, N155, C763–C773)
+
+Three reviewers, each given the code and not my conclusions (read only): the fem plugin; the readings, the agent's
+last call, the leads' worker and the routines' advice; Evidentia's leads and money, the web UI's changes and the
+access map. Fixed the same day: C774 (protected names split by a line break left Evidentia: masking before the JSON
+is written), C775 (a refusal no longer echoes a quote; the closest words capped; the report off the event loop),
+C776 (readings: no link followed, no page text written into a project, the admin's routines alone feed the
+harvester, a lock; the C766 reset retracted; the last call stops on 🛑), C777 (fem: the solver in an empty folder of
+its own, gmsh without config files, cells and memory capped, the formula read as a tree). Left open with their
+plan: C778 (the unsalted label of a private person in 💰), C779 (an old «plugin:fem» rule read as the Projects
+feature's). Checked and sound by the reviewers: the formula's words, project names, the SVG and markdown (no
+script), the web UI's DOM (text only), SQL (parameters), the agent's last call goes through the same gates as any call.

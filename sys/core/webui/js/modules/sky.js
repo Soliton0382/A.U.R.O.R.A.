@@ -50,13 +50,15 @@ export default {
     let thinking = false, nextHole = 0, ringGlow = 0, raf = 0, last = performance.now();
 
     function layout() {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
-      // C770: the slot's own box (fixed, inset 0), not innerWidth/innerHeight: in the phone app those were 92 % of
-      // the screen, the sky stopped short on the right and at the bottom and the face sat left of the middle
-      const box = root.getBoundingClientRect();
-      W = Math.round(box.width) || innerWidth; H = Math.round(box.height) || innerHeight;
+      // C770: the sky fills its slot (fixed, inset 0) by percentage and draws in the slot's own units. R1 (28 Nov): the
+      // phones' «html { zoom: .92 }» — innerWidth (and then getBoundingClientRect) given back as the canvas's width
+      // were shrunk by the zoom a second time: the sky stopped at 92 % on the right and at the bottom, the face sat
+      // left of the middle. The backing store follows the real pixels (the box on the screen × devicePixelRatio).
+      canvas.style.display = "block"; canvas.style.width = "100%"; canvas.style.height = "100%";
+      W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
+      const shown = canvas.getBoundingClientRect();
+      const dpr = Math.min(devicePixelRatio || 1, 2) * ((shown.width / W) || 1);   // the zoom, measured
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       cx = W / 2; cy = H * 0.45;
       R = Math.min(W, H) * (W < 820 ? 0.34 : 0.27);

@@ -51,10 +51,13 @@ def test_the_worker_takes_one_lead_and_drops_one_it_cannot_close(cfg, monkeypatc
     W.tick("owner")
     assert ("DELETE", "/leads/7") in asked and W.state(cfg)["last"][0]["result"] == "dropped"
     assert "7" not in W.state(cfg)["tries"]                         # C766: the count goes with the drop
-    st = W.state(cfg); st["tries"]["7"] = W.TRIES; W.save(st, cfg)  # a count left by a worker before C766
     asked.clear()
     W.tick("owner")                                                 # the owner opened it again: a fresh try
     assert ("DELETE", "/leads/7") not in asked and len(started) == 2 and W.state(cfg)["tries"]["7"] == 1
+    st = W.state(cfg); st["started_at"] = 0; st["tries"]["7"] = W.TRIES; W.save(st, cfg)   # C776: twice again
+    asked.clear()
+    W.tick("owner")
+    assert ("DELETE", "/leads/7") in asked and len(started) == 2      # dropped, never claimed again and again
 
 
 def test_a_lead_run_is_kept_to_evidentia_local_and_stops_when_the_worker_is_switched_off(cfg, monkeypatch):

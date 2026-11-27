@@ -38,6 +38,7 @@ def test_a_routine_s_reading_is_kept_queued_and_linked_never_to_a_reserved_proje
     assert [c for c in kno_harvest.take(cfg) if c["cmd"] == "batch"][0]["ids"] == e["arxiv"]
     line = (base / "termomagnetico" / "novita.md").read_text(encoding="utf-8")
     assert "arXiv:2611.01234" in line and "https://doi.org/10.1103/PhysRevB.110.064401" in line and "«📘 Post di scienza»" in line
+    assert "gadolinio" not in line                                              # C776: never the page's words
     assert not (base / "elica-chirale" / "novita.md").exists()                  # reserved
     assert not (base / "_vecchio-termomagnetico" / "novita.md").exists()        # archived
     assert not (base / "stellarator-chirale" / "novita.md").exists()            # one word is not enough
@@ -92,3 +93,25 @@ def test_only_reading_tools_and_reading_routines_make_readings(cfg):
                                    ("facebook__list_posts", "post https://facebook.com/p/1")])
     sys_routines.record(cfg, "fb", "⏳ Proposto, non ancora fatto: facebook.publish_post", True, reads=R.reads_of(agent))
     assert [r["links"] for r in R.recent(cfg)] == [["https://phys.org/news/voyager.html"]]
+
+
+def test_c776_a_linked_file_or_folder_is_never_followed_and_only_the_admin_feeds_the_harvester(cfg, tmp_path):
+    import os
+    base = _projects(cfg)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep\n")
+    os.symlink(outside, base / "termomagnetico" / "novita.md")
+    (base / "gadolinio-termomagnetico").symlink_to(base / "termomagnetico")         # a linked project folder: skipped
+    e = R.seen(cfg, {"id": "r1", "title": "x"}, ITEM)
+    assert e["projects"] == [] and outside.read_text() == "keep\n"       # the link not written through, the reading kept
+    many = " ".join(f"arXiv:2611.{10000 + i}" for i in range(50)) + " 10." + "1" * 5 + "/" + "a" * 500
+    f = R.found(many)
+    assert len(f["arxiv"]) == R.MAX_IDS and f["doi"] == []
+
+
+def test_c776_a_user_s_routine_never_feeds_the_shared_harvester(cfg, monkeypatch):
+    from aurora import sys_log
+    monkeypatch.setattr(sys_log, "admin_name", lambda c: "ada")
+    monkeypatch.setattr(type(cfg), "user", property(lambda self: "bob"), raising=False)
+    e = R.seen(cfg, {"id": "r1", "title": "x"}, "arXiv:2611.01234")
+    assert e["queued"] is False and not [c for c in kno_harvest.take(cfg) if c["cmd"] == "batch"]

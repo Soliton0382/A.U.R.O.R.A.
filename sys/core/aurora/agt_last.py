@@ -32,7 +32,13 @@ TOKENS = 3000      # lead 28 (28 Nov): two last turns without a call that parsed
 def last_call(agent, messages: list, index: dict, emit, run_id: str, sep: str, turns: int = 2) -> bool:
     """True when the owed call ran and was taken."""
     tool = agent.last_call.split(sep)[-1]
+    full = agent.last_call if sep in agent.last_call else ""
     for _ in range(turns):
+        # C776 (the audit): 🛑 and the worker's «off» stop these turns too; the owner's question goes first
+        if getattr(agent, "cancelled", None) and agent.cancelled():
+            return False
+        if getattr(agent, "between", None):
+            agent.between()
         hint = str(getattr(agent, "last_call_hint", "") or "")
         messages.append({"role": "user", "content": ASK.format(tool=tool) + (" " + hint if hint else "")})
         try:
@@ -50,7 +56,7 @@ def last_call(agent, messages: list, index: dict, emit, run_id: str, sep: str, t
             except ValueError:
                 continue
             name = agt_tools.full_name(str(call.get("name", "")), index, sep, getattr(agent, "builtin_names", ()))
-            if name.split(sep)[-1] == tool and name in index:
+            if name in index and (name == full if full else name.split(sep)[-1] == tool):
                 picked = (name, dict(call.get("arguments") or {}))
                 break
         if picked is None:                           # what it wrote instead, for whoever reads the run

@@ -105,7 +105,7 @@ SECTIONS = ("reasoning", "planning", "honesty", "refusal", "context", "repair", 
 OPT_IN = ("lean",)                                      # cloud proofs (up to 3 attempts each): only with --only lean
 
 
-STEPS = ("grid.rule", "think")
+STEPS = ("grid.rule", "think", "compute.program", "compute.run", "tool.call")   # 28 Nov: which went through a tool
 
 
 def ask(q: str, quote: str = "", roles: dict | None = None, lessons: bool = False) -> dict:
@@ -121,7 +121,7 @@ def ask(q: str, quote: str = "", roles: dict | None = None, lessons: bool = Fals
                 continue
             e = json.loads(line[6:])
             if e["event"] in STEPS:                      # the steps a benchmark reads back (D4: the grid's rule)
-                steps.append({"event": e["event"], **{k: e["payload"].get(k) for k in ("ok", "attempt", "why", "used")
+                steps.append({"event": e["event"], **{k: e["payload"].get(k) for k in ("ok", "attempt", "why", "used", "name", "exit")
                                                       if k in (e.get("payload") or {})}})
             if e["event"] == "answer.final":
                 final = e["payload"]

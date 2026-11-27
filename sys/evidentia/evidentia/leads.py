@@ -190,6 +190,16 @@ def _on_page(page_text: str, flat_quote: str) -> str | None:
     return page_text[where[at]:where[at + len(flat_quote) - 1] + 1]
 
 
+# C775 (28 Nov, the audit): a refusal names the line, its document and page — never the agent's own quote back, which
+# went out through the mask and told whether a name it wrote is a protected one; the page's closest words for the
+# first NEAR_MAX refused lines only, on pages up to NEAR_PAGE characters (an adversarial quote took 1.35 s on 50 k)
+NEAR_MAX, NEAR_PAGE = 5, 30000
+
+
+def _said(i: int, e: dict) -> dict:
+    return {"line": i, "doc": str(e.get("doc", ""))[:80], "page": e.get("page")}
+
+
 def _closest(page_text: str, flat_quote: str) -> str | None:
     """C769: the longest stretch of the quote the page does say, in the page's own characters, when it is a quote
     itself (QUOTE_MIN characters, QUOTE_WORDS words): told back with the refusal, so the agent can copy it (28 Nov:
@@ -224,23 +234,24 @@ def check(corpus, evidence: list, mask=None) -> tuple[list[dict], list[dict]]:
     mask = mask or (lambda t: t)
     from . import search
     kept, refused = [], []
-    for e in evidence[:MAX_EVIDENCE] if isinstance(evidence, list) else []:
+    near_left = NEAR_MAX
+    for i, e in enumerate(evidence[:MAX_EVIDENCE] if isinstance(evidence, list) else []):
         e = e if isinstance(e, dict) else {}
         doc, quote, note = str(e.get("doc", "")), str(e.get("quote", "")).strip(), str(e.get("note", ""))[:400]
         if len(quote) > 2 * QUOTE_MAX:                    # 50,000 characters are not a quote: refused unread (B17)
-            refused.append({"doc": doc, "page": e.get("page"), "quote": quote[:80] + "…",
+            refused.append({"line": i, "doc": doc, "page": e.get("page"),
                             "why": f"quote: at most {QUOTE_MAX} characters"})
             continue
         try:
             n = int(e.get("page"))
         except (TypeError, ValueError):
-            refused.append({**e, "why": "page: a number"})
+            refused.append({**_said(i, e), "why": "page: a number"})
             continue
         flat = _flat(quote)
         words = re.findall(r"\w+", flat)
         if not (QUOTE_MIN <= len(flat) <= QUOTE_MAX and len(words) >= QUOTE_WORDS and
                 any(len(w) >= 5 or any(ch.isdigit() for ch in w) for w in words)):
-            refused.append({**e, "why": f"quote: {QUOTE_WORDS} words or more ({QUOTE_MIN}–{QUOTE_MAX} characters), "
+            refused.append({**_said(i, e), "why": f"quote: {QUOTE_WORDS} words or more ({QUOTE_MIN}–{QUOTE_MAX} characters), "
                                         "copied from the page, not only common words"})
             continue
         doc = _whole_doc(corpus, doc)
@@ -248,12 +259,16 @@ def check(corpus, evidence: list, mask=None) -> tuple[list[dict], list[dict]]:
         held = None if p is None else _on_page(mask(p["text"] or ""), flat)
         if p is None:
             pages = _pages(corpus, doc)
-            refused.append({**e, "why": ("no such document: write it as collection:number, as the tools give it "
+            refused.append({**_said(i, e), "why": ("no such document: write it as collection:number, as the tools give it "
                                          "(e.g. ABCD:ABCD01234567)") if pages is None else
                                         f"no such page: {doc} has pages 1–{pages}"})
         elif held is None:
-            near = _closest(mask(p["text"] or ""), flat)            # C769: what the page does say, to copy
-            refused.append({**e, "why": "the page does not say these words" + (
+            page_text = mask(p["text"] or "")
+            near = None
+            if near_left > 0 and len(page_text) <= NEAR_PAGE:        # C775: a few, on pages of a sane size
+                near_left -= 1
+                near = _closest(page_text, flat)                     # C769: what the page does say, to copy
+            refused.append({**_said(i, e), "why": "the page does not say these words" + (
                 f"; the longest part it says word for word: «{near}» — quote only words in a row like that, no "
                 "pieces joined" if near else "")})
         else:

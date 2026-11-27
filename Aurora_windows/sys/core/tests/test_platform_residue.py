@@ -19,6 +19,7 @@ LINUX_ONLY = re.compile(r'"systemctl"|\bfcntl\b|/proc/|"nvidia-smi"|import pwd|o
                         r'v4l2|/dev/video|\.venv/bin|journalctl|"sudo"|/usr/share/dict|/dev/null')
 WORDS_ALLOWED = {
     ("sys_approvals.py", "fcntl"): "C573: guarded — imported inside, an ImportError (Windows) leaves the thread lock only",
+    ("kno_reading.py", "fcntl"): "C776: guarded — imported inside, an ImportError (Windows) writes without the file lock",
     ("sys_config.py", "import pwd"): "guarded: Windows takes getpass (FILES)",
     ("sys_bugreport.py", '"nvidia-smi"'): "the driver's version in a bug report; not found = «not measured» everywhere",
     ("system.py", "/proc/"): "C389: the API's own memory for the owner's diagnosis; no /proc = «not available on this system»",

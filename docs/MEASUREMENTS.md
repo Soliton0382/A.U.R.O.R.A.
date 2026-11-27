@@ -6058,8 +6058,9 @@ allowed: 2-D n 64 P3 (32 768 fine triangles) in 2.3 s, 3-D n 12 P2 (82 944 tetra
 (< 60 and < 180). The run's own estimate (fine − coarse) against the coarse mesh's true error: 0.94× (P2) and 0.75×
 (P1), within 0.3–3×. Through the tool itself (a 0.2 × 0.1 m steel plate, 10⁵ W/m³, 80 and 20 °C sides, 500 W/m²
 out of the top): the fluxes out sum to 1998.5 W/m against the 2000 generated (0.07 %), the top's 98.3 ± 1.7 against
-100. Not measured: the plugin through the agent and the cage (it needs the owner's «on» on the plugins page), a
-magnetostatic case against an exact field, the 3-D case's memory.
+100. Through the agent and the plugin's cage (local model, remember false, the project prova-pubblica): the exact case
+right — u(½,½) 1.00001, mean 0.405281, change 2.1e-4 — at the 7th call, 6 refused for their spelling (C773, fixed).
+Not measured: a magnetostatic case against an exact field, the 3-D case's memory, the calls after C773.
 
 ## M356 — What the routines read, on the real routines (N154, phase 1) (28 November 2026)
 
