@@ -64,3 +64,32 @@ def test_the_ocr_s_ways_of_writing_one_company_are_one():
     assert m["NYSO LLC"] == m["NVSG LLC"] == "NYSG LLC"
     assert m["ZORRO DEVELOPMENT CORPORATIO"] == "ZORRO DEVELOPMENT CORP" and m["J EPSTEIN A CO"] == "J EPSTEIN & CO"
     assert m["KETTLE LLC"] == "KETTLE LLC" and m["MAX FOUNDATION"] == "MAX FOUNDATION"     # different ones stay apart
+
+
+def test_a_courier_s_or_a_phone_company_s_account_is_not_a_bank_s():
+    """C763: two companies «shared» three accounts that were their courier's; phone bills gave the line as an account."""
+    courier = "FedEx Invoice Account Number 123456789 Ship Date 03/14/2005 Shipper GOTHAM HOLDINGS LLC Recipient ACME LLC"
+    phone = "Cingular Wireless Account Number 9876543210 CALL DATE NUMBER CALLED 03/14/2005"
+    assert M.not_a_bank_page(courier, {"account"}, []) and M.not_a_bank_page(phone, {"account"}, [])
+    wire = "FedEx overnight. WIRE TRANSFER BENEFICIARY: Gotham Holdings LLC ACCOUNT 123456789"
+    assert not M.not_a_bank_page(wire, {"account"}, [])                       # a bank's words: kept
+    assert not M.not_a_bank_page(courier, {"account", "aba"}, [])               # a bank code: kept
+    assert not M.not_a_bank_page(courier, {"account"}, ["JPMorgan Chase Bank"])  # a bank named: kept
+    statement = "Premier Checking Primary Account Number: 739-123456 Page 6 of 9"
+    assert not M.not_a_bank_page(statement, {"account"}, [])                    # no courier or phone: kept
+
+
+def test_the_courier_s_page_makes_no_tie(tmp_path):
+    from evidentia import store
+    store.create(tmp_path)
+    c, f = store.connect(tmp_path, "corpus.db"), store.connect(tmp_path, "findings.db")
+    c.executemany("INSERT INTO pages(doc, page, text, chars, source) VALUES ('X:1', ?, ?, 99, 'pdf')",
+                  [(1, "FedEx Invoice Account Number 123456789 Shipper GOTHAM HOLDINGS LLC"),
+                   (2, "WIRE BENEFICIARY: Gotham Holdings LLC ACCOUNT 11112222")])
+    f.executemany("INSERT INTO identifiers(kind, value, valid, doc, page, start, end) VALUES (?,?,1,'X:1',?,0,0)",
+                  [("account", "123456789", 1), ("account", "11112222", 2)])
+    c.commit(); f.commit()
+    db = M.open_db(tmp_path)
+    out = M.run(c, f, say=lambda m: None, out=db)
+    assert out["pages"] == 1 and out["not_bank"] == 1
+    assert [a["account"] for a in M.report(db)["accounts"]] == ["…2222"]

@@ -5983,6 +5983,10 @@ medicine and psychology («exhaust»), a disk floor of 100 GB. Counted from the 
 H6 failed as measured; one thing was not as on 26 Nov: the OCR of C751 ran with 10 processes (nice 5) while the chat was
 measured. Not measured: the latency with the OCR ended, which part of the +59 % is the harvester's.
 
+Measured again on 28 Nov, the OCR ended (M352), the harvester running, the same 5 invented questions (remember false):
+16.79, 18.24, 7.07, 13.97, 18.82 s, median **16.79 s against 16.77 s (+0.1 %)**: H6 ✅ — the +59 % was the OCR's, not
+the harvester's. Not measured: more than 5 questions, the latency during a harvester burst.
+
 ## M351 — 💰 Segui i soldi, the first full run (N171, C759) (27 November 2026)
 
 Measured on the owner's archive, while the OCR of C751 ran (10 processes):
@@ -5997,3 +6001,38 @@ Measured on the owner's archive, while the OCR of C751 ran (10 processes):
 
 What a tie is: co-occurrence on a page, not a transfer. Not measured: how many ties are real transfers (needs reading
 a sample of pages by hand), the fields missed on pages whose OCR is poor, the precision of the signer/company split.
+
+## M352 — The OCR of the scanned PDF pages, whole (C751) (28 November 2026)
+
+The 135,658 pages of M347, read in two runs (the first stopped after 25,500, the second went on from there):
+
+| quantity | measured |
+|---|---|
+| pages read | 135,658 of 135,658 (0 left) |
+| pages that gave text | 14,511 (10.7 %): 4,036 in the first run, 10,475 in the second |
+| pages failed | 0 |
+| the second run | 110,158 pages in 35,503 s (9 h 52 min), 3.1 pages a second, 10 workers, nice 5 |
+| the first run | 1.9 pages a second while the backup and the owner's copy to the NAS ran |
+| 💰 Segui i soldi again, after | 21,720 money pages (+5), 5,855 names and accounts (+1), 15,082 ties (+1), 6.2 s |
+
+The new text carries almost no account, ABA, BIC or IBAN: the scans are mostly photos, letters and blank pages. Not
+measured: the OCR's quality on the 14,511 pages (no hand sample), how much of the new text the search finds (its
+vectors were made after, with Aurora's GPUs freed: block 40 again, 57,159 passages in 468 s, 122 a second on one GPU;
+no Evidentia search reads the vectors yet), the 89 % without text — photos or pages Tesseract cannot read.
+
+## M353 — 💰 Segui i soldi without couriers' and phone companies' accounts (C763) (28 November 2026)
+
+| quantity | before (M352) | after |
+|---|---|---|
+| money pages | 21,720 | 15,429 (6,291 left out) |
+| names and accounts | 5,855 | 4,860 |
+| ties | 15,082 | 13,391 |
+| time | 6.2 s | 8.0 s |
+
+Of the 21,720 pages, 11,024 had no bank on them; of those, 1,565 carried a courier's words. The pair of companies
+with 3 «shared accounts» found by the first lead to be courier accounts is gone from the report; two of the six most
+seen «accounts» (891 and 739 pages) were phone lines and are gone. 25 left-out pages drawn at random (seed 11): 25
+couriers or phone bills (Verizon 8, call detail 6, AT&T 3, tracking 3, FedEx 3, Cingular 2), none with a word of money
+— 0 of 25 wrong, which with 25 pages bounds the wrong ones below ~11 % (95 %). Not measured: the 4,733 kept pages with
+no bank named (bank statements whose bank the reader misses, or other kinds of account), the ties that are real
+transfers (lead 31 of the case is that sample).

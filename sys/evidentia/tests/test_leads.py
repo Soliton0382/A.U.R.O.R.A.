@@ -38,7 +38,7 @@ def test_a_lead_is_chased_once_and_its_evidence_reaches_every_case(tmp_path, mon
                                                             "evidence": ev}).status_code == 409
     bad = c.post(f"/leads/{lead['id']}/report", json={"token": token, "status": "done", "summary": "s" * 30,
                                                        "evidence": ev[1:]})
-    assert bad.status_code == 422 and {r["why"] for r in bad.json()["refused"]} == \
+    assert bad.status_code == 422 and {r["why"].split(":")[0] for r in bad.json()["refused"]} == \
         {"the page does not say these words", "no such page"}                                  # nothing that holds
     out = c.post(f"/leads/{lead['id']}/report", json={"token": token, "status": "done", "evidence": ev,
                                                        "summary": "It left from Teterboro, says page 2."}).json()
@@ -238,3 +238,18 @@ def test_the_next_page_of_a_search_never_shows_a_hit_of_the_first(tmp_path, monk
         page = search.search(corpus, "ledger depot pallets", limit=2, offset=off)
         seen += [h["snippet"] for h in page]
     assert len(seen) == 6 and len(set(seen)) == 6
+
+
+def test_a_document_written_without_its_collection_is_found(tmp_path, monkeypatch, pdfs):
+    """C764: «ABCD01234567» for «ABCD:ABCD01234567» was «no such page» five times in a row; the agent changed its
+    quotes, never the document, and ran out of steps."""
+    setup(tmp_path, monkeypatch, pdfs)
+    from evidentia import leads, store
+    corpus = store.connect(tmp_path / "data", "corpus.db", readonly=True)
+    q = "Flight N908JE from Teterboro"
+    kept, refused = leads.check(corpus, [{"doc": "ABCD00000001", "page": 2, "quote": q}])
+    assert not refused and kept[0]["doc"] == "ABCD:ABCD00000001"
+    _, refused = leads.check(corpus, [{"doc": "NOPE00000009", "page": 2, "quote": q}])
+    assert refused[0]["why"].startswith("no such document: write it as collection:number")
+    _, refused = leads.check(corpus, [{"doc": "ABCD:ABCD00000001", "page": 99, "quote": q}])
+    assert refused[0]["why"].startswith("no such page: ABCD:ABCD00000001 has pages 1–")

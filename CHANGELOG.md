@@ -2,6 +2,14 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.59 — 2026-11-28
+
+3 publications since v0.3.56.
+
+- 2026-11-28 Evidentia: money engine skips couriers' and phone companies' accounts (C763); leads accept a document number without its collection, worker tells the agent its step budget (C764); OCR of scanned pages complete (M352)
+- 2026-11-27 C762: the installers install Tesseract (Evidentia's OCR)
+- 2026-11-27 C761: cloud-only machines answer again; C762 diagnostics
+
 ## v0.3.58 — 2026-11-27
 
 2 publications since v0.3.56.

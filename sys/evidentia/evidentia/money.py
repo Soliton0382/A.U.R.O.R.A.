@@ -36,6 +36,20 @@ BANK = re.compile(r"\b((?:[A-Z][\w&.'-]*\s){0,3}(?:Bank|BANK|Bancorp|BANCORP|Ban
                   r"Credit Suisse|Wells Fargo|Bank of America|Deutsche Bank)\b")
 DATE = re.compile(r"\b(?:(19[89]\d|20[0-2]\d)[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])|(0?[1-9]|1[0-2])/(0?[1-9]|[12]\d|3[01])/"
                   r"(19[89]\d|20[0-2]\d|\d\d))\b")
+# C763: an «Account Number» is not always a bank's. Half the money pages had no bank at all; among them shipping
+# invoices (the 3 «shared accounts» of two companies were their courier accounts) and phone bills (the line taken as
+# an account). Such a page is left out only when nothing on it speaks of a bank.
+NONBANK = re.compile(r"\b(FEDEX|FED EX|FEDERAL EXPRESS|UNITED PARCEL|DHL|AIRBILL|WAYBILL|TRACKING (?:NO|NUMBER|ID)|SHIP DATE|"
+                     r"SHIPPER|SHIPMENT|CALL DATE|CALL DETAIL|NUMBER CALLED|CALLS? TO|WIRELESS|CINGULAR|VERIZON|AT&T|SPRINT|"
+                     r"T-MOBILE|TELECOMMUNICATIONS?|LONG DISTANCE|CON ?EDISON|ELECTRIC (?:SERVICE|BILL)|GAS SERVICE)\b", re.I)
+BANKISH = re.compile(r"\b(WIRE|BENEFICIARY|ROUTING|SWIFT|FOR (?:FURTHER )?CREDIT TO|ORDERING CUSTOMER|CHECKING|SAVINGS|"
+                     r"BROKERAGE|DEPOSIT|FUNDS TRANSFER|REMITTANCE)\b", re.I)
+
+
+def not_a_bank_page(text: str, kinds: set[str], banks: list[str]) -> bool:
+    """A courier's, a phone company's or a utility's page whose «account» is theirs: no bank named, no bank code,
+    no word of a bank's transfer or account (C763)."""
+    return bool(NONBANK.search(text)) and not banks and not (kinds - {"account"}) and not BANKISH.search(text)
 
 
 def amount(value: str) -> tuple[str, float] | None:
@@ -254,6 +268,7 @@ def run(corpus, findings, protected: tuple[str, ...] = (), say=print, limit: int
     say(f"{len(keys)} money pages in {len({d for d, _ in keys})} documents")
     nodes: dict[tuple[str, str], dict] = {}
     ties: dict[tuple, dict] = {}
+    skipped = 0
 
     def node(kind: str, name: str, prot: int = 0):
         k = (kind, name)
@@ -264,6 +279,9 @@ def run(corpus, findings, protected: tuple[str, ...] = (), say=print, limit: int
     for i, (doc, page) in enumerate(keys, 1):
         row = corpus.execute("SELECT text FROM pages WHERE doc = ? AND page = ?", (doc, page)).fetchone()
         info = read_page(row[0] if row else "")
+        if not_a_bank_page(row[0] if row else "", {k for k, _ in pages[(doc, page)]["ids"]}, info["banks"]):
+            skipped += 1
+            continue
         here = set()
         for kind, v in pages[(doc, page)]["ids"]:
             here.add(("account" if kind in ("account", "iban") else "bank_code", f"{kind}:{v}"))
@@ -297,7 +315,8 @@ def run(corpus, findings, protected: tuple[str, ...] = (), say=print, limit: int
             say(f"  {i}/{len(keys)} pages read, {len(nodes)} names and accounts, {len(ties)} ties")
     nodes, ties = _merged(nodes, ties)
     _keep(out if out is not None else findings, nodes, ties)
-    return {"pages": len(keys), "nodes": len(nodes), "ties": len(ties), "seconds": round(time.time() - t0, 1)}
+    return {"pages": len(keys) - skipped, "not_bank": skipped, "nodes": len(nodes), "ties": len(ties),
+            "seconds": round(time.time() - t0, 1)}
 
 
 def _merged(nodes: dict, ties: dict) -> tuple[dict, dict]:

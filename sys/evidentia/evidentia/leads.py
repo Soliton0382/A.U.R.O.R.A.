@@ -189,6 +189,21 @@ def _on_page(page_text: str, flat_quote: str) -> str | None:
     return page_text[where[at]:where[at + len(flat_quote) - 1] + 1]
 
 
+def _whole_doc(corpus, doc: str) -> str:
+    """C764: the agents wrote «ABCD01234567» for «ABCD:ABCD01234567» and were told «no such page» five times. A number
+    without its collection is completed when one document only has that number."""
+    doc = doc.strip()
+    if ":" in doc or not doc:
+        return doc
+    rows = corpus.execute("SELECT doc FROM documents WHERE number = ? LIMIT 2", (doc,)).fetchall()
+    return rows[0][0] if len(rows) == 1 else doc
+
+
+def _pages(corpus, doc: str) -> int | None:
+    row = corpus.execute("SELECT pages FROM documents WHERE doc = ?", (doc,)).fetchone() if cases.DOC.fullmatch(doc) else None
+    return None if row is None else int(row[0] or 0)
+
+
 def check(corpus, evidence: list, mask=None) -> tuple[list[dict], list[dict]]:
     """Each line of evidence on its page: kept with its citation, or refused with the reason. With `mask` the page is
     read as the agents saw it, protected names masked (F5, B24): what is kept never holds one."""
@@ -214,10 +229,14 @@ def check(corpus, evidence: list, mask=None) -> tuple[list[dict], list[dict]]:
             refused.append({**e, "why": f"quote: {QUOTE_WORDS} words or more ({QUOTE_MIN}–{QUOTE_MAX} characters), "
                                         "copied from the page, not only common words"})
             continue
+        doc = _whole_doc(corpus, doc)
         p = search.page(corpus, doc, n) if cases.DOC.fullmatch(doc) else None
         held = None if p is None else _on_page(mask(p["text"] or ""), flat)
         if p is None:
-            refused.append({**e, "why": "no such page"})
+            pages = _pages(corpus, doc)
+            refused.append({**e, "why": ("no such document: write it as collection:number, as the tools give it "
+                                         "(e.g. ABCD:ABCD01234567)") if pages is None else
+                                        f"no such page: {doc} has pages 1–{pages}"})
         elif held is None:
             refused.append({**e, "why": "the page does not say these words"})
         else:

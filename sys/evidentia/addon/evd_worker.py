@@ -19,7 +19,8 @@ SOCK = "/var/lib/evidentia-api/evidentia.sock"   # Evidentia's API (its unit evi
 PLUGIN = "evidentia"
 EVERY_S = 10 * 60                 # at most one lead started every ten minutes
 TRIES = 2
-STEPS, MINUTES = 24, 20
+STEPS, MINUTES = 40, 20             # C764: 24 steps ran out in 0.7–5.8 min, the report never written
+REPORT_BY = STEPS - 6               # told to the agent: from this call on, report with what it has
 
 
 def _file(cfg) -> "object":
@@ -119,7 +120,10 @@ def _job(lead: dict, prompt: str):
         agent.max_steps, agent.max_min = STEPS, MINUTES
         goal = (f"{prompt}\n\nTHIS LEAD: number {lead['id']}, token {lead['token']}. Work it with the tools of "
                 f"Evidentia only, then close it with report_lead(lead={lead['id']}, token=\"{lead['token']}\", status, "
-                "summary, evidence). Do not open other leads unless the evidence asks for one (open_lead, parent).")
+                "summary, evidence). Do not open other leads unless the evidence asks for one (open_lead, parent). "
+                f"You have {STEPS} tool calls in all: by call {REPORT_BY} at the latest, report with what holds (a "
+                "short report with two quotes beats none; status «cold» if nothing does). Write each document as the "
+                "tools give it, collection:number (ABCD:ABCD01234567).")
         try:
             ans = agent.run(goal, emit, run_id, "Evidentia's lead worker: read only on the archive, report the lead.")
         finally:
