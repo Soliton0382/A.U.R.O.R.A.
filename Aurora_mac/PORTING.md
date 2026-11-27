@@ -123,6 +123,7 @@ was on (GUARDS). **Done 8 Oct (the owner's «A»):** sandbox-exec, a profile fro
 | cloudflare | cloudflared installed and run as the service aurora-tunnel (sys/deploy/cloudflared/install.sh: apt + systemd) | 🔨 phase 3: brew install cloudflared, a launchd agent com.aurora.tunnel; its card says `sudo bash …install.sh` |
 | github | its own program, sys/runtime/github-mcp-server (Go) — **no script installs it, not even on Linux** (found 8 Oct) | 🔨 phase 3: the installer downloads the release asset of the system (github-mcp-server_Darwin_arm64.tar.gz) — on Linux too |
 | dropbox, tiktok | authorize.py, told as `.venv/bin/python …` | 🔨 phase 3: the command written per system (.venv/bin/python, as today) |
+| fem (N155) | FEniCSx's own Python, sys/runtime/fenicsx (micromamba, sys_fem_install.sh on Linux) | 🔨 phase 3: it is not in the Mac installer yet (phase 3): the plugin says «not installed» |
 | security (host firewall part) | nftables | ⏸️ phase 4 (pf, or the Mac's application firewall: to decide); the firewall's API part (Sophos) is portable |
 
 ## OpenMP: one runtime per process (found 8 Oct on a real Mac)

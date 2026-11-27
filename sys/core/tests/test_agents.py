@@ -579,3 +579,28 @@ def test_c768_the_last_calls_say_how_many_are_left(cfg):
     plain.max_steps = 2
     plain.run("prova", lambda e, p: None, "run2")
     assert all("left of" not in str(m["content"]) for m in quiet.seen)    # off by default
+
+
+def test_c768_a_run_that_ends_without_its_owed_call_is_given_that_call_only(cfg):
+    """The lead agents read to the cap twice and never sent report_lead: the last turns run only that tool."""
+    llm = FakeLLM([call("demo__read_log", n=1), call("demo__read_log", n=2),
+                   call("demo__read_log", n=3) + call("demo__read_file", path="r.md"),   # another tool: not run
+                   "Resoconto finale."])
+    agent = Agent(fake_pipeline(llm), cfg)
+    agent.host = FakeHost()
+    agent.max_steps, agent.last_call = 2, "read_file"
+    agent.run("prova", lambda e, p: None, "run1")
+    assert [c[1] for c in agent.host.calls] == ["read_log", "read_log", "read_file"]   # the owed one ran, nothing else
+    late = FakeLLM([call("demo__read_log", n=1), "Ho finito.", call("demo__read_file", path="r.md"), "Resoconto."])
+    slow = Agent(fake_pipeline(late), cfg)
+    slow.host = FakeHost()
+    slow.max_steps, slow.last_call = 1, "read_file"
+    events = []
+    slow.run("prova", lambda e, p: events.append((e, p)), "run3")
+    assert ("agent.nudge", {"reason": "last call missing", "tool": "read_file", "wrote": "Ho finito."}) in events
+    assert [c[1] for c in slow.host.calls] == ["read_log", "read_file"]
+    done = Agent(fake_pipeline(FakeLLM([call("demo__read_file", path="r.md"), call("finish", summary="ok")])), cfg)
+    done.host = FakeHost()
+    done.last_call = "read_file"
+    done.run("prova", lambda e, p: None, "run2")
+    assert [c[1] for c in done.host.calls] == ["read_file"]                           # made already: not asked again

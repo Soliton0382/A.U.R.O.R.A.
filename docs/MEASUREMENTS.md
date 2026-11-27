@@ -6046,3 +6046,28 @@ had no time to compare). After the fix all 3 are dropped (guess, late move, copy
 offline»), and `same_job` over every pair of the 37 routines on gives 0 doubles (none before either): the fix adds no
 false pause to the code's checks. Not measured: how many of the proposals applied or dismissed before would the new
 checks have dropped (only the open ones are read by the API), and the hedge words' false refusals on future reviews.
+
+## M355 — The «fem» plugin: finite elements on two meshes (N155) (28 November 2026)
+
+Against frozen predictions (docs/local/fem_plugin_predizioni.md, sha256 4e0085fc…), fem_solve.py run as the plugin
+runs it (FEniCSx's Python, CPU, OMP 2 threads): 6 of 6. u = sin πx sin πy, P2: the error at the centre 2.28e-4 (n 8)
+and 1.44e-5 (n 16), ratio 15.9 (predicted 6–20; nodal superconvergence); P1, n 16 → 32: ratio 3.99 (3–5). Annulus
+1–2, u 1 inside and 0 outside: outer flux 9.0772 against the exact 2π/ln 2 = 9.0647 (0.14 %, predicted ≤ 0.5 %; the
+inner flux −8.995: the polygonal boundary, 0.9 % of conservation). Box with u = x: error 7e-15 (< 1e-9). Worst sizes
+allowed: 2-D n 64 P3 (32 768 fine triangles) in 2.3 s, 3-D n 12 P2 (82 944 tetrahedra, 117 649 unknowns) in 74.9 s
+(< 60 and < 180). The run's own estimate (fine − coarse) against the coarse mesh's true error: 0.94× (P2) and 0.75×
+(P1), within 0.3–3×. Through the tool itself (a 0.2 × 0.1 m steel plate, 10⁵ W/m³, 80 and 20 °C sides, 500 W/m²
+out of the top): the fluxes out sum to 1998.5 W/m against the 2000 generated (0.07 %), the top's 98.3 ± 1.7 against
+100. Not measured: the plugin through the agent and the cage (it needs the owner's «on» on the plugins page), a
+magnetostatic case against an exact field, the 3-D case's memory.
+
+## M356 — What the routines read, on the real routines (N154, phase 1) (28 November 2026)
+
+Read only, on the 45 routines' last reports: 0 cited an arXiv id or a DOI — my plan's premise (papers cited in the
+results) was wrong, retracted as R1: the reports cite news pages (ANSA, BBC, phys.org) or none (the science posts on
+Facebook give the proposal, not their sources). 3 of 45 reports held links: «Novità dalla ricerca» (6), «Approfondimento
+del sabato» (5) — both paused — and «Report link rotti» (8, a link checker's: not readings, now left out by READERS).
+So phase 1 takes the readings from the run's own reading tools (news, web, publications: 1 200 characters of each
+result, what agt_loop keeps) as well as from a reading routine's report. Project links on these reports: 0 (no project
+matched two words). Not measured: a week of real readings (how many links, how many papers, right and false project
+links), the links lost to the 1 200-character cut, phase 2's papers behind the news pages.

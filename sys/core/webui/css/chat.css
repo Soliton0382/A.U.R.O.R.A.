@@ -7,6 +7,15 @@
 .view.chat.has-tabs > .conversation { height: auto; flex: 1; min-height: 0; }
 .chat-tabs { flex: 0 0 auto; padding: .5rem clamp(.8rem, 4vw, 3rem) 0; margin: 0; }
 .chat-tabs[hidden] { display: none; }
+/* C772: a drawer under the top bar — the row slides up, a small tab stays to open it again */
+.chat-tabs { position: relative; padding-bottom: 0; }
+.chat-tabs .chat-tabs-row { margin: 0 0 .15rem; overflow: hidden; max-height: 6rem; opacity: 1;
+  transition: max-height .25s ease, opacity .2s ease, margin .25s ease; }
+.chat-tabs.closed .chat-tabs-row { max-height: 0; opacity: 0; margin: 0; }
+.chat-tabs-handle { display: block; margin: 0 auto; padding: .05rem .9rem .15rem; min-height: 0; font-size: .8rem; line-height: 1.2;
+  border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; background: var(--msg-bg); color: var(--muted);
+  backdrop-filter: blur(10px); cursor: pointer; }
+.chat-tabs-handle:hover, .chat-tabs-handle:focus-visible { color: var(--text); border-color: var(--accent); }
 /* The whole window: messages keep a readable width inside it, the scrollbar sits at the window edge. */
 .conversation { display: flex; flex-direction: column; height: 100%; padding: 0 0 max(.8rem, env(safe-area-inset-bottom)); }
 .messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .8rem;

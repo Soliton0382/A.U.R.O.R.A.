@@ -27,6 +27,7 @@ from .kno_answer import Answer, Trail
 from .agt_loop_make import AgentMakers
 from . import agt_tools
 from .sys_lang import say as _t   # each sentence in the reader's language (C526)
+from . import agt_last
 from .agt_loop_report import SEP, AgentReport
 from .plg_host import PluginHost
 from .sys_approvals import Approvals, needs_owner
@@ -176,6 +177,8 @@ class Agent(AgentMakers, AgentReport):
         # C768: the last calls are told how many are left (a lead's agent spent 40 calls in 1.7 min, never told, and
         # its report_lead never came: at the cap the loop asks for a report without tools). 0: never said
         self.countdown = 0
+        self.last_call = ""                                   # C768: a tool the run must call before it ends (agt_last)
+        self.last_call_hint = ""                              # and how to write it short (the lead worker's words)
 
     def _model(self):
         """The model of the next step: the one the Models page gave the agent, the local one after private data."""
@@ -689,6 +692,8 @@ class Agent(AgentMakers, AgentReport):
                     self.pinned.add(id(messages[-1]))
             if summary is not None or empty:
                 break
+        if summary is None and agt_last.owed(self, SEP):     # C768: the owed call, the only tool left
+            agt_last.last_call(self, messages, index, emit, run_id, SEP)
         if summary is None:
             # always a report: from what was found, without a long reasoning
             messages.append({"role": "user", "content": "Stop using tools now. Write the final report in the language of the owner's request: what "

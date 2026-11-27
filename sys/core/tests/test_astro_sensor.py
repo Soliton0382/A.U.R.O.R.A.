@@ -75,7 +75,10 @@ def test_the_sky_and_the_plan(tmp_path):
                "M42 Orion Nebula")
     k = p["kinds"]["narrowband"]
     t_min = 10 * k["best"]["read_noise_e"] ** 2 / k["rate"]                            # ≈ 160 s
-    assert k["best"]["exposure_s"] == S.nice(1.2 * t_min) and k["with_darks"]["exposure_s"] == 180.0
+    # C771: the shortest dark long enough, from this run's t_min (the module's random frames depend on the tests run
+    # before: alone, t_min came out 180.4 s and the hard-coded 180 failed)
+    want = min(d["exposure_s"] for d in darks if d["exposure_s"] >= max(t_min, p["floor_s"]))
+    assert k["best"]["exposure_s"] == S.nice(1.2 * t_min) and k["with_darks"]["exposure_s"] == want
     assert p["kinds"]["broadband"]["best"]["exposure_s"] == S.nice(p["floor_s"])       # a bright sky: the overhead decides
     assert p["overhead_s"] == 7.0 and p["kinds"]["hdr"]["exposures"] == [60.0, 120.0, 300.0]
     assert p["object"] == {"name": "M42 Orion Nebula", "kind": "hdr", "guessed": True}

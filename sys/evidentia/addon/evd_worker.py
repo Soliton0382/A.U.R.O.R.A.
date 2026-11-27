@@ -122,6 +122,10 @@ def _job(lead: dict, prompt: str):
         agent.cancelled = lambda: bool((_runs.get(run_id) or {}).get("cancel")) or not state(cfg).get("on")
         agent.max_steps, agent.max_min = STEPS, MINUTES
         agent.countdown = STEPS - REPORT_BY               # C768: the last calls say how many are left
+        agent.last_call = "report_lead"                   # C768: and a run that ends without it is given the call
+        agent.last_call_hint = ("Keep it short: a summary of two or three sentences and at most four lines of "
+                                "evidence, each quote 4 to 20 words copied in a row from one page (no pieces joined, "
+                                "no «...»); status «cold» if no quote holds.")
         goal = (f"{prompt}\n\nTHIS LEAD: number {lead['id']}, token {lead['token']}. Work it with the tools of "
                 f"Evidentia only, then close it with report_lead(lead={lead['id']}, token=\"{lead['token']}\", status, "
                 "summary, evidence). Do not open other leads unless the evidence asks for one (open_lead, parent). "

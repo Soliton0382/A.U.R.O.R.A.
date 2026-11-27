@@ -22,6 +22,7 @@ import re
 import secrets
 import time
 import unicodedata
+from difflib import SequenceMatcher
 
 from . import cases
 
@@ -189,6 +190,19 @@ def _on_page(page_text: str, flat_quote: str) -> str | None:
     return page_text[where[at]:where[at + len(flat_quote) - 1] + 1]
 
 
+def _closest(page_text: str, flat_quote: str) -> str | None:
+    """C769: the longest stretch of the quote the page does say, in the page's own characters, when it is a quote
+    itself (QUOTE_MIN characters, QUOTE_WORDS words): told back with the refusal, so the agent can copy it (28 Nov:
+    a lead's report refused five quotes stitched from pieces, one 57 characters of 62 right, and its second try
+    did no better, never told what the page holds). Only text of a page the agent named: what read_page gives."""
+    flat, where = _flat_map(page_text)
+    m = SequenceMatcher(None, flat, flat_quote, autojunk=False).find_longest_match(0, len(flat), 0, len(flat_quote))
+    run = flat[m.a:m.a + m.size].strip()
+    if len(run) < QUOTE_MIN or len(re.findall(r"\w+", run)) < QUOTE_WORDS:
+        return None
+    return _on_page(page_text, run)
+
+
 def _whole_doc(corpus, doc: str) -> str:
     """C764: the agents wrote «ABCD01234567» for «ABCD:ABCD01234567» and were told «no such page» five times. A number
     without its collection is completed when one document only has that number."""
@@ -238,7 +252,10 @@ def check(corpus, evidence: list, mask=None) -> tuple[list[dict], list[dict]]:
                                          "(e.g. ABCD:ABCD01234567)") if pages is None else
                                         f"no such page: {doc} has pages 1–{pages}"})
         elif held is None:
-            refused.append({**e, "why": "the page does not say these words"})
+            near = _closest(mask(p["text"] or ""), flat)            # C769: what the page does say, to copy
+            refused.append({**e, "why": "the page does not say these words" + (
+                f"; the longest part it says word for word: «{near}» — quote only words in a row like that, no "
+                "pieces joined" if near else "")})
         else:
             kept.append({"doc": doc, "page": n, "quote": held, "note": note, "cite": p["cite"]})
     if isinstance(evidence, list) and len(evidence) > MAX_EVIDENCE:

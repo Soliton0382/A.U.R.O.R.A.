@@ -3409,6 +3409,8 @@
  "home.automations": "🪄 Automations on this device",
  "nav.anonchat": "Anonymous chat",
  "nav.interpret": "Interpreter",
+ "chat.tabs.show": "Show Chat, Anonymous chat and Interpreter",
+ "chat.tabs.hide": "Hide the tabs",
  "interpret.title": "🌍 Interpreter",
  "interpret.hint": "Pick the two languages and tap 🎙️ on the side of whoever speaks. At each pause the sentence is transcribed, translated and read in the other language; the top half belongs to the other person. With earphones you can keep speaking while Aurora translates. Nothing is saved.",
  "interpret.aloud": "🔊 Read the translation",

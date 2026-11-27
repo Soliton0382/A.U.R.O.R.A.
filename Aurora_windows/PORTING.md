@@ -126,6 +126,7 @@ was on (GUARDS). **Done 8 Oct (the owner's «A»):** an AppContainer per plugin 
 | cloudflare | cloudflared installed and run as the service aurora-tunnel (sys/deploy/cloudflared/install.sh: apt + systemd) | 🔨 phase 3: winget install Cloudflare.cloudflared, a scheduled task \Aurora\tunnel; its card says `sudo bash …install.sh` |
 | github | its own program, sys/runtime/github-mcp-server (Go) — **no script installs it, not even on Linux** (found 8 Oct) | 🔨 phase 3: the installer downloads the release asset of the system (github-mcp-server_Windows_x86_64.zip) — on Linux too |
 | dropbox, tiktok | authorize.py, told as `.venv/bin/python …` | 🔨 phase 3: the command written per system (.venv\Scripts\python.exe) |
+| fem (N155) | FEniCSx's own Python, sys/runtime/fenicsx (micromamba, sys_fem_install.sh on Linux) | 🔨 phase 3: it is not in the Windows installer yet (phase 3): the plugin says «not installed» |
 | security (host firewall part) | nftables | ⏸️ phase 4 (Windows Defender Firewall (New-NetFirewallRule): to decide); the firewall's API part (Sophos) is portable |
 
 ## Phase 3's list, from the Linux suite on a real machine (8 Oct, M149)

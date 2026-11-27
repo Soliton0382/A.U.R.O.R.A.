@@ -307,7 +307,7 @@ def _shape(text: str) -> str:
 
 
 def record(cfg: sys_config.Config, rid: str, text: str, ok: bool, run_id: str | None = None,
-           files: list[dict] | None = None, remember: bool = True) -> tuple[dict, bool]:
+           files: list[dict] | None = None, remember: bool = True, reads: str = "") -> tuple[dict, bool]:
     """Store a result; (routine, notify?). `remember` False: the result is shown, never kept as the routine's memory
     (it used an MCP server whose answers are never Aurora's: audit, 10 Nov)."""
     rs = all_routines(cfg)
@@ -321,6 +321,12 @@ def record(cfg: sys_config.Config, rid: str, text: str, ok: bool, run_id: str | 
     if ok and remember and text.strip() and not NOTHING.match(text):   # its memory: its last real report, not "nothing new"
         r["memory_text"], r["memory_at"] = text[:4000], time.time()
     _save(cfg, "routines.json", rs)
+    if ok and remember and text.strip() and not NOTHING.match(text):   # N154: what it read, kept (papers queued)
+        from . import kno_reading
+        mine = set(r.get("plugins") or ([r["plugin"]] if r.get("plugin") else []))
+        src = "\n".join(x for x in (reads, text if mine & kno_reading.READERS else "") if x)
+        if src.strip():
+            kno_reading.seen(cfg, r, src)
     return r, notify
 
 

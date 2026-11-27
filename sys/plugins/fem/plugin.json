@@ -1,0 +1,15 @@
+{
+  "name": "fem",
+  "version": "1.0",
+  "kind": "tool",
+  "page": "projects",
+  "description": {
+    "en": "Finite elements for projects (FEniCSx, inside Aurora): Aurora solves −∇·(k∇u) = f — electrostatics, steady heat, 2-D magnetostatics, diffusion — on a rectangle, disk, annulus or box, with each side fixed, fed or insulated. Every problem is solved on two meshes and every number comes with the change between them: the run's own error estimate. Results, a picture of the field and a ParaView file go into the project (fem/<name>/). Needs FEniCSx (sys_fem_install.sh); CPU only, no network.",
+    "it": "Elementi finiti per i progetti (FEniCSx, dentro Aurora): Aurora risolve −∇·(k∇u) = f — elettrostatica, calore stazionario, magnetostatica 2D, diffusione — su rettangolo, disco, corona circolare o parallelepipedo, con ogni lato fissato, alimentato o isolato. Ogni problema è risolto su due reticoli e ogni numero esce con la differenza fra i due: la stima d'errore della corsa stessa. Risultati, figura del campo e file per ParaView vanno nel progetto (fem/<nome>/). Serve FEniCSx (sys_fem_install.sh); solo CPU, niente rete."
+  },
+  "command": ["{python}", "{root}/sys/core/script/plg_run.py", "server.py"],
+  "env": [],
+  "requires": [],
+  "effects": {"fem_solve": "write_local"},
+  "sandbox": {"write": ["AURORA_PROJECTS_DIR"], "network": false}
+}

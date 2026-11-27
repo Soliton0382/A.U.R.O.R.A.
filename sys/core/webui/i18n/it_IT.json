@@ -3409,6 +3409,8 @@
  "home.automations": "🪄 Automatismi su questo dispositivo",
  "nav.anonchat": "Chat anonima",
  "nav.interpret": "Interprete",
+ "chat.tabs.show": "Mostra Chat, Chat anonima e Interprete",
+ "chat.tabs.hide": "Nascondi le schede",
  "interpret.title": "🌍 Interprete",
  "interpret.hint": "Scegli le due lingue e tocca 🎙️ dalla parte di chi parla. Ogni frase, alla pausa, viene trascritta, tradotta e letta nell'altra lingua; la metà in alto è dell'altra persona. Con gli auricolari puoi parlare di continuo anche mentre Aurora traduce. Niente viene salvato.",
  "interpret.aloud": "🔊 Leggi la traduzione",

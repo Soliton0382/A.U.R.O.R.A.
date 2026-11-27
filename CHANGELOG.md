@@ -2,6 +2,16 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.61 — 2026-11-28
+
+5 publications since v0.3.56.
+
+- 2026-11-28 Finite elements plugin «fem» on two meshes with its error estimate (N155, M355); readings kept from the routines, arXiv queued, projects' news (N154 phase 1, M356); Evidentia tells the page's exact words with a refused quote (C769); the lead's owed last call (C768); phone chat: sky centred, lower composer that grows, tabs as a drawer (C770, C772); an order-dependent test (C771)
+- 2026-11-27 Routine advice: no proposal from a guess, none late for the routine's own result, copies of every-n-hours routines seen (C765); lead worker: a reopened lead starts from its first try (C766), its run's steps reach the case file (C767), the last calls are told how many are left (C768)
+- 2026-11-27 Evidentia: money engine skips couriers' and phone companies' accounts (C763); leads accept a document number without its collection, worker tells the agent its step budget (C764); OCR of scanned pages complete (M352)
+- 2026-11-27 C762: the installers install Tesseract (Evidentia's OCR)
+- 2026-11-27 C761: cloud-only machines answer again; C762 diagnostics
+
 ## v0.3.60 — 2026-11-28
 
 4 publications since v0.3.56.

@@ -51,5 +51,6 @@ def test_a_protected_name_never_leaves_the_server_and_is_never_kept(tmp_path, mo
     out = c.post(f"/leads/{lead['id']}/report", json={"token": token, "status": "done", "evidence": ev,
                                                        "summary": "Ms. Roe gave a statement to the clerk."}).json()
     assert [e["quote"] for e in out["evidence"]] == [ev[1]["quote"]] and "Roe" not in out["summary"]
-    assert out["refused"][0]["why"] == "the page does not say these words"
+    why = out["refused"][0]["why"]                             # C769: what the page says, from the masked text
+    assert why.startswith("the page does not say these words") and "Roe" not in why and "Jane" not in why
     assert "Roe" not in c.get(f"/cases/{cid}").text                                # the diary as served

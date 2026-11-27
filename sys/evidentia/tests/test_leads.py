@@ -253,3 +253,17 @@ def test_a_document_written_without_its_collection_is_found(tmp_path, monkeypatc
     assert refused[0]["why"].startswith("no such document: write it as collection:number")
     _, refused = leads.check(corpus, [{"doc": "ABCD:ABCD00000001", "page": 99, "quote": q}])
     assert refused[0]["why"].startswith("no such page: ABCD:ABCD00000001 has pages 1–")
+
+
+def test_c769_a_refused_quote_is_told_the_longest_part_its_page_says(tmp_path, monkeypatch, pdfs):
+    """28 Nov: quotes stitched from pieces were refused twice, the agent never told what the page holds."""
+    c = setup(tmp_path, monkeypatch, pdfs)
+    case = c.post("/cases", json={"title": "Voli"}).json()["id"]
+    c.post(f"/cases/{case}/leads", json={"what": "Where did flight N908JE leave from", "agent": "sniper"})
+    work = c.post("/leads/claim", json={"worker": "w1"}).json()
+    lid, token = work["lead"]["id"], work["lead"]["token"]
+    ev = [{"doc": "ABCD:ABCD00000001", "page": 2, "quote": "flight n908je from teterboro and then on to Paris", "note": "x"}]
+    bad = c.post(f"/leads/{lid}/report", json={"token": token, "status": "done", "summary": "s" * 30, "evidence": ev})
+    why = bad.json()["refused"][0]["why"]
+    assert bad.status_code == 422 and why.startswith("the page does not say these words; ")
+    assert "«Flight N908JE from Teterboro" in why                         # the page's own characters, to copy

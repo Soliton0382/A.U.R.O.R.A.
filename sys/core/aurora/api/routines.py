@@ -37,6 +37,7 @@ def _routine_job(r: dict):
     def job(q, emit, run_id):
         ok, text, files = True, "", []
         kept_out: list[str] = []                             # set by an agent's run that used a memory: false server
+        reads = ""                                           # N154: what an agent's reading tools gave back
         if r["kind"] == "story":                             # Aurora's videos on a schedule (kno_story_auto)
             from aurora import kno_story_auto
             try:
@@ -102,6 +103,8 @@ def _routine_job(r: dict):
                         "never runs by itself." if r.get("propose") else "Read only.")
                 ans = agent.run(goal, emit, run_id, f"Routine: {r.get('title', '')}. {rule}")
                 text, files = ans.text.strip(), agent.produced
+                from aurora import kno_reading                # N154: what its reading tools gave back
+                reads = kno_reading.reads_of(agent)
                 kept_out = sorted(agent.kept_out())          # memory: false servers used (audit, 10 Nov): shown, not kept
                 if kept_out:
                     emit("memory.skipped", {"servers": kept_out})
@@ -121,7 +124,8 @@ def _routine_job(r: dict):
                 ok, text = False, f"{type(e).__name__}: {str(e)[:300]}"
                 ans = Answer(run_id, q, _t(f"Routine non riuscita: {text}", f"The routine did not succeed: {text}"), False, mode="agent")
         try:
-            routine, notify = sys_routines.record(cfg, r["id"], text, ok, run_id, files, remember=not kept_out)
+            routine, notify = sys_routines.record(cfg, r["id"], text, ok, run_id, files, remember=not kept_out,
+                                                  reads=reads)
         except KeyError:                                     # removed while it ran (2026-10-06): nothing to record
             log.info("routine %s removed while it ran: result not kept", r["id"])
             return ans

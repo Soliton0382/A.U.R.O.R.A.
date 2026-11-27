@@ -55,7 +55,17 @@ def facts(pipeline, cfg: sys_config.Config) -> dict:
             "learned": [s.extra.get("question", "") for s in studies if s.extra.get("learned")],
             "not_yet": [s.extra.get("question", "") for s in studies if not s.extra.get("learned")],
             "blocked": len(blocks), "links_today": syn["today"], "concepts": syn["concepts"],
-            "documents": docs, "passages": chunks}
+            "documents": docs, "passages": chunks, "read": _read(cfg, t)}
+
+
+def _read(cfg: sys_config.Config, since: float) -> dict:
+    """N154: the papers the routines cited since `since`, kept by kno_reading (queued: arXiv; projects touched)."""
+    from . import kno_reading
+    rows = kno_reading.recent(cfg, since)
+    return {"papers": sum(len(r["arxiv"]) + len(r["doi"]) for r in rows),
+            "news": sum(len(r.get("links", [])) for r in rows),
+            "queued": sum(len(r["arxiv"]) for r in rows),
+            "projects": sorted({p for r in rows for p in r.get("projects", [])})}
 
 
 def compose(f: dict, name: str, assistant: str, lang: str = "it") -> str:
@@ -74,6 +84,16 @@ def compose(f: dict, name: str, assistant: str, lang: str = "it") -> str:
     if f["documents"]:
         lines.append((f"🌾 Ho raccolto {f['documents']} documenti nuovi ({f['passages']} passaggi)."
                       if it else f"🌾 I harvested {f['documents']} new documents ({f['passages']} passages)."))
+    r = f.get("read") or {}
+    if r.get("news") and not r.get("papers"):
+        lines.append((f"📰 Ho letto e conservato {r['news']} notizi{'e' if r['news'] > 1 else 'a'} con il loro link."
+                      if it else f"📰 I read and kept {r['news']} news item{'s' if r['news'] > 1 else ''} with their links."))
+    if r.get("papers"):                                # N154: what the routines cited, kept
+        n, q, ps = r["papers"], r["queued"], r["projects"]
+        lines.append((f"📰 Nelle notizie ho trovato {n} articol{'i' if n > 1 else 'o'}"
+                      + (f", {q} da importare" if q else "") + (f"; riguardano {', '.join(ps)}" if ps else "") + "."
+                      if it else f"📰 In the news I found {n} paper{'s' if n > 1 else ''}"
+                      + (f", {q} to import" if q else "") + (f"; they touch {', '.join(ps)}" if ps else "") + "."))
     if f["links_today"]:
         lines.append((f"🧠 Sono nati {f['links_today']} collegamenti fra domini diversi; i concetti sono {f['concepts']}."
                       if it else f"🧠 {f['links_today']} links grew between domains; there are {f['concepts']} concepts."))

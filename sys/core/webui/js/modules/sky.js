@@ -43,7 +43,7 @@ export default {
     const starSprite = sprite(STAR_RGB, 32);
     const flySprite = sprite(FLY_RGB, 64, 0.75);
     const face = new Image();
-    face.src = innerWidth < 820 ? FACE.small : FACE.big;
+    face.src = (root.clientWidth || innerWidth) < 820 ? FACE.small : FACE.big;
 
     let W = 0, H = 0, cx = 0, cy = 0, R = 0;
     let stars = [], holes = [];
@@ -51,7 +51,10 @@ export default {
 
     function layout() {
       const dpr = Math.min(devicePixelRatio || 1, 2);
-      W = innerWidth; H = innerHeight;
+      // C770: the slot's own box (fixed, inset 0), not innerWidth/innerHeight: in the phone app those were 92 % of
+      // the screen, the sky stopped short on the right and at the bottom and the face sat left of the middle
+      const box = root.getBoundingClientRect();
+      W = Math.round(box.width) || innerWidth; H = Math.round(box.height) || innerHeight;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -206,7 +209,9 @@ export default {
 
     layout();
     face.onload = () => draw(performance.now());
-    addEventListener("resize", () => { layout(); if (reduced) draw(performance.now()); });
+    const relayout = () => { layout(); if (reduced) draw(performance.now()); };
+    addEventListener("resize", relayout);
+    if (window.ResizeObserver) new ResizeObserver(relayout).observe(root);   // C770: the box itself, whatever moved it
     document.addEventListener("visibilitychange", () => (document.hidden || reduced ? stop() : start()));
     bus.on("thinking", ({ active }) => {
       thinking = active;

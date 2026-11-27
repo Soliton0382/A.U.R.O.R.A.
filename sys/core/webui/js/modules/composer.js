@@ -77,6 +77,15 @@ export function composer({ form, input, onFiles = null, dropOn = null }) {
       dropOn.addEventListener("drop", (ev) => { ev.preventDefault(); dropOn.classList.remove("drop"); onFiles(Array.from(ev.dataTransfer.files)); });
     }
   }
+  // C770: the text grows with what is written (rows="2" kept it two lines high, always), up to the CSS max-height,
+  // and goes back when it is sent; on a phone it starts one line high (composer.css)
+  const grow = () => {
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight}px`;
+  };
+  input.rows = 1;
+  input.addEventListener("input", grow);
+  form.addEventListener("submit", () => setTimeout(grow, 0));
   const host = form.parentElement;
   if (host && typeof ResizeObserver === "function") {
     new ResizeObserver(() => host.style.setProperty("--ask-h", `${form.offsetHeight}px`)).observe(form);
