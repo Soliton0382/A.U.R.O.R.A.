@@ -2987,6 +2987,7 @@
  "date.format_help": "How dates are written and read in Aurora's pages (the date fields with the calendar). It is your own preference: the same on every device, the .env is not changed.",
  "date.saved": "saved for you",
  "sky.if_clear": "only if the sky opens",
+ "sky.done": "already done: {h} h over {n} nights",
  "sky.again": "Refresh",
  "sky.how": "Tap an object in the list (📷: its picture is fetched the first time, then stays in the row): its night hour by hour, the framing with your field, and you can plan it (Aurora writes the sequence for N.I.N.A.). The list refreshes by itself when you change night, kind or altitude.",
  "sky.plan": "Plan this object",

@@ -34,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import httpx  # noqa: E402
 
-from aurora import kno_arxiv, kno_domain, kno_harvest, kno_harvest_plan, kno_sources, sys_config, sys_health, sys_log  # noqa: E402
+from aurora import kno_arxiv, kno_cited, kno_domain, kno_harvest, kno_harvest_plan, kno_sources, sys_config, sys_health, sys_log  # noqa: E402
 from aurora.kno_acquire import MAP_FILE, domain_of, parse_atom  # noqa: E402
 from aurora.kno_ingest import chunk  # noqa: E402
 from aurora.sol_schema import load_taxonomy  # noqa: E402
@@ -325,6 +325,78 @@ class Harvester:
         it.update(state="done", chunks=r["chunks"], written=r["written"])
         show()
 
+    def page_item(self, it: dict, items: list[dict]) -> None:
+        """N154: a news page a reading cited — opened (net_public: never this machine nor the LAN), the arXiv ids and
+        DOIs it names added to the batch; the page itself is never imported."""
+        url = it["id"][5:]
+        try:
+            got = kno_cited.from_page(url)
+        except Exception as err:                          # noqa: BLE001 — a refused or broken page: that page only
+            log.info("page %s: %s", url[:120], type(err).__name__)
+            it["state"] = "page not read"
+            return
+        have = {x["id"] for x in items}
+        new = [a for a in got["arxiv"] if a not in have and a not in self.seen] + \
+              [f"doi:{d}" for d in got["doi"] if f"doi:{d}" not in have]
+        items += [{"id": i, "state": "queued", "from": url[:200]} for i in new]
+        it["state"] = f"read: {len(got['arxiv'])} arXiv, {len(got['doi'])} DOI"
+        log.info("page %s: %d arXiv, %d DOI", url[:120], len(got["arxiv"]), len(got["doi"]))
+
+    def doi_item(self, it: dict, show) -> None:
+        """N154: a DOI imported only from Europe PMC's open full text, with its licence; any other: «not open»."""
+        doi = it["id"][4:]
+        try:
+            hit = kno_cited.open_doi(self._get, doi)
+            if hit is None:
+                it["state"] = "not open"
+                show()
+                return
+            if hit.get("arxiv"):                          # its arXiv version (OpenAlex): imported as arXiv's
+                self.arxiv_of_doi(it, hit, show)
+                return
+            key = hit["pmcid"]
+            if key in self.seen:
+                it.update(state="done", title=hit["title"], chunks=0, written=0)
+                show()
+                return
+            it.update(title=hit["title"], state="downloading")
+            show()
+            title, text = kno_sources.jats_text(self._get(f"{kno_sources.EPMC}/{key}/fullTextXML").content)
+        except (httpx.HTTPError, ValueError) as err:
+            log.warning("doi %s: %s", doi, err)
+            it["state"] = "failed"
+            show()
+            return
+        if len(text) < 500:
+            it["state"] = "no full text"
+            show()
+            return
+        domain = kno_domain.choose(self.reader(), title or hit["title"], text[:2000], "general")
+        doc = kno_sources.Doc(key, domain, title or hit["title"], f"europepmc:{key}", hit["licence"],
+                              f"https://europepmc.org/article/PMC/{key}", name=f"{key}.txt", data=text.encode())
+        written = self.take(doc)
+        it.update(domain=domain, state="done" if written is not None else "failed", written=written or 0)
+        show()
+
+    def arxiv_of_doi(self, it: dict, hit: dict, show) -> None:
+        a = hit["arxiv"]
+        it.update(title=hit["title"], arxiv=a)
+        if a in self.seen:
+            it.update(state="done", chunks=0, written=0)
+            show()
+            return
+        found = {e.arxiv_id: e for e in parse_atom(self._get(cfg["AURORA_ARXIV_API"], id_list=a, max_results=1).text)}
+        e = found.get(a)
+        if e is None:
+            it["state"] = "not found on arXiv"
+            show()
+            return
+        it.update(domain=domain_of(e.category, self.table), state="downloading")
+        show()
+        r = self.ingest(e, it["domain"])
+        it.update(state="done" if r else "failed", chunks=r["chunks"] if r else 0, written=r["written"] if r else 0)
+        show()
+
     def batch(self, ids: list[str], cmd_id: str) -> None:
         """The owner's list of papers: looked up on arXiv, each imported in its category's domain."""
         t0 = time.time()
@@ -334,8 +406,13 @@ class Harvester:
                                                             "started": t0, **extra})
         show()
         self.tell("harvest.batch", {"papers": len(ids)})
+        for it in [x for x in items if x["id"].startswith("page:")]:   # N154: the papers a news page names
+            if _stop:
+                break
+            self.page_item(it, items)
+            show()
         found = {}
-        papers = [i for i in ids if not i.startswith("wikipedia:")]
+        papers = [i["id"] for i in items if not i["id"].startswith(("wikipedia:", "page:", "doi:"))]
         for i in range(0, len(papers), 50):
             try:
                 xml = self._get(cfg["AURORA_ARXIV_API"], id_list=",".join(papers[i:i + 50]), max_results=50).text
@@ -347,6 +424,11 @@ class Harvester:
                 break
             if it["id"].startswith("wikipedia:"):           # a Wikipedia article (kno_harvest.parse_items)
                 self.wiki_item(it, show)
+                continue
+            if it["id"].startswith("page:"):                # read above: what it named is in the list
+                continue
+            if it["id"].startswith("doi:"):                 # N154: imported when Europe PMC has it open
+                self.doi_item(it, show)
                 continue
             e = found.get(it["id"])
             if e is None:

@@ -4,8 +4,8 @@
  "kind": "tool",
  "page": "astro",
  "description": {
-  "it": "La tua attrezzatura per l'astrofotografia, letta dall'inventario del PC che la comanda (N.I.N.A., PHD2, ASCOM, ASTAP) e dalla libreria dei dark integrati: telescopio, montatura, camere e scale, guida, dark disponibili, cosa controllare; e le notti già guidate, dai log di PHD2.",
-  "en": "Your astrophotography equipment, read from the inventory of the PC that drives it (N.I.N.A., PHD2, ASCOM, ASTAP) and from the integrated darks' library: telescope, mount, cameras and scales, guiding, darks available, what to check; and the nights already guided, from PHD2's logs."
+  "it": "La tua attrezzatura per l'astrofotografia, letta dall'inventario del PC che la comanda (N.I.N.A., PHD2, ASCOM, ASTAP) e dalla libreria dei dark integrati: telescopio, montatura, camere e scale, guida, dark disponibili, cosa controllare; le notti già guidate, dai log di PHD2; gli oggetti già fotografati, dagli header delle pose.",
+  "en": "Your astrophotography equipment, read from the inventory of the PC that drives it (N.I.N.A., PHD2, ASCOM, ASTAP) and from the integrated darks' library: telescope, mount, cameras and scales, guiding, darks available, what to check; the nights already guided, from PHD2's logs; the objects already photographed, from the frames' headers."
  },
  "command": [
   "{python}",
@@ -29,11 +29,12 @@
   "astro_stars": "read",
   "astro_collimation": "read",
   "astro_advice": "read",
-  "astro_imaging": "read"
+  "astro_imaging": "read",
+  "astro_objects": "read"
  },
  "on_demand": {
   "words": ["astro", "telescopio", "telescope", "montatura", "mount", "guida", "guiding", "phd2", "n.i.n.a", "nina",
-            "dark", "flat", "polare", "polar", "allineamento", "puntamento", "pointing", "cono", "ortogonalità", "collimazione", "collimation", "tilt", "stelle", "stars", "coma", "esposizione", "exposure", "camera di ripresa", "astrofotografia", "astrophotography", "pixinsight"]
+            "dark", "flat", "polare", "polar", "allineamento", "puntamento", "pointing", "cono", "ortogonalità", "collimazione", "collimation", "tilt", "stelle", "stars", "coma", "esposizione", "exposure", "camera di ripresa", "fotografato", "fotografati", "photographed", "oggetti fatti", "astrofotografia", "astrophotography", "pixinsight"]
  },
  "welcome": {
   "it": "🔭 Astro collegato. Nella pagina 🔭 Astro scarichi lo script per il PC del telescopio e carichi l'inventario: poi chiedimi dell'attrezzatura, delle scale o dei dark che hai.",

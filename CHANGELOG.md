@@ -2,6 +2,14 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.66 — 2026-11-29
+
+3 publications since v0.3.63.
+
+- 2026-11-29 Oggetti già fotografati nel piano della notte (N173); dalla notizia al paper aperto che cita (N154); backup a pezzi per i file grandi (N174); copia di root solo da aurora-root (C784); restore di Evidentia controllato (C785)
+- 2026-11-28 Etichette delle persone private con il segreto dell'archivio, nomi protetti in qualsiasi ordine (C778); vecchie regole di un plugin non chiudono più la funzione (C779); nessun nome dell'archivio reale nei file pubblici (C783); registratore in pausa sui campi password (C745)
+- 2026-11-28 Backup di Evidentia veloce e senza picchi di memoria (C782); dettagli di cifratura privati fuori dai documenti pubblici
+
 ## v0.3.65 — 2026-11-29
 
 2 publications since v0.3.63.

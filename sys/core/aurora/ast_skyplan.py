@@ -300,7 +300,19 @@ def tonight(cfg, date: str = "", min_alt: float = MIN_ALT, only: str = "", limit
     folder = ast_inventory.folder(cfg)
     profile = ast_inventory.profile(cfg)
     saved = ast_advice.setup(folder).get("kinds") or {}
-    return with_set(cfg, plan(cfg, profile, folder, date, min_alt, only, limit, name=name, saved=saved), profile)
+    return with_done(folder, with_set(cfg, plan(cfg, profile, folder, date, min_alt, only, limit, name=name, saved=saved), profile))
+
+
+def with_done(folder, p: dict) -> dict:
+    """N173: each target already photographed says so (its hours, nights, filters) — kept in the list, never left out:
+    more hours on an object is often the plan."""
+    from . import ast_frames
+    rows = ast_frames.register_cached(folder)
+    for r in p.get("targets", []) if rows else []:
+        d = ast_frames.done(rows, r["name"], r.get("aliases", []), r.get("common", []))
+        if d:
+            r["done"] = {"hours": d["hours"], "nights": len(d["nights"]), "filters": d["filters"]}
+    return p
 
 
 def with_set(cfg, p: dict, profile: dict | None) -> dict:
@@ -355,7 +367,8 @@ def text(p: dict) -> str:
                           f"{r['hours']} useful h" + (" only if the sky opens" if r.get("if_clear") else ""))
                      + (f" {r['from']}–{r['to']}" if r["from"] else "")
                      + _t(f", massimo {r['max_alt']:.0f}° alle {r['max_at']}, Luna a {r['moon_sep']:.0f}°; {r['fit']['words']}", f", highest {r['max_alt']:.0f}° at {r['max_at']}, the Moon {r['moon_sep']:.0f}° away; {r['fit']['words']}")
-                     + (f"; {r['set']}" if r.get("set") else ""))
+                     + (f"; {r['set']}" if r.get("set") else "")
+                     + (_t(f"; già fatto: {r['done']['hours']:g} h in {r['done']['nights']} notti", f"; already done: {r['done']['hours']:g} h over {r['done']['nights']} nights") if r.get("done") else ""))
     if p.get("hourly"):
         def hour(h):
             cloud = "" if h["cloud"] is None else _t(f" nuvole {h['cloud']}%", f" clouds {h['cloud']}%")

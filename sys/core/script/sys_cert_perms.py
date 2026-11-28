@@ -4,7 +4,7 @@
 con il mio utente quindi dobbiamo prevedere questa eccezione»).
 
 Run by root (aurora-certs.service, started by aurora-certs.path when the files change), from root's own copy of the
-code (sys_root_sync). The files come from the owner's own machine, written as the owner with whatever mode it gives
+code (sys_root.sync_lib). The files come from the owner's own machine, written as the owner with whatever mode it gives
 them (the key often 0600): each is opened without following a link, must be a regular file with one name, owned by
 the owner of the installation; then its group becomes the services' and its mode 0640 — on the open file, so a name
 changed meanwhile cannot point root elsewhere. Then Caddy reloads. Usage: sys_cert_perms.py <file> [<file>…]

@@ -79,7 +79,7 @@ ITALIAN = {"M1": "Granchio", "M8": "Laguna", "M16": "Aquila", "M17": "Omega,Cign
            "IC 63": "Fantasma di Cassiopea,Ghost of Cassiopeia", "NGC 281": "Pac-Man", "IC 5146": "Bozzolo,Cocoon",
            "NGC 6543": "Occhio di Gatto,Cat's Eye", "NGC 2392": "Eschimese,Eskimo", "NGC 869": "Doppio Ammasso,Double Cluster",
            "NGC 7293": "Elica,Helix", "NGC 2175": "Testa di Scimmia,Monkey Head", "IC 434": "Testa di Cavallo (regione)",
-           "NGC 1333": "Embrione,Embryo", "Sh2-240": "Simeis 147,Spaghetti", "NGC 6820": "Sh2-86", "IC 1795": "Pesce,Fish Head"}
+           "NGC 1333": "Embrione,Embryo", "Sh2-240": "Simeis 147,Spaghetti", "NGC 6820": "Sh2-86", "IC 1795": "Pesce,Fish Head", "NGC 2359": "Elmo di Thor,Thor's Helmet"}
 
 
 def openngc(text: str) -> list[dict]:

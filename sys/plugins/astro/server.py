@@ -180,6 +180,32 @@ def astro_advice() -> str:
 
 
 @server.tool()
+def astro_objects() -> str:
+    """Gli oggetti già fotografati: dalle pose light della cartella dei frame (l'header OBJECT), per oggetto le notti, le
+    ore totali e le ore per filtro. Se la cartella non si legge (NAS spento), quello che era già stato letto."""
+    from aurora import ast_frames
+    cfg = sys_config.get()
+    folder = ast_inventory.folder(cfg)
+    raw = str(cfg["AURORA_ASTRO_FRAMES_DIR"] or "").strip()
+    root, why = ast_frames.local(raw) if raw else (None, "nessuna cartella dei frame indicata (AURORA_ASTRO_FRAMES_DIR)")
+    if root is not None and not root.is_absolute():
+        root = cfg.root / root
+    if root is not None and root.is_dir():
+        rows, src = ast_frames.register(ast_frames.scan(root, cache=folder / "frames.json")), ""
+    else:
+        rows, src = ast_frames.register_cached(folder), f" (cartella non letta: {why or 'non trovata'}; dati già letti)"
+    if not rows:
+        return "Nessuna posa light trovata" + src + "."
+    lines = [f"Oggetti già fotografati{src}:"]
+    for r in rows:
+        nm = (r["name"] if r["name"] != "?" else "senza OBJECT nell'header") + (" (dal nome della cartella)" if r["from_folder"] else "")
+        flt = ", ".join(f"{f} {h:g} h" for f, h in r["filters"].items())
+        span = f"{r['nights'][0]} → {r['nights'][-1]}" if r["nights"] else "date ignote"
+        lines.append(f"- {nm}: {r['hours']:g} h in {len(r['nights'])} notti ({span}), {r['frames']} pose; {flt}")
+    return "\n".join(lines)
+
+
+@server.tool()
 def astro_imaging(object: str = "") -> str:
     """Le impostazioni di ripresa migliori (gain, offset, posa) per un oggetto o per ogni tipo di oggetto (banda stretta,
     banda larga, HDR), calcolate dal sensore e dal cielo misurati sulle pose della persona, e il meglio con i suoi dark."""

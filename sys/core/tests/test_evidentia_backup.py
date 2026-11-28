@@ -195,3 +195,13 @@ def test_verify_hashes_as_it_reads_and_refuses_a_blob_whose_content_is_not_its_n
     blobs[0].write_bytes(swapped)                          # well encrypted, but another file's content
     with pytest.raises(SystemExit, match="does not match"):
         m.verify(None)
+
+
+def test_c785_restore_refuses_a_blob_whose_content_is_not_its_name(tmp_path, monkeypatch):
+    """C785: the restore wrote a swapped blob back as the file without a word; now each blob is checked as read."""
+    m, data, dest = _backup(tmp_path, monkeypatch)
+    m.run()
+    blobs = sorted(p for p in (dest / "evidentia" / "blobs").glob("*/*"))
+    blobs[0].write_bytes(blobs[1].read_bytes())
+    with pytest.raises(m.B.BackupError, match="does not match"):
+        m.restore(tmp_path / "back")

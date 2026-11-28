@@ -35,7 +35,8 @@ def test_a_routine_s_reading_is_kept_queued_and_linked_never_to_a_reserved_proje
     base = _projects(cfg)
     e = R.seen(cfg, {"id": "r1", "title": "📘 Post di scienza"}, ITEM, now=1795800000.0)
     assert e["arxiv"] == ["2611.01234", "2610.05555", "2609.11111"] and e["projects"] == ["termomagnetico"]
-    assert [c for c in kno_harvest.take(cfg) if c["cmd"] == "batch"][0]["ids"] == e["arxiv"]
+    ids = [c for c in kno_harvest.take(cfg) if c["cmd"] == "batch"][0]["ids"]
+    assert ids == e["arxiv"] + [f"doi:{d}" for d in e["doi"]] + [f"page:{u}" for u in e["links"]]   # N154 phase 2
     line = (base / "termomagnetico" / "novita.md").read_text(encoding="utf-8")
     assert "arXiv:2611.01234" in line and "https://doi.org/10.1103/PhysRevB.110.064401" in line and "«📘 Post di scienza»" in line
     assert "gadolinio" not in line                                              # C776: never the page's words
@@ -71,7 +72,10 @@ def test_news_without_papers_are_kept_with_their_links_and_told(cfg):
     """R1 (28 Nov): the real results cite news pages (0 of 45 cited a paper): those are kept, once."""
     text = "Novità: 1. Vulcani su Marte, https://www.ansa.it/scienza/marte.html 2. Voyager, https://phys.org/news/voyager.html"
     e = R.seen(cfg, {"id": "n1", "title": "🔬 Novità dalla ricerca"}, text)
-    assert e["links"] == ["https://www.ansa.it/scienza/marte.html", "https://phys.org/news/voyager.html"] and not e["queued"]
+    assert e["links"] == ["https://www.ansa.it/scienza/marte.html", "https://phys.org/news/voyager.html"] and e["queued"]
+    batch = [c for c in kno_harvest.take(cfg) if c["cmd"] == "batch"][0]      # phase 2: the pages opened for their paper
+    assert batch["ids"] == ["page:https://www.ansa.it/scienza/marte.html", "page:https://phys.org/news/voyager.html"]
+    assert batch["origin"] == "reading"
     assert R.seen(cfg, {"id": "n1"}, text) is None
     read = kno_morning._read(cfg, 0)
     quiet = {"dream": "", "learned": [], "not_yet": [], "blocked": 0, "links_today": 0, "concepts": 0, "documents": 0,

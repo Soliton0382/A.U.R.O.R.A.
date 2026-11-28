@@ -16,7 +16,7 @@ import numpy as np
 MOUNT = Path("/mnt/aurora-astro")                  # where aurora-mount puts a NAS frames folder, read only (N29)
 SUFFIX = (".xisf", ".fits", ".fit", ".fts")
 HEAD, MAX_HEAD = 16384, 262144                   # a header read in pieces, never past 256 KB
-KEYS = ("IMAGETYP", "EXPTIME", "EXPOSURE", "GAIN", "OFFSET", "FILTER", "CCD-TEMP", "BAYERPAT", "DATE-OBS", "XBINNING")
+KEYS = ("IMAGETYP", "EXPTIME", "EXPOSURE", "GAIN", "OFFSET", "FILTER", "CCD-TEMP", "BAYERPAT", "DATE-OBS", "XBINNING", "OBJECT")
 KIND = {"light": "light", "flat": "flat", "dark": "dark", "darkflat": "darkflat", "flatdark": "darkflat", "bias": "bias"}
 
 
@@ -92,7 +92,17 @@ def header(f: Path) -> dict | None:
     return {"kind": KIND.get(kind, kind or "unknown"), "exposure_s": _num(kw.get("EXPTIME") or kw.get("EXPOSURE")),
             "gain": _num(kw.get("GAIN")), "offset": _num(kw.get("OFFSET")), "filter": str(kw.get("FILTER", "")).strip(),
             "temp_c": _num(kw.get("CCD-TEMP")), "bayer": str(kw.get("BAYERPAT", "")).strip().upper(),
-            "date": str(kw.get("DATE-OBS", ""))[:10], "binning": _num(kw.get("XBINNING")) or 1.0, "pixels": px}
+            "date": str(kw.get("DATE-OBS", ""))[:10], "binning": _num(kw.get("XBINNING")) or 1.0, "pixels": px,
+            "object": str(kw.get("OBJECT", "")).strip()[:80], "night": night_of(str(kw.get("DATE-OBS", "")))}
+
+
+def night_of(date_obs: str) -> str:
+    """The night a frame belongs to: DATE-OBS (UTC) 12 hours back, so a session past midnight stays one night."""
+    from datetime import datetime, timedelta
+    try:
+        return (datetime.fromisoformat(date_obs.strip().rstrip("Z")[:26]) - timedelta(hours=12)).date().isoformat()
+    except ValueError:
+        return date_obs[:10]
 
 
 def pixels(f: Path, h: dict) -> np.ndarray:
@@ -131,8 +141,8 @@ def scan(folder: Path, limit: int = 5000, cache: Path | None = None) -> list[dic
         try:
             st = f.stat()
             k = known.get(str(f))
-            if k and k["size"] == st.st_size and k["mtime"] == st.st_mtime:
-                h = k["h"]
+            if k and k["size"] == st.st_size and k["mtime"] == st.st_mtime and (not k["h"] or "object" in k["h"]):
+                h = k["h"]                                       # a header cached before N173 is read again once
             else:
                 h = header(f)
                 h = h and {**h, "file": str(f), "mtime": st.st_mtime}
@@ -162,3 +172,70 @@ def channels(a: np.ndarray, bayer: str, centre: bool = True) -> dict[str, np.nda
     for (dy, dx), c in pos.items():
         out.setdefault(c, []).append(a[dy::2, dx::2])
     return {c: (v[0] if len(v) == 1 else np.vstack(v)) for c, v in out.items()}      # the two greens one above the other
+
+
+def _key(name: str) -> str:
+    """An object's name compared: case, spaces, dashes and underscores off (M 42 = m42 = M_42; NGC-7000 = NGC 7000)."""
+    return re.sub(r"[\s_\-]+", "", name).lower()
+
+
+def register(frames: list[dict]) -> list[dict]:
+    """N173: the objects already photographed, from the lights' OBJECT header — per object the nights, the hours and
+    the hours of each filter, the most hours first. A light without OBJECT takes the name of the folder above its
+    LIGHT folder (the imaging programs' target/LIGHT layout), said as such; else it is counted apart («?»)."""
+    out: dict[str, dict] = {}
+    for h in frames:
+        if h.get("kind") != "light":
+            continue
+        name, folder = h.get("object") or "", False
+        up = Path(h.get("file") or "").parent
+        if not name and up.name.lower() in ("light", "lights") and up.parent.name:
+            name, folder = up.parent.name[:80], True
+        name = name or "?"
+        o = out.setdefault(_key(name), {"name": name, "nights": set(), "seconds": 0.0, "frames": 0, "filters": {},
+                                        "from_folder": folder})
+        s = h.get("exposure_s") or 0.0
+        o["seconds"] += s
+        o["frames"] += 1
+        if h.get("night") or h.get("date"):
+            o["nights"].add(h.get("night") or h.get("date"))
+        flt = h.get("filter") or "-"
+        o["filters"][flt] = o["filters"].get(flt, 0.0) + s
+    rows = [{"name": o["name"], "key": k, "nights": sorted(o["nights"]), "hours": round(o["seconds"] / 3600, 2),
+             "frames": o["frames"], "filters": {f: round(s / 3600, 2) for f, s in sorted(o["filters"].items())},
+             "from_folder": o["from_folder"]}
+            for k, o in out.items()]
+    return sorted(rows, key=lambda r: (r["name"] == "?", -r["hours"], r["name"]))
+
+
+def register_cached(folder: Path) -> list[dict]:
+    """The register from the headers already read (frames.json in the astro folder): no walk of the NAS."""
+    try:
+        known = json.loads((Path(folder) / "frames.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return register([v["h"] for v in known.values() if v.get("h") and v["h"]["pixels"]["dtype"] in ("<u2", ">i2")])
+
+
+PART = re.compile(r"(?i)\b(panel|pannello|mosaic|mosaico|tile|pane)\s*\d*\b")
+GENERIC = {"nebulosa", "nebula", "nebulae", "galassia", "galaxy", "ammasso", "cluster", "di", "del", "della", "dello",
+           "the", "of", "la", "il", "lo", "nebulose"}
+
+
+def _words(name: str) -> set[str]:
+    return {w for w in re.findall(r"[a-zà-ü0-9]+", PART.sub(" ", name).lower()) if w not in GENERIC}
+
+
+def done(rows: list[dict], name: str, aliases: list[str], common: list[str] | None = None) -> dict | None:
+    """The register's row for a catalogue object, or None: a designation (name, aliases) equal to the photographed
+    name less its «Panel 2»; a common name whose words (less nebula, galaxy, of…) are all in the photographed name
+    («Velo» in «Nebulosa Velo», «Galassia del Triangolo» in «Galassia del Triangolo Panel 2»)."""
+    keys = {_key(x) for x in [name, *aliases] if x}
+    commons = [w for w in (_words(c) for c in common or []) if w and max(len(x) for x in w) >= 4]
+    for r in rows:
+        if r["key"] in keys or _key(PART.sub(" ", r["name"])) in keys:
+            return r
+        mine = _words(r["name"])
+        if any(w <= mine for w in commons):
+            return r
+    return None

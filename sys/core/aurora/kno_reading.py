@@ -3,9 +3,9 @@
 """📰→🧠 From what Aurora reads to what she keeps (N154; owner, 26 Nov: «possibile che di queste cose aurora non salvi
 niente in memoria?»). Before: a science item read by a routine left only the routine's last report.
 
-seen()   called with every real result of a routine (sys_routines.record): the arXiv ids and DOIs it cites.
-         - the arXiv papers are queued to the harvester («batch»: it imports each with its licence; a DOI is kept and
-           said, not imported — the harvester reads arXiv and Wikipedia only);
+seen()   called with every real result of a routine (sys_routines.record): the arXiv ids, DOIs and pages it cites.
+         - all are queued to the harvester («batch»): an arXiv paper imported with its licence, a DOI when Europe PMC
+           holds it open, a news page opened for the papers it names (phase 2, kno_cited; never a Wikipedia page);
          - a short memory of her own, per user (state/readings.json, the last KEEP): when, which routine, its first line,
            the ids, the projects it touches — read by the morning greeting and by recent();
          - a line in the matching project's novita.md: a project matches when the item says two of its words or more
@@ -28,6 +28,7 @@ ARXIV = re.compile(r"(?:arxiv\.org/(?:abs|pdf)/|arxiv:\s?)(\d{4}\.\d{4,5})(?:v\d
 DOI = re.compile(r"(?<!\w)(10\.\d{4,9}/[^\s\"'<>«»()\[\]{}]+[^\s\"'<>«»()\[\]{}.,;:])")
 URL = re.compile(r"https?://[^\s\"'<>«»()\[\]{}]+[^\s\"'<>«»()\[\]{}.,;:]")
 WORD = re.compile(r"[a-zà-ù]{5,}")
+WIKI_LINK = re.compile(r"//[a-z-]+\.(?:m\.)?wikipedia\.org/", re.I)   # an encyclopaedia, not the news of a paper
 MAX_LINKS = 12
 # C776 (28 Nov, the audit): the text read is the internet's — capped, its ids capped, never written into a project
 MAX_TEXT, MAX_IDS, MAX_DOI = 20000, 10, 200
@@ -142,13 +143,14 @@ def _seen(cfg, routine, text, now):
     first = re.sub(r"[\x00-\x1f]", " ", next((ln.strip(" #*-·") for ln in str(text)[:MAX_TEXT].splitlines() if ln.strip(" #*-·")), ""))[:160]
     entry = {"at": now or time.time(), "routine": str(routine.get("title") or routine.get("id") or "")[:80],
              "routine_id": routine.get("id"), "title": first, "arxiv": arxiv, "doi": doi, "links": links,
-             "projects": projects_for(cfg, text), "queued": bool(arxiv)}
+             "projects": projects_for(cfg, text)}
     from . import prj_safeio, sys_log
     user = getattr(cfg, "user", None)
-    if arxiv and user in (None, sys_log.admin_name(cfg)):   # C776: the admin's routines only feed the shared harvester
-        kno_harvest.send(cfg, "batch", ids=arxiv, origin="reading")   # imported with its licence by the harvester
-    else:
-        entry["queued"] = False
+    # N154 phase 2: the DOIs (imported when open) and the news pages (opened for the paper they name) go too
+    ids = arxiv + [f"doi:{d}" for d in doi] + [f"page:{u}" for u in links if not WIKI_LINK.search(u)]
+    entry["queued"] = bool(ids) and user in (None, sys_log.admin_name(cfg))
+    if entry["queued"]:                                  # C776: the admin's routines only feed the shared harvester
+        kno_harvest.send(cfg, "batch", ids=ids, origin="reading")   # imported with its licence by the harvester
     base = cfg.path("AURORA_PROJECTS_DIR")
     for p in list(entry["projects"]):
         try:

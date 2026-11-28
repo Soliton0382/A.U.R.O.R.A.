@@ -2,10 +2,10 @@
 # Copyright 2026 A.U.R.O.R.A. Project
 """What root keeps for Aurora, refreshed by root only (the installer, the owner's signature): run with sudo.
 
-1. The code the root units run (aurora-mount, aurora-retime) as a copy root owns, /usr/local/lib/aurora (owner, 28 Oct,
-   after the security review: those units ran the service user's own files as root — whoever could write them was
-   root at the next start). The copy is run by the system's Python with -I; from the installation it reads data only
-   (the .env, the schema), never code (INSTALL_ROOT).
+1. Root's copy of the code (/usr/local/lib/aurora) is no longer made here: `sudo aurora-root sign` writes it from the
+   bytes it checked against the signature (sys_root.sync_lib). C784: this file's old copy took only the .py files of
+   sys/core/aurora and replaced the whole folder, so a signature run the old way dropped Evidentia and the compiled
+   helpers that the root units run.
 2. /etc/aurora/nft-never: the addresses the root firewall helper never blocks, whatever it is asked (the owner's
    protected addresses, the gateways, this machine's own) — the list was only in the service's Python (C420).
 
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import ipaddress
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,26 +28,6 @@ SCRIPTS = ("sys_nas_mount.py", "sys_backup_retime.py", "sys_cert_perms.py")
 def _own(path: Path, mode: int) -> None:
     os.chown(path, 0, 0)
     os.chmod(path, mode)
-
-
-def sync_code() -> int:
-    """sys/core/aurora (its .py files) and the root units' scripts copied under LIB, root:root, read only to others."""
-    tmp = LIB.with_name("aurora.new")
-    if tmp.exists():
-        shutil.rmtree(tmp)
-    src = ROOT / "sys" / "core"
-    n = 0
-    for rel in [p.relative_to(src) for p in (src / "aurora").rglob("*.py")] + [Path("script") / s for s in SCRIPTS]:
-        dst = tmp / "sys" / "core" / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src / rel, dst)
-        n += 1
-    for p in [tmp, *tmp.rglob("*")]:
-        _own(p, 0o755 if p.is_dir() else 0o644)
-    if LIB.exists():
-        shutil.rmtree(LIB)
-    tmp.rename(LIB)
-    return n
 
 
 def never_list() -> list[str]:
@@ -93,10 +72,9 @@ def main() -> int:
     if "--check" in sys.argv:
         print(f"{LIB}: {'present' if LIB.is_dir() else 'missing'}; {NEVER}: {'present' if NEVER.is_file() else 'missing'}")
         return 0
-    n = sync_code()
     nets = never_list()
     write_never(nets)
-    print(f"  root units' code: {n} files in {LIB} (root:root); never blocked: {len(nets)} addresses in {NEVER}")
+    print(f"  never blocked: {len(nets)} addresses in {NEVER}; root's copy of the code: sudo aurora-root sign")
     return 0
 
 

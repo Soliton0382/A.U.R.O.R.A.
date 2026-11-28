@@ -8,7 +8,9 @@ built), the exemption and the code signature of this installation. Not copied: m
 sandboxes: they come back with the installer.
 
     <AURORA_BACKUP_DIR>/blobs/ab/<id>        one file's content, AES-256-GCM in 4 MiB frames; id = HMAC of the content,
-                                             so a file that did not change is never written twice (25 GB once)
+                                             so a file that did not change is never written twice (25 GB once); a file
+                                             of 64 MiB or more is kept as 4 MiB pieces, each its own blob, and only the
+                                             pieces that changed are written (N174, sys_backup_pieces)
     <AURORA_BACKUP_DIR>/snapshots/<time>     the list of one night's files (path, size, time, mode, blob), encrypted
     <AURORA_STATUS_DIR>/backup/              last run, the cache (size+time → blob: unchanged files are not read again)
 
@@ -33,7 +35,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import sys_config, sys_log
+from . import sys_backup_pieces, sys_config, sys_log
 
 MAGIC = b"AURB1"
 FRAME = 4 * 2**20
@@ -265,25 +267,20 @@ def run(cfg: sys_config.Config | None = None, emit=None) -> dict:
             source, made = p, None
             if _is_sqlite(p):
                 made = source = _sqlite_copy(p, tmpdir)  # always: a database may change without a new mtime
-                bid = _blob_id(source, idkey)
-            elif cache.get(rel, [None])[0] == sig and _blob_path(dest, cache[rel][1]).exists():
-                bid = cache[rel][1]
-            else:
-                bid = _blob_id(source, idkey)
+                bid, nb, nw = sys_backup_pieces.store(source, dest, idkey, enc, log)
+            elif cache.get(rel, [None])[0] == sig and sys_backup_pieces.present(dest, cache[rel][1]):
+                bid, nb, nw = cache[rel][1], 0, 0
+            else:                                        # N174: a large file in pieces, only the changed ones written
+                bid, nb, nw = sys_backup_pieces.store(source, dest, idkey, enc, log)
             new_cache[rel] = [sig, bid]
             size = source.stat().st_size
             bytes_all += size
-            bp = _blob_path(dest, bid)
-            if not bp.exists():
-                bp.parent.mkdir(parents=True, exist_ok=True)
-                _write_blob(source, bp, enc, log)
-                n_new += 1
-                bytes_new += size
+            n_new, bytes_new = n_new + nb, bytes_new + nw
             entries.append([rel, size, int(st.st_mtime), st.st_mode & 0o777, bid])
             if made:
                 made.unlink()
         from . import sys_formats                       # the formats it was made with: a restore checks them
-        snap = {"version": 1, "created": stamp, "host": socket.gethostname(), "root": str(cfg.root),
+        snap = {"version": 2, "created": stamp,             # 2: an entry's blob may be a list of pieces (N174) "host": socket.gethostname(), "root": str(cfg.root),
                 "formats": sys_formats.current(cfg), "files": entries}
         _write_atomic(dest / "snapshots" / f"{stamp}.snap", _encrypt_bytes(json.dumps(snap).encode(), enc))
         _write_atomic(cache_f, json.dumps(new_cache).encode())
@@ -320,7 +317,7 @@ def prune(cfg: sys_config.Config, dest: Path, enc: bytes) -> tuple[int, int]:
             gone += 1
     used = set()
     for p in snapshots(dest):
-        used |= {e[4] for e in read_snapshot(p, enc)["files"]}
+        used |= {b for e in read_snapshot(p, enc)["files"] for b in sys_backup_pieces.blobs_of(e[4])}
     freed = 0
     for b in (dest / "blobs").glob("*/*"):
         if b.name.endswith(".part") or b.name not in used:
@@ -343,7 +340,7 @@ def verify(cfg: sys_config.Config | None = None, sample: int | None = None) -> i
     snaps = snapshots(dest)
     if not snaps:
         raise BackupError("no snapshot yet")
-    blobs = sorted({e[4] for e in read_snapshot(snaps[-1], enc)["files"]})
+    blobs = sorted({b for e in read_snapshot(snaps[-1], enc)["files"] for b in sys_backup_pieces.blobs_of(e[4])})
     if sample is not None and len(blobs) > sample:
         from . import sys_cycle
         f = _state_dir(cfg) / "verify_cycle.json"
@@ -452,19 +449,8 @@ def _restore_files(data, top, into, dest, enc, idkey, prefix, parts, cfg, users=
         if prefix and not rel.startswith(prefix) or parts and sys_backup_parts.part_of(cfg, rel) not in parts or rel.endswith(OWN_KEY) \
                 or users and sys_backup_parts.user_of(cfg, rel) not in users:
             continue                                     # (OWN_KEY: in a snapshot made before C491, it stays out)
-        h = hmac.new(idkey, digestmod=hashlib.sha256)
-
-        class _Tee:
-            def __init__(self, f):
-                self.f = f
-
-            def write(self, b):
-                h.update(b)
-                self.f.write(b)
-        with open(_blob_path(dest, bid), "rb") as src, os.fdopen(_open_under(top, rel), "wb") as dst:
-            decrypt_stream(src, _Tee(dst), enc)
-            if h.hexdigest() != bid:
-                raise BackupError(f"{rel}: restored content does not match")
+        with os.fdopen(_open_under(top, rel), "wb") as dst:
+            sys_backup_pieces.restore(dest, bid, dst, enc, idkey, rel)   # a whole blob, or its pieces (N174)
             os.chmod(dst.fileno(), (mode & 0o777) or 0o600)   # C592: never a snapshot's setuid/setgid/sticky bit
             dst.flush()
             os.utime(dst.fileno(), (mtime, mtime))
@@ -522,16 +508,18 @@ def unit_failure(unit: str = "aurora-backup.service", after: float | None = None
         code, f"result {v.get('Result')}, code {code}" if en else f"esito {v.get('Result')}, codice {code}")
 
 
-def _write_blob(source: Path, bp: Path, enc: bytes, log, tries: int = 3) -> None:
+def _write_blob(source: Path | bytes, bp: Path, enc: bytes, log, tries: int = 3) -> None:
     """One encrypted blob, written as .part and renamed when whole. A write on the NAS (cifs, soft) failed once
     with Errno 14 twice, 90 s and 4 min after aurora-api restarted, and not again by hand later (C400): an I/O
     error is tried again, 30 s apart, and logged. Each try writes its own .part (C578: a .part left by a stalled NAS
     session stayed «Permission denied» to every later open of that name, so the same name failed three tries and the
-    next night's run too); the leftovers end in .part and are swept at prune."""
+    next night's run too); the leftovers end in .part and are swept at prune. `source`: a file, or a piece's bytes
+    (N174)."""
+    import io
     for n in range(1, tries + 1):
         part = bp.with_name(f"{bp.name}.{os.getpid()}-{n}.part")
         try:
-            with open(source, "rb") as src, open(part, "wb") as dst:
+            with (io.BytesIO(source) if isinstance(source, bytes) else open(source, "rb")) as src, open(part, "wb") as dst:
                 encrypt_stream(src, dst, enc)
                 dst.flush()
                 os.fsync(dst.fileno())
@@ -542,9 +530,9 @@ def _write_blob(source: Path, bp: Path, enc: bytes, log, tries: int = 3) -> None
                 part.unlink(missing_ok=True)
             except OSError:
                 pass                               # the next try has its own name; a leftover .part is swept
-            if n == tries or not source.exists():
+            if n == tries or not isinstance(source, bytes) and not source.exists():
                 raise
-            log.warning("backup: writing %s failed (%s), try %d of %d", source.name, e, n + 1, tries)
+            log.warning("backup: writing %s failed (%s), try %d of %d", bp.name[:12] if isinstance(source, bytes) else source.name, e, n + 1, tries)
             time.sleep(30)
 
 

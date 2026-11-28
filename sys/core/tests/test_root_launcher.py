@@ -295,3 +295,10 @@ def test_a_helper_that_does_not_build_leaves_the_python(tmp_path, capsys):
     c.write_text("not C\n")
     assert R._native(c, run=lambda *a, **k: type("R", (), {"returncode": 1})()) is False
     assert "resta la versione Python" in capsys.readouterr().out
+
+
+def test_c784_the_old_signature_path_never_rewrites_root_s_copy():
+    """C784: sys_ethics_sign.py run the old way called sys_root_sync, whose copy took only sys/core/aurora's .py files
+    and replaced the folder — Evidentia and the compiled helpers gone. Root's copy is sync_lib's alone now."""
+    src = (Path(__file__).resolve().parents[1] / "script" / "sys_root_sync.py").read_text()
+    assert "def sync_code" not in src and "rmtree" not in src and "copyfile" not in src

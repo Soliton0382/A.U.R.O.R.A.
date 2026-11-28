@@ -2987,6 +2987,7 @@
  "date.format_help": "Come scrivere e leggere le date nelle pagine di Aurora (i campi data con il calendario). È una tua preferenza: vale su ogni dispositivo, non cambia il .env.",
  "date.saved": "salvato per te",
  "sky.if_clear": "solo se il cielo si apre",
+ "sky.done": "già fatto: {h} h in {n} notti",
  "sky.again": "Aggiorna",
  "sky.how": "Tocca un oggetto dell'elenco (📷: la sua foto si scarica la prima volta e poi resta nella riga): vedi la sua notte ora per ora, l'inquadratura con il tuo campo e puoi pianificarlo (Aurora scrive la sequenza per N.I.N.A.). L'elenco si aggiorna da solo quando cambi notte, tipo o altezza.",
  "sky.plan": "Pianifica questo oggetto",

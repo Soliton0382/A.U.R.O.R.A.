@@ -112,7 +112,7 @@ WantedBy=timers.target
 # (sys_nas_mount.py checks every value it writes). Started by the API when the backup plugin or the frames folder is
 # saved (polkit: the service user may start aurora units).
 def _as_root(script: str) -> str:
-    """A root unit's command: root's own copy of the code (sys_root_sync, /usr/local/lib/aurora), the system's Python
+    """A root unit's command: root's own copy of the code (sys_root.sync_lib, /usr/local/lib/aurora), the system's Python
     isolated (-I), never the service user's files (owner, 28 Oct, after the security review)."""
     return f"/usr/bin/python3 -I /usr/local/lib/aurora/sys/core/script/{script}"
 

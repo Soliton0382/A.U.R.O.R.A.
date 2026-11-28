@@ -30,6 +30,7 @@ from pathlib import Path
 
 LIB = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(LIB / "sys" / "core"))
+from aurora import sys_backup_pieces as P  # noqa: E402 — N174: a large file in pieces
 from aurora import sys_backup as B  # noqa: E402 — the engine's pieces (pure functions; Aurora's own backup untouched)
 from aurora.sys_backup_crypto import _decrypt_bytes, _encrypt_bytes, _subkeys, decrypt_stream  # noqa: E402
 
@@ -157,25 +158,21 @@ def run() -> dict:
                 sig += f":{w.st_size}:{w.st_mtime_ns}"
             # the corpus is ~10 GB and changes only when a collection is read in: copied and hashed every night for
             # nothing. An unchanged database (file and journal) keeps its blob, as any other file.
-            if cache.get(rel, [None])[0] == sig and B._blob_path(d, cache[rel][1]).exists():
-                bid = cache[rel][1]
+            if cache.get(rel, [None])[0] == sig and P.present(d, cache[rel][1]):
+                bid, nb, nw = cache[rel][1], 0, 0
             elif B._is_sqlite(p):
                 made = source = B._sqlite_copy(p, tmpdir)
-                bid = B._blob_id(source, idkey)
+                bid, nb, nw = P.store(source, d, idkey, enc, log)    # N174: the changed pieces only
             else:
-                bid = B._blob_id(source, idkey)
+                bid, nb, nw = P.store(source, d, idkey, enc, log)
             new_cache[rel] = [sig, bid]
             size = source.stat().st_size
             bytes_all += size
-            bp = B._blob_path(d, bid)
-            if not bp.exists():
-                bp.parent.mkdir(parents=True, exist_ok=True)
-                B._write_blob(source, bp, enc, log)
-                n_new, bytes_new = n_new + 1, bytes_new + size
+            n_new, bytes_new = n_new + nb, bytes_new + nw
             entries.append([rel, size, int(st.st_mtime), st.st_mode & 0o777, bid])
             if made:
                 made.unlink()
-        snap = {"version": 1, "created": stamp, "kind": "evidentia", "root": str(data), "files": entries}
+        snap = {"version": 2, "created": stamp, "kind": "evidentia", "root": str(data), "files": entries}
         B._write_atomic(d / "snapshots" / f"{stamp}.snap", _encrypt_bytes(json.dumps(snap).encode(), enc))
         B._write_atomic(cache_f, json.dumps(new_cache).encode())
         from aurora.sys_backup_crypto import _layer    # the installation's own layer, beside the snapshots, as Aurora's
@@ -207,7 +204,7 @@ def prune(s: dict, d: Path, enc: bytes) -> tuple[int, int]:
             gone += 1
     used = set()
     for p in B.snapshots(d):
-        used |= {e[4] for e in B.read_snapshot(p, enc)["files"]}
+        used |= {b for e in B.read_snapshot(p, enc)["files"] for b in P.blobs_of(e[4])}
     freed = 0
     for b in (d / "blobs").glob("*/*"):
         if b.name.endswith(".part") or b.name not in used:
@@ -248,7 +245,7 @@ def restore(into: Path, snapshot: str = "latest", users=None) -> dict:
     """Into an EMPTY folder only, never over the live archive; each file decrypted and checked."""
     s = settings()
     d = Path(s["EVD_BACKUP_DIR"])
-    enc, _ = _subkeys(key(s))
+    enc, idkey = _subkeys(key(s))
     if into.exists() and any(into.iterdir()):
         raise SystemExit(f"evidentia restore: {into} is not empty")
     if into.resolve() == Path(s["EVD_DATA_DIR"]).resolve():
@@ -267,8 +264,8 @@ def restore(into: Path, snapshot: str = "latest", users=None) -> dict:
         if into.resolve() not in target.parents:
             raise SystemExit(f"evidentia restore: a path outside the folder in the snapshot: {rel}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        with open(B._blob_path(d, bid), "rb") as src, open(target, "wb") as dst:
-            decrypt_stream(src, dst, enc)
+        with open(target, "wb") as dst:
+            P.restore(d, bid, dst, enc, idkey, rel)            # a whole blob or its pieces, each checked (N174)
         os.chmod(target, mode & 0o770)
         os.utime(target, (mtime, mtime))
         n += 1

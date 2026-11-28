@@ -155,7 +155,8 @@ function table(d, open) {
   d.targets.forEach((r, i) => {
     const tr = el("tr", `sky-row${r.if_clear ? " muted" : ""}`);
     const names = [...r.common, ...r.aliases].join(", ");
-    const cells = [String(i + 1), "", `${r.name}${names ? ` · ${names}` : ""}`, `${r.type} · ${t(`sky.kind.${r.kind}`)}`,
+    const done = r.done ? ` · ✅ ${t("sky.done", { h: r.done.hours, n: r.done.nights })}` : "";   // N173
+    const cells = [String(i + 1), "", `${r.name}${names ? ` · ${names}` : ""}${done}`, `${r.type} · ${t(`sky.kind.${r.kind}`)}`,
       r.size_arcmin[0] ? `${r.size_arcmin[0]}′` : "—", `${r.if_clear ? "☁️ " : ""}${r.hours} h${r.from ? ` · ${r.from}–${r.to}` : ""}${r.if_clear ? ` · ${t("sky.if_clear")}` : ""}`,
       `${r.max_alt}° · ${r.max_at}`, `${r.moon_sep}°`, r.fit.words, r.set || "—"];
     cells.forEach((c, k) => { const td = el("td", "", c); td.dataset.label = t(`sky.col.${COLS[k]}`); tr.append(td); });

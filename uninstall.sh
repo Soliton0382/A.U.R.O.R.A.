@@ -88,7 +88,7 @@ if [ -f /etc/aurora/evidentia.env ] && [ -x /usr/local/sbin/aurora-root ]; then
 fi
 # the result of the last restore asked from the page (N164): root's small folder
 if [ -d /var/lib/aurora-restore ]; then run sudo rm -rf /var/lib/aurora-restore; ok "/var/lib/aurora-restore"; fi
-# root's own copy of the code its units ran (sys_root_sync): nothing runs it any more
+# root's own copy of the code its units ran (sys_root.sync_lib): nothing runs it any more
 if [ -d /usr/local/lib/aurora ]; then run sudo rm -rf /usr/local/lib/aurora; ok "/usr/local/lib/aurora"; fi
 if command -v caddy >/dev/null && [ -d "$HOME/.local/share/caddy/pki" ]; then
   run caddy untrust; ok "$(t 'certificato locale di Caddy non più fidato' 'Caddy local certificate no longer trusted')"

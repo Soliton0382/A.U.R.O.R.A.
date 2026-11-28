@@ -85,7 +85,7 @@ After the audit of 12 Nov 2026 (C592): install.sh reaches the account's step thr
 that step launches root's own copy of aurora-root, never the folder's; the one-time setup ignores the folder's compiled
 files. The list to sign is shown whole, with odd names escaped. C782 (29 Nov): a C helper under sys/core/aurora is signed like the
 code (sys/core/**/*.c) and compiled by root from the signed bytes inside root's copy (cc, lib<name>.so beside it); an
-unsigned change stops the copy before anything is compiled, and no compiler leaves the Python in its place. A unit is installed only if it holds the directives
+unsigned change stops the copy before anything is compiled, and no compiler leaves the Python in its place. C784: root's copy is written by `aurora-root` alone (sys_root.sync_lib); the old signature path no longer replaces it with a partial copy. A unit is installed only if it holds the directives
 Aurora's generator writes and no other (no group, no credential, no capability but the one for ports below 1024, no
 file opened by root; a root unit only this installation's folder and .env in its environment). Host names and paths
 that go into the units and into the script root runs must be plain text, or nothing is written. A restore opens its
@@ -540,5 +540,5 @@ harvester, a lock; the C766 reset retracted; the last call stops on 🛑), C777 
 its own, gmsh without config files, cells and memory capped, the formula read as a tree). Left open the same day and
 closed on 29 Nov: C778 (a private person's label in 💰 an HMAC with the archive's secret; a protected name in any
 word order), C779 (an old «plugin:fem» rule no longer read as the Projects feature's). C783, found then: the real
-archive's names in published tests, replaced, and a guard over every public text file. Checked and sound by the reviewers: the formula's words, project names, the SVG and markdown (no
+archive's names in published tests, replaced, and a guard over every public text file. Also 29 Nov: C785 (Evidentia's restore now checks every blob against its id, as Aurora's), C786 (the owner's own object names kept out of a measure and a test), and C745 measured on a real Qt program (M364): Qt keeps sending a password field's characters even after the recorder stops asking — still stored nowhere; left open for the owner's choice. Checked and sound by the reviewers: the formula's words, project names, the SVG and markdown (no
 script), the web UI's DOM (text only), SQL (parameters), the agent's last call goes through the same gates as any call.
