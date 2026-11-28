@@ -132,3 +132,29 @@ def test_secret_names_are_recognised():
         assert recorder.SECRET_NAME.search(name), name
     for name in ("Nome", "a.txt", "Pinguino", "Ricette"):
         assert not recorder.SECRET_NAME.search(name), name
+
+
+def test_no_text_events_are_asked_while_a_password_field_has_the_focus():
+    """C745: Qt sends a password field's characters in text-changed; the recorder stops asking for them while such a
+    field is focused (a toolkit emits only what someone listens to) and asks again when the focus leaves it."""
+    pytest.importorskip("gi")
+    from types import SimpleNamespace
+    from desk.app import recorder
+    calls = []
+    r = recorder.Recorder("unix:x", ":1.9", "/frame")
+    r.conn = SimpleNamespace(call_sync=lambda *a: calls.append(a[3]))
+    roles = {"/pw": {"role": "password text", "name": "Password"}, "/user": {"role": "text", "name": "Nome"}}
+    r.app = SimpleNamespace(info=lambda p: roles[p], top=lambda p: {"path": "/frame", "role": "frame"})
+    r.started = __import__("time").monotonic()
+    r.tops_at_start = {"/frame"}
+    focus = lambda path: r._handle(1.0, ":1.9", "Object", "StateChanged", path, SimpleNamespace(unpack=lambda: ("focused", 1, 0, 0, {})))  # noqa: E731
+    focus("/user")
+    assert calls == [] and r.text_on
+    focus("/pw")
+    assert calls == ["DeregisterEvent"] and not r.text_on
+    focus("/pw")
+    assert calls == ["DeregisterEvent"]                                   # asked once
+    focus("/user")
+    assert calls == ["DeregisterEvent", "RegisterEvent"] and r.text_on
+    assert r.counters["text_paused"] == 1
+    assert not any(e.get("name") == "Password" for e in r.events)        # the field itself never kept

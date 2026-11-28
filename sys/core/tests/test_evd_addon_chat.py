@@ -33,9 +33,9 @@ def test_the_chat_agent_has_evidentias_tools_only_and_saves_into_the_case(cfg, m
             saved.append(body)
             return {"step": 1}
         if path == "/docids":                          # the collections Evidentia is configured with (docids.json)
-            return {"collections": [{"name": "EFTA", "pattern": "^(EFTA\\d{8})(?:_dup_\\d+)?$", "upper": True}]}
+            return {"collections": [{"name": "LOTTO", "pattern": "^(LOTTO\\d{8})(?:_dup_\\d+)?$", "upper": True}]}
         if path.startswith("/leads"):
-            return {"leads": [{"id": 4, "agent": "sniper", "status": "done", "what": "who owned it", "summary": "JEGE Inc."}]}
+            return {"leads": [{"id": 4, "agent": "sniper", "status": "done", "what": "who owned it", "summary": "Acme Inc."}]}
         return {"id": "abcdef123456", "title": "Flotta", "diary": [{"kind": "search", "content": {"q": "N908JE"}}]}
 
     class FakeAgent:
@@ -45,7 +45,7 @@ def test_the_chat_agent_has_evidentias_tools_only_and_saves_into_the_case(cfg, m
 
         def run(self, goal, emit, run_id, context=""):
             made["goal"] = goal
-            return SimpleNamespace(text="JEGE Inc. held it (EFTA00087596 p. 2).")
+            return SimpleNamespace(text="Acme Inc. held it (LOTTO00012345 p. 2).")
     monkeypatch.setattr(C, "_ask", ask)
     monkeypatch.setattr(C, "_RULES", None)            # read again from this test's /docids
     monkeypatch.setattr(L, "Agent", FakeAgent)
@@ -58,9 +58,9 @@ def test_the_chat_agent_has_evidentias_tools_only_and_saves_into_the_case(cfg, m
     assert a.loop_tools == set() and a.local_only and a.between is not None and a.cancelled() is False
     assert "lead #4" in made["goal"] and "Chi possedeva" in made["goal"] and "victims" in made["goal"]
     fence = made["goal"].split("<<<DATA\n", 1)[1].split("\nDATA>>>", 1)
-    assert "JEGE Inc." in fence[0] and C.AFTER in fence[1]          # the leads' words as data, the rules after (B35)
+    assert "Acme Inc." in fence[0] and C.AFTER in fence[1]          # the leads' words as data, the rules after (B35)
     assert saved[0] == {"kind": "question", "text": "Chi possedeva l'aereo?"}
-    assert saved[1]["kind"] == "answer" and saved[1]["docs"] == ["EFTA:EFTA00087596"]
+    assert saved[1]["kind"] == "answer" and saved[1]["docs"] == ["LOTTO:LOTTO00012345"]
 
 
 def test_the_report_is_written_in_the_readers_language():

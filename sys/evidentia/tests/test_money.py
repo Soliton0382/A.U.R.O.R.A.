@@ -50,7 +50,7 @@ def test_the_ties_are_kept_with_their_pages(tmp_path):
 
 def test_a_signer_and_a_company_and_one_bank_by_its_name():
     assert M.split_party("LAUREN SAMPLE NYSG LLC") == ["LAUREN SAMPLE", "NYSG LLC"]
-    assert M.split_party("JOHN ROE J EPSTEIN & CO") == ["JOHN ROE", "J EPSTEIN & CO"]
+    assert M.split_party("JOHN ROE J SAMPLE & CO") == ["JOHN ROE", "J SAMPLE & CO"]
     assert M.split_party("Gotham Holdings LLC") == ["Gotham Holdings LLC"]
     assert M.split_party("Recipient JEANNE SAMPLE FINANCIAL TRUST") == ["JEANNE SAMPLE FINANCIAL TRUST"]
     assert M.bank_name("Image Fifth Third Bank") == "FIFTH THIRD BANK" and M.bank_name("FIFTH THIRD BANK") == "FIFTH THIRD BANK"
@@ -60,9 +60,9 @@ def test_a_signer_and_a_company_and_one_bank_by_its_name():
 
 def test_the_ocr_s_ways_of_writing_one_company_are_one():
     m = M.merge_orgs({"NYSG LLC": 23, "NYSO LLC": 3, "NVSG LLC": 2, "ZORRO DEVELOPMENT CORP": 5, "ZORRO DEVELOPMENT CORPORATIO": 2,
-                      "J EPSTEIN & CO": 16, "J EPSTEIN A CO": 2, "KETTLE LLC": 20, "MAX FOUNDATION": 29})
+                      "J SAMPLE & CO": 16, "J SAMPLE A CO": 2, "KETTLE LLC": 20, "MAX FOUNDATION": 29})
     assert m["NYSO LLC"] == m["NVSG LLC"] == "NYSG LLC"
-    assert m["ZORRO DEVELOPMENT CORPORATIO"] == "ZORRO DEVELOPMENT CORP" and m["J EPSTEIN A CO"] == "J EPSTEIN & CO"
+    assert m["ZORRO DEVELOPMENT CORPORATIO"] == "ZORRO DEVELOPMENT CORP" and m["J SAMPLE A CO"] == "J SAMPLE & CO"
     assert m["KETTLE LLC"] == "KETTLE LLC" and m["MAX FOUNDATION"] == "MAX FOUNDATION"     # different ones stay apart
 
 
@@ -93,3 +93,41 @@ def test_the_courier_s_page_makes_no_tie(tmp_path):
     out = M.run(c, f, say=lambda m: None, out=db)
     assert out["pages"] == 1 and out["not_bank"] == 1
     assert [a["account"] for a in M.report(db)["accounts"]] == ["…2222"]
+
+
+def test_a_protected_name_in_any_order_is_dropped_and_a_label_cannot_be_guessed(tmp_path):
+    """C778: «DOE, JANE» passed for a protected «Jane Doe»; a label was sha256 of the name, so hashing a guess
+    confirmed it. Now the words in any order, and an HMAC with the archive's own secret."""
+    import hashlib
+    from evidentia import store
+    assert M.shown("DOE, JANE", set(), ("Jane Doe",))[2] == 1
+    assert M.shown("Ms. Jane Doe", set(), ("jane doe",))[2] == 1
+    assert M.shown("Doerr, Jane", set(), ("Jane Doe",))[2] == 0                   # other words: another person
+    assert M.shown("ESEMPIO, CARLO", {"carlo esempio"}, ())[:2] == ("ESEMPIO, CARLO", "person")
+    store.create(tmp_path)
+    f = store.connect(tmp_path, "findings.db", readonly=True)                     # as evd_money opens it
+    db = M.open_db(tmp_path)
+    s = M.label_secret(f, db)
+    assert len(s) == 32 and M.label_secret(f, db) == s                            # made once, in money.db
+    label = M.shown("Mario Esempio", set(), (), s)[0]
+    assert label == M.shown("MARIO ESEMPIO", set(), (), s)[0]                    # stable for one archive
+    assert label != "private person #" + hashlib.sha256(b"mario esempio").hexdigest()[:6]
+    assert label != M.shown("Mario Esempio", set(), (), b"x" * 32)[0]            # another archive, another label
+
+
+def test_a_label_made_before_is_not_left_behind(tmp_path):
+    from evidentia import store
+    store.create(tmp_path)
+    c, f = store.connect(tmp_path, "corpus.db"), store.connect(tmp_path, "findings.db")
+    c.execute("INSERT INTO pages(doc, page, text, chars, source) VALUES ('X:1', 1, ?, 99, 'pdf')",
+              ("BENEFICIARY: Gotham Holdings LLC ACCOUNT NAME: Mario Esempio wire USD 5,000.00",))
+    f.executemany("INSERT INTO identifiers(kind, value, valid, doc, page, start, end) VALUES (?,?,1,'X:1',1,0,0)",
+                  [("account", "11112222"), ("amount", "USD 5,000.00")])
+    c.commit(); f.commit()
+    db = M.open_db(tmp_path)
+    M.run(c, f, say=lambda m: None, out=db)
+    db.execute("INSERT INTO entities(name, kind, protected) VALUES ('private person #abc123', 'money_person', 0)")
+    db.commit()
+    M.run(c, f, say=lambda m: None, out=db)
+    names = [r[0] for r in db.execute("SELECT name FROM entities WHERE kind='money_person'")]
+    assert "private person #abc123" not in names and len(names) == 1

@@ -16,19 +16,19 @@ import sys_root_evidentia_nas as N  # noqa: E402
 
 
 def test_a_folder_of_the_share_read_only_never_the_whole_share():
-    assert N.parse("smb://nas.example/share/Epstein") == ("nas.example", "share", "Epstein")
+    assert N.parse("smb://nas.example/share/Archivio") == ("nas.example", "share", "Archivio")
     for bad in ("smb://nas.example/share", "smb://nas.example/share/../etc", "smb://x;ls/share/f", "http://a/b/c"):
         with pytest.raises((ValueError, SystemExit)):
             N.parse(bad)
-    line = N.fstab_line("nas.example", "share", "Epstein", 990, 991)
-    assert line.startswith("//nas.example/share/Epstein /mnt/evidentia-nas cifs ro,") and line.endswith("# evidentia-nas")
+    line = N.fstab_line("nas.example", "share", "Archivio", 990, 991)
+    assert line.startswith("//nas.example/share/Archivio /mnt/evidentia-nas cifs ro,") and line.endswith("# evidentia-nas")
     assert "credentials=/etc/aurora/evidentia-nas.cred" in line and "password" not in line
     assert "file_mode=0440,dir_mode=0550" in line and "nofail" in line and "x-systemd.automount" in line
 
 
 def test_the_env_keeps_the_address_and_the_schema_knows_it():
-    text = E.env_text({k: Path("/x") for k in E.KEYS}, {}, "smb://nas.example/share/Epstein")
-    assert "EVD_NAS_SOURCES=smb://nas.example/share/Epstein" in text and "EVD_NAS_DIR=/mnt/evidentia-nas" in text
+    text = E.env_text({k: Path("/x") for k in E.KEYS}, {}, "smb://nas.example/share/Archivio")
+    assert "EVD_NAS_SOURCES=smb://nas.example/share/Archivio" in text and "EVD_NAS_DIR=/mnt/evidentia-nas" in text
     keys = {s["key"] for s in json.loads((ROOT / "sys" / "evidentia" / "config" / "settings_schema.json").read_text())["settings"]}
     assert {line.split("=", 1)[0] for line in text.splitlines()} <= keys           # C752: never a key it refuses
 

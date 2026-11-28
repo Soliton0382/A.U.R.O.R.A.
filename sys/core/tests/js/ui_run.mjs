@@ -88,15 +88,15 @@ try {
   } else if (scene === "sources") {
     globalThis.FIX = {
       "GET /v1/aurora/evidentia/sources": { roots: [{ id: 0, kind: "originals", path: "/o", reachable: false }, { id: 1, kind: "nas", path: "/n", reachable: true }], ingest: { running: false, lines: [] } },
-      "GET /v1/aurora/evidentia/sources/browse": { root: 1, path: "", dirs: ["DOJ", "EFTA"], more_dirs: 0, pdfs: 0, images: 0, other: 1 },
-      "POST /v1/aurora/evidentia/sources/ingest": { running: true, path: "EFTA", lines: ["3 documents to read"] },
+      "GET /v1/aurora/evidentia/sources/browse": { root: 1, path: "", dirs: ["ALFA", "LOTTO"], more_dirs: 0, pdfs: 0, images: 0, other: 1 },
+      "POST /v1/aurora/evidentia/sources/ingest": { running: true, path: "LOTTO", lines: ["3 documents to read"] },
     };
     const { sourcesCard } = await import(`${folder}/evd/evidentia_sources.js`);
     const c = sourcesCard();
     for (let i = 0; i < 10; i++) await tick();
-    const dirs = c.querySelectorAll("button.cat-chip").filter((b) => b.textContent.includes("EFTA"));
+    const dirs = c.querySelectorAll("button.cat-chip").filter((b) => b.textContent.includes("LOTTO"));
     out.before = show(c);
-    dirs[0].click();                                                     // into EFTA (the fixture answers the same)
+    dirs[0].click();                                                     // into LOTTO (the fixture answers the same)
     for (let i = 0; i < 10; i++) await tick();
     out.sent = sent;
     globalThis.FIX["GET /v1/aurora/me"] = { admin: false };                  // N168: a user's own NAS folder

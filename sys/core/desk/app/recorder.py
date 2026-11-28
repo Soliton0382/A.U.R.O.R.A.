@@ -162,6 +162,30 @@ class Recorder:
         self._q = []
         self._lock = threading.Lock()
         self._marked = set()
+        self.text_on = True              # C745: whether «object:text-changed» is asked of the registry right now
+
+    def _text_events(self, on: bool) -> None:
+        """C745 (29 Nov): Qt 6.10 sends a password field's real characters in its text-changed events (M338), and a
+        toolkit emits them only while someone asks the registry for them. While a protected field has the focus the
+        recorder stops asking — when it is the only listener nothing is sent at all — and asks again when the focus
+        leaves. Counted, never the content."""
+        if on == self.text_on:
+            return
+        try:
+            if on:
+                self.conn.call_sync("org.a11y.atspi.Registry", "/org/a11y/atspi/registry", "org.a11y.atspi.Registry",
+                                    "RegisterEvent", GLib.Variant("(sass)", ("object:text-changed", [], self.app_bus)),
+                                    None, Gio.DBusCallFlags.NONE, 3000, None)
+            else:
+                self.conn.call_sync("org.a11y.atspi.Registry", "/org/a11y/atspi/registry", "org.a11y.atspi.Registry",
+                                    "DeregisterEvent", GLib.Variant("(s)", ("object:text-changed",)), None,
+                                    Gio.DBusCallFlags.NONE, 3000, None)
+        except GLib.Error:
+            self.counters["text_toggle_failed"] = self.counters.get("text_toggle_failed", 0) + 1
+            return
+        self.text_on = on
+        if not on:
+            self.counters["text_paused"] = self.counters.get("text_paused", 0) + 1
 
     def start(self) -> None:
         self.conn = connect(self.addr)
@@ -211,7 +235,10 @@ class Recorder:
         u = body.unpack() if body is not None else ()
         detail = u[0] if u else ""
         info = self.app.info(path)
-        if info.get("role") in PASSWORD_ROLES or SECRET_NAME.search(info.get("name") or ""):
+        secret = info.get("role") in PASSWORD_ROLES or SECRET_NAME.search(info.get("name") or "")
+        if member == "Focus" or (member == "StateChanged" and str(detail) == "focused" and len(u) > 1 and int(u[1])):
+            self._text_events(not secret)                # C745: no text events asked while a protected field is focused
+        if secret:
             self.counters["password_suppressed"] += 1    # nothing of it: not the value, not the length
             if member == "TextChanged" and len(u) > 3 and str(u[3]):
                 # counted only (never kept): whether the toolkit sends a protected field's characters at all

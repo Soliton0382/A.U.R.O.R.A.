@@ -97,3 +97,28 @@ def test_evidentia_s_health_lines_say_service_and_backup(monkeypatch, tmp_path):
     assert m.health(None)[1][1] == "warn"                            # older than 30 h
     src = (ROOT / "sys" / "core" / "aurora" / "sys_health.py").read_text(encoding="utf-8")
     assert 'getattr(sys_addons.module(name), "health"' in src
+
+
+def test_no_public_file_names_the_real_archive():
+    """C783 (29 Nov): the add-on's folder was checked, its tests and Aurora's were not — a real collection's name, a
+    real document number and a company read in it were in the published tests. Evidentia is public and generic; the
+    real archive lives only in its installation. Word by word (the medical «Epstein-Barr» of the shadow's seed is a
+    data file, not looked at here)."""
+    import re
+    words = re.compile(r"\b(EFTA\d*|DOJ-OGR|DOJ|Epstein|JEGE)\b", re.I)
+    tops = [ROOT / "sys" / "evidentia", ROOT / "sys" / "core" / "tests", ROOT / "sys" / "core" / "webui", ROOT / "docs"]
+    found = []
+    for top in tops:
+        for p in top.rglob("*"):
+            rel = p.relative_to(ROOT).as_posix()
+            if (not p.is_file() or p.suffix not in (".py", ".js", ".mjs", ".json", ".css", ".html", ".md")
+                    or "/local/" in rel or "/vendor/" in rel or "/bench/" in rel or "__pycache__" in rel
+                    or rel == "sys/core/tests/test_sys_addons.py"):
+                continue
+            for n, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if words.search(line):
+                    found.append(f"{rel}:{n}")
+    for name in ("README.md", "README.en.md"):
+        found += [f"{name}:{n}" for n, line in enumerate((ROOT / name).read_text(encoding="utf-8").splitlines(), 1)
+                  if words.search(line)]
+    assert not found, found[:10]

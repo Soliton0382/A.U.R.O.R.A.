@@ -5923,7 +5923,7 @@ installing (the lock from root's signed copy, wheels copied by root, binaries on
 file's own chained trail). The first install stopped as designed (the old .env relied on its schema's defaults), the
 installer then took them from the old schema. Switched: the service runs root's copy with root's venv; through
 Aurora the add-on serves its page, the status (4,051,031 passages, 1,403,620 documents with text), the collections
-(the EFTA one: 1,370,344 documents) and a search in 0.1 s; the plugin «evidentia» available once the socket left
+(the largest: 1,370,344 documents) and a search in 0.1 s; the plugin «evidentia» available once the socket left
 /run (Aurora's plugin sandbox never binds /run, C420); a case trail verifies (0 lines) and the page cannot write it
 (404). Not measured: a full investigation run through the dedicated chat with its trail written and verified.
 

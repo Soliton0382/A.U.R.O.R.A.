@@ -83,7 +83,7 @@ def test_the_claude_sign_in_box_is_not_redrawn_away():
 def test_evidentia_s_folder_picker_draws_roots_folders_and_walks(tmp_path):
     out = _run(tmp_path, "sources")
     text = "\n".join(out["before"])
-    assert "[object" not in text and "evd.src_root_nas" in text and "📁 DOJ" in text and "📁 EFTA" in text
+    assert "[object" not in text and "evd.src_root_nas" in text and "📁 ALFA" in text and "📁 LOTTO" in text
     assert "evd.src_read" in text and "evd.src_images" in text
     assert out["sent"] == []                                       # walking reads, it never starts anything
     user = "\n".join(out["user"])

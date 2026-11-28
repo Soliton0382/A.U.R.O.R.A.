@@ -66,12 +66,24 @@ def of_path(path: str) -> str | None:
     return best
 
 
+def old_rule(name: str) -> str:
+    """What an old rule on one plugin («plugin:<name>», a switch in plugin_access.json) stands for today: its feature
+    only when the plugin is that feature under another name (a feature of that plugin alone, or the plugin named as
+    the feature: plugin:calendar → calendar, plugin:projects → projects); else the plugin's own rule. C779: fem
+    joined Projects, so an old «plugin:fem» read as Projects' rule would have closed all of Projects for non-admins."""
+    f = of_plugin(name)
+    for feat in registry():
+        if feat["id"] == f:
+            return f if (len(feat["plugins"]) == 1 or name == f) else f"plugin:{name}"
+    return f
+
+
 def canonical(feature: str) -> str:
-    """An old rule's name as its feature's: plugin:calendar → calendar, addon:evidentia → evidentia."""
+    """An old rule's name as its feature's: plugin:calendar → calendar, addon:evidentia → evidentia (old_rule)."""
     if feature.startswith("addon:"):
         return feature[6:]
     if feature.startswith("plugin:"):
-        return of_plugin(feature[7:])
+        return old_rule(feature[7:])
     return feature
 _lock = threading.Lock()
 
@@ -87,7 +99,7 @@ def load(cfg: sys_config.Config) -> dict:
         d = {}
     out = {"groups": dict(d.get("groups") or {}), "access": dict(d.get("access") or {})}
     for name, on in _old_switches(cfg).items():      # the Plugins page's «👥 anche per gli altri utenti» (4 Oct):
-        f = of_plugin(name)                          # kept as its feature's rule when no rule says otherwise
+        f = old_rule(name)                           # kept as its feature's rule when no rule says otherwise
         if f not in out["access"] and not any(canonical(k) == f for k in out["access"]):
             out["access"][f] = {"all": bool(on), "users": [], "groups": [], "from": "plugin_access"}
     return out

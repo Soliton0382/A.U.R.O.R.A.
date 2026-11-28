@@ -93,3 +93,17 @@ def test_administrative_plugins_are_the_admin_s_and_accounts_are_each_user_s(cfg
         keys = [k for k in (d.get("settings") or []) + list(d.get("requires") or []) + [k for k in (d.get("env") or []) if isinstance(k, str)]
                 if k in schema and any(w in k for w in ("TOKEN", "PASSWORD", "USER", "KEY"))]
         assert keys and all(schema[k].get("scope") == "user" for k in keys), name
+
+
+def test_an_old_rule_on_one_plugin_of_a_larger_feature_never_closes_the_feature(cfg):
+    """C779: fem joined Projects; an old «plugin:fem» rule (or its switch off) closed all of Projects for non-admins."""
+    assert G.canonical("plugin:fem") == "plugin:fem" and G.canonical("plugin:spotify") == "plugin:spotify"
+    assert G.canonical("plugin:projects") == "projects" and G.canonical("plugin:health") == "care"
+    f = G._file(cfg)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"groups": {}, "access": {"plugin:fem": {"all": False, "users": [], "groups": []}}}))
+    assert G.may_use(cfg, "ann", "projects", "boss")
+    old = (cfg.base or cfg).path("AURORA_STATUS_DIR") / "plugin_access.json"
+    old.write_text(json.dumps({"fem": False, "calendar": False}))
+    f.write_text(json.dumps({"groups": {}, "access": {}}))
+    assert G.may_use(cfg, "ann", "projects", "boss") and not G.may_use(cfg, "ann", "calendar", "boss")

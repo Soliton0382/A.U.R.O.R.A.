@@ -17,8 +17,10 @@ number is kept whole (to correlate) and shown only by its last four digits. Ever
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
+import secrets
 import time
 from collections import Counter, defaultdict
 
@@ -213,17 +215,48 @@ def _key(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
 
 
-def shown(name: str, public: set[str], protected: tuple[str, ...]) -> tuple[str, str, int]:
+_LOOSE = secrets.token_bytes(32)    # no archive secret given (a test, a call outside run): stable for this process only
+
+
+def _same(protected_key: str, k: str) -> bool:
+    """A protected name inside a name: as written («Jane Doe» in «Ms Jane Doe»), or its words in any order («DOE,
+    JANE» — C778: the substring alone let the reversed form through, labelled instead of dropped)."""
+    if not protected_key:
+        return False
+    return protected_key in k or set(protected_key.split()) <= set(k.split())
+
+
+def label_secret(findings, out=None) -> bytes:
+    """The archive's own secret for private persons' labels: the network's (findings.db, network_secret) when it was
+    built, else money's own, made once in money.db (`out`; findings is opened read only). C778: the label was a bare
+    sha256 of the name — anyone holding a report could hash a candidate name and learn whether that person is tied to
+    accounts."""
+    try:
+        r = findings.execute("SELECT k FROM network_secret").fetchone()
+    except Exception:  # noqa: BLE001 — the network never built: no table yet
+        r = None
+    if r:
+        return bytes(r[0])
+    w = out if out is not None else findings
+    w.commit()
+    w.execute("CREATE TABLE IF NOT EXISTS money_secret (k BLOB NOT NULL)")
+    if w.execute("SELECT 1 FROM money_secret").fetchone() is None:
+        w.execute("INSERT INTO money_secret(k) VALUES (?)", (secrets.token_bytes(32),))
+        w.commit()
+    return bytes(w.execute("SELECT k FROM money_secret").fetchone()[0])
+
+
+def shown(name: str, public: set[str], protected: tuple[str, ...], secret: bytes | None = None) -> tuple[str, str, int]:
     """(the name kept, its kind, protected?): a company or a bank by its name; a person by name only if public in
-    the network, else «private person #…»; a protected one never."""
+    the network, else «private person #…» (an HMAC with the archive's secret, C778); a protected one never."""
     k = _key(name)
-    if any(_key(p) and _key(p) in k for p in protected):
+    if any(_same(_key(p), k) for p in protected):
         return "", "person", 1
     if ORG.search(name) or BANK.fullmatch(name):
         return name, "org", 0
-    if k in public:
+    if k in public or " ".join(sorted(k.split())) in {" ".join(sorted(x.split())) for x in public}:
         return name, "person", 0
-    return "private person #" + hashlib.sha256(k.encode()).hexdigest()[:6], "person", 0
+    return "private person #" + hmac.new(secret or _LOOSE, k.encode(), hashlib.sha256).hexdigest()[:6], "person", 0
 
 
 SCHEMA = """
@@ -253,6 +286,7 @@ def run(corpus, findings, protected: tuple[str, ...] = (), say=print, limit: int
         public = {_key(r[0]) for r in findings.execute("SELECT name FROM people WHERE public = 1") if r[0]}
     except Exception:  # noqa: BLE001 — an archive whose network was never built: nobody is public
         public = set()
+    secret = label_secret(findings, out)
     pages = defaultdict(lambda: {"ids": set(), "amounts": []})
     for kind, value, doc, page in findings.execute(
             "SELECT kind, value, doc, page FROM identifiers WHERE valid = 1 AND kind IN ('account','aba','bic','iban','amount')"):
@@ -296,7 +330,7 @@ def run(corpus, findings, protected: tuple[str, ...] = (), say=print, limit: int
                     if name:
                         here.add(("bank", name))
                     continue
-                name, kind, prot = shown(p.upper(), public, protected)        # one case: «Jeffrey»/«JEFFREY»
+                name, kind, prot = shown(p.upper(), public, protected, secret)        # one case: «Jeffrey»/«JEFFREY»
                 if prot:
                     continue
                 here.add(("org" if kind == "org" else "person", name))
@@ -358,6 +392,9 @@ def _keep(findings, nodes: dict, ties: dict) -> None:
                          "VALUES (?,?,?,?,?,NULL,NULL,?)",
                          [(ids[a], ids[b], f"money_{a[0]}_{b[0]}", len(t["pages"]),
                            json.dumps(sorted(t["pages"])[:50]), now) for (a, b), t in ties.items()])
+    # C778: a label made before (the bare hash, or any no page names now) is not left behind to be guessed
+    findings.execute("DELETE FROM entities WHERE kind = 'money_person' AND name LIKE 'private person #%' "
+                     "AND id NOT IN (SELECT entity FROM mentions WHERE role = 'money')")
     findings.commit()
 
 

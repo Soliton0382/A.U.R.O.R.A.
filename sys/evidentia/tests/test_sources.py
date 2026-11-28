@@ -23,12 +23,12 @@ class Cfg(dict):
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
     nas = tmp_path / "nas"
-    (nas / "DOJ" / "sub").mkdir(parents=True)
-    (nas / "EFTA").mkdir()
+    (nas / "ALFA" / "sub").mkdir(parents=True)
+    (nas / "LOTTO").mkdir()
     for i in range(3):
-        (nas / "EFTA" / f"ABCD0000000{i}.pdf").write_bytes(b"%PDF-1.4")
-    (nas / "DOJ" / "a.jpg").write_bytes(b"x")
-    (nas / "DOJ" / "notes.txt").write_text("x")
+        (nas / "LOTTO" / f"ABCD0000000{i}.pdf").write_bytes(b"%PDF-1.4")
+    (nas / "ALFA" / "a.jpg").write_bytes(b"x")
+    (nas / "ALFA" / "notes.txt").write_text("x")
     (tmp_path / "secret").mkdir()
     (nas / "out").symlink_to(tmp_path / "secret")
     monkeypatch.setattr(S, "RUN", tmp_path / "run")
@@ -42,13 +42,13 @@ def test_roots_and_what_a_folder_holds(tree):
     r = S.roots(cfg)
     assert [(x["kind"], x["reachable"]) for x in r] == [("originals", False), ("nas", True)]
     top = S.browse(cfg, 1, "")
-    assert top["dirs"] == ["DOJ", "EFTA"] and top["pdfs"] == 0                     # a link is not a folder offered
-    assert S.browse(cfg, 1, "EFTA")["pdfs"] == 3
-    d = S.browse(cfg, 1, "DOJ")
+    assert top["dirs"] == ["ALFA", "LOTTO"] and top["pdfs"] == 0                     # a link is not a folder offered
+    assert S.browse(cfg, 1, "LOTTO")["pdfs"] == 3
+    d = S.browse(cfg, 1, "ALFA")
     assert d["images"] == 1 and d["other"] == 1 and d["dirs"] == ["sub"]
 
 
-@pytest.mark.parametrize("root,path", [(1, ".."), (1, "DOJ/../.."), (1, "out"), (5, ""), (-1, "")])
+@pytest.mark.parametrize("root,path", [(1, ".."), (1, "ALFA/../.."), (1, "out"), (5, ""), (-1, "")])
 def test_nothing_outside_a_root(tree, root, path):
     cfg, _ = tree
     with pytest.raises(ValueError):
@@ -61,10 +61,10 @@ def test_one_inventory_at_a_time_and_its_lines_without_names(tree, monkeypatch, 
     fake.write_text("import sys, time\nprint('3 documents to read', flush=True)\nprint('  conflict, not read: ABCD00000001.pdf', flush=True)\n"
                     "time.sleep(1.5)\nprint('done', flush=True)\n")
     monkeypatch.setattr(S, "SCRIPT", fake)
-    st = S.start(cfg, 1, "EFTA", False, "boss")
-    assert st["running"] and st["path"] == "EFTA"
+    st = S.start(cfg, 1, "LOTTO", False, "boss")
+    assert st["running"] and st["path"] == "LOTTO"
     with pytest.raises(RuntimeError):
-        S.start(cfg, 1, "DOJ", True)
+        S.start(cfg, 1, "ALFA", True)
     for _ in range(50):
         if not S.status()["running"]:
             break

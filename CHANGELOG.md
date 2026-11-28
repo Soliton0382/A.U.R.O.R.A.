@@ -2,6 +2,13 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.65 — 2026-11-29
+
+2 publications since v0.3.63.
+
+- 2026-11-29 Etichette delle persone private con il segreto dell'archivio, nomi protetti in qualsiasi ordine (C778); vecchie regole di un plugin non chiudono più la funzione (C779); nessun nome dell'archivio reale nei file pubblici (C783); registratore in pausa sui campi password (C745)
+- 2026-11-28 Backup di Evidentia veloce e senza picchi di memoria (C782); dettagli di cifratura privati fuori dai documenti pubblici
+
 ## v0.3.64 — 2026-11-29
 
 1 publications since v0.3.63.
