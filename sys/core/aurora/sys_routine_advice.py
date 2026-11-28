@@ -27,7 +27,7 @@ import re
 import time
 from pathlib import Path
 
-from . import sys_config, sys_routines
+from . import sys_config, sys_routine_fit, sys_routines
 from .sys_lang import say as _t   # each sentence in the reader's language (C526)
 
 FILE = "routine_advice.json"
@@ -281,7 +281,9 @@ SYS_REVIEW = (
     "in a goal («invia sempre», «ogni mattina») is their wish, not a fault. A result that waits for the owner's approval "
     "(«⏳ … aspetta la tua approvazione») is the design: never a problem to fix. A routine that publishes on a social page "
     "(a post, a photo, a video) runs at most once a day: never make one more frequent, never a new one more than once "
-    "a day. Judge only by the last result as shown: never from a guess about what it does not show (no «probably»). A "
+    "a day. Choose each tool by what it does (listed beside it), never by its name; a tool marked (writes) changes "
+    "something: name it only in a goal that asks for that change; an agent that tells nobody (notify never) must write "
+    "something; a time in a goal is its schedule's. Judge only by the last result as shown: never from a guess about what it does not show (no «probably»). A "
     "routine that prepares something (a plan, a forecast) runs before the times its result names: never move it past them. "
     "Reply ONLY with a JSON list of "
     "objects: {{\"action\": \"change\"|\"pause\"|\"new\", \"routine\": the id (change, pause) or null (new), \"title\": a short "
@@ -333,7 +335,8 @@ def _copy_of(spec: dict, routines: dict) -> dict | None:
     return None
 
 
-def _checked(a: dict, by_id: dict, every: dict | None = None, pub: dict[str, set[str]] | None = None) -> dict | None:
+def _checked(a: dict, by_id: dict, every: dict | None = None, pub: dict[str, set[str]] | None = None,
+             idx: dict | None = None) -> dict | None:
     """The proposal made applicable, or None (an unknown routine, a spec validate refuses, a kind not allowed, a
     publishing routine made to run more than once a day: C727)."""
     act, rid = a.get("action"), a.get("routine")
@@ -357,11 +360,15 @@ def _checked(a: dict, by_id: dict, every: dict | None = None, pub: dict[str, set
                 sys_routines.validate({**r, **change})
                 if too_often({**r, **change}, pub) or late_for(r, change):
                     return None
+                if idx and r.get("kind") == "agent" and sys_routine_fit.unfit({**r, **change}, idx):   # C781
+                    return None
                 out["change"] = change
         else:
             spec = {k: v for k, v in (a.get("change") or {}).items()
                     if k in ("goal", "title", "plugins", "schedule", "notify", "icon")}
             if _copy_of(spec, every if every is not None else by_id) or too_often({"kind": "agent", **spec}, pub):
+                return None
+            if idx and sys_routine_fit.unfit(spec, idx):   # C781: a goal its tools cannot do
                 return None
             out["change"] = {"kind": "agent", "event": "routine.done", **sys_routines.validate({"kind": "agent", **spec})}
     except (ValueError, TypeError):
@@ -373,8 +380,8 @@ def review(llm, routines: list[dict], plugins: list[dict], system: list[str] = (
            pub: dict[str, set[str]] | None = None) -> list[dict]:
     """Aurora's proposals, each one checked. plugins: [{"name", "description", "tools"}]; system: what the machine does
     by itself outside the routines (the backup timer, the night's dreams and study…)."""
-    ready = "\n".join(f"- {p['name']}: {str(p.get('description', ''))[:160]} — tools: {', '.join(p.get('tools', [])[:20])}"
-                      for p in plugins)
+    idx = sys_routine_fit.index(plugins)                    # C781: each tool with what it does and whether it writes
+    ready = sys_routine_fit.prompt_lines(plugins, idx)
     on = [r for r in routines if r.get("enabled", True)]
     paused = ", ".join(f"«{r.get('title')}»" for r in routines if not r.get("enabled", True)) or "none"
     raw = llm.complete(SYS_REVIEW.format(n=n), f"ROUTINES:\n{_summary(on)}\n\nPAUSED BY THE OWNER (leave them): {paused}\n\n"
@@ -390,7 +397,7 @@ def review(llm, routines: list[dict], plugins: list[dict], system: list[str] = (
     every = {r["id"]: r for r in routines}                  # a new one is checked against the paused ones too (C576)
     out, seen = [], set()
     pub = publishing_tools() if pub is None else pub
-    for c in (_checked(a, by_id, every, pub) for a in items if isinstance(a, dict)):
+    for c in (_checked(a, by_id, every, pub, idx) for a in items if isinstance(a, dict)):
         if c and (c["action"] == "new" or c["routine"] not in seen):     # one proposal a routine: two may contradict
             out.append(c)
             seen.add(c["routine"])

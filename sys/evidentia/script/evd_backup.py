@@ -341,6 +341,13 @@ def main(argv: list[str]) -> int:
         else:
             print(__doc__)
             return 2
+    except Exception as e:                              # C780: a failed night said in the status too, not only the journal
+        if cmd == "run":
+            try:
+                _status({"ok": False, "error": f"{type(e).__name__} (the journal says which file)"})   # never a name
+            except OSError:
+                pass                                    # the journal still has it
+        raise
     except SystemExit as e:
         if cmd == "run":
             _status({"ok": False, "error": str(e)})

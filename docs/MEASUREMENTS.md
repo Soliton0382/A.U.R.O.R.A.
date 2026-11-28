@@ -6072,3 +6072,54 @@ So phase 1 takes the readings from the run's own reading tools (news, web, publi
 result, what agt_loop keeps) as well as from a reading routine's report. Project links on these reports: 0 (no project
 matched two words). Not measured: a week of real readings (how many links, how many papers, right and false project
 links), the links lost to the 1 200-character cut, phase 2's papers behind the news pages.
+
+## M357 — The AGI battery, short: reasoning and planning with the tools (28 November 2026)
+
+Against frozen predictions (docs/local/agi_corto_28nov_predizioni.md, sha256 c9de0614…), bench_agi.py --only
+reasoning,planning (11 questions, remember false, tools true), preflight GO, judged by Claude Code opus, 3.1 min: 6 of
+6. Reasoning 8/8 (8/8 on 4 Nov, M287), planning 3/3 (2/3 then: the dinner's arithmetic slip; this time 44.30 € of 50).
+7 of 11 went through `compute` (predicted 3–7): the six arithmetic, date and rate questions and the morning's
+schedule; 4 answered by the model alone: the syllogism, the order of heights, the bookcase's steps and the 50 €
+dinner — the one missed on 4 Nov, right now by the model, not by the tool. Medians 8.0 s (reasoning; < 20) and 15.2 s
+(planning; < 40); no answer void. The bench now keeps which questions went through a tool (compute.program,
+compute.run, tool.call). The ceiling: both sections were already at or near 100 %, so they cannot show a gain —
+a harder set is needed to see one. Not measured: logic beyond the one syllogism (no logic tool exists: sympy.logic
+is in compute's environment but nothing routes a logic question to it), a budget's sum checked by code.
+
+## M358 — Logic with and without the tool (N172) (28 November 2026)
+
+Against frozen predictions (docs/local/logica_n172_predizioni.md, sha256 a2da313c…): bench_agi --only logic, 12 new
+problems each checked by brute force (two drafts had no or two solutions and were rewritten before going in), run as
+today and with «/calcola» forced, judged by Claude Code opus, preflight GO, 3.1 min each: 4 of 6. As today 12/12 —
+predicted 8–11, wrong: the local model solved the knights, the liar, the queue, the zebra, the self-referring
+statements, the fallacies — and 7 of 12 already went through `compute` (predicted 2–4, wrong: the router sends
+the knights, the cake, the queue and the numeric ones there; the zebra, the statements, the two fallacies and the
+table stayed with the model). With the tool forced: 12/12 (≥ 10 ✓), the five truth-table problems 5/5 ✓, median 11.0 s
+against 10.6 s (≤ 2× ✓), no answer void ✓; the judge noted two odd phrasings in the forced answers (a garbled
+sentence, «Chi» read as a name), right all the same. Verdict: on this set the tool changes nothing in the score — the
+ceiling again; it adds a check, not right answers. Not measured: harder problems where the model alone fails
+(larger zebras, five or more knights, constraints with many cases), which is where a tool could show a gain.
+
+## M359 — Evidentia's backup and a closed WAL database (C780) (28 November 2026)
+
+The journal of evidentia-backup.service: last success 27 Nov (17.0 GB, 45 new blobs, 3.5 h); the run of the night of
+27 Nov stopped after 2 h 05 min (one NAS write failed with Errno 11 and passed at its second try, then
+«unable to open database file» in SQLite's backup), status failed since. In the archive: cases.db, corpus.db and
+findings.db with their -shm (open in evidentia-api), money.db in WAL mode (header bytes 18–19 = 2) with neither -wal
+nor -shm. Reproduced on a made-up database: WAL, closed, folder made read-only — `mode=ro` fails
+(«attempt to write a readonly database» on a folder without write permission; on the read-only mount the unit gives,
+«unable to open database file»), `immutable=1` reads it. Not measured: the fixed run itself (it needs the owner's
+signature and `aurora-root install evidentia`); whether the Errno 11 of the NAS comes back.
+
+## M360 — The routines' proposals against their tools (C781) (28 November 2026)
+
+sys_routine_fit.unfit run on the owner's 33 agents (read through the API, the tools' effects and descriptions read
+from the plugins' manifests and servers): 5 flagged, all 5 real on reading them — a writing tool named to read
+(twice: the cloud costs, the paused budget agent), a tool of a plugin not listed (an active agent naming
+security.network_changes with only homeassistant), a register kept with read-only tools, a goal's time an hour after its
+schedule's. Of the 4 the owner's check had found wrong among the 8 confirmed, the code catches 3; the fourth (a
+folder chosen wrong between two read tools) needs to know what the tools do — the model is told now, not measured.
+After the fixes: 3 flagged, two of them paused. The budget agent's run of 14 Nov: expense_summary once,
+expense_budget three times (effect write_local, ok), «budget removed» for three categories; the budgets table empty
+today; no budget set through the API found in the logs. Not measured: the proposals the model makes with the new
+prompt (the next daily review); false flags on goals written by people rather than by Aurora.

@@ -32,7 +32,8 @@ def _review(who: str | None) -> None:
     from aurora import sys_routine_advice, sys_routines
     try:
         plugins = [{"name": p.name, "description": (p.manifest.get("description") or {}).get("it", ""),
-                    "tools": [t["name"] for t in p.tools]} for p in plugin_host().plugins() if p.available]
+                    "tools": [{"name": t["name"], "description": t.get("description", ""), "effect": p.effect(t["name"])}
+                              for t in p.tools]} for p in plugin_host().plugins() if p.available]   # C781
         fresh = sys_routine_advice.review(pipeline()._for("service"), sys_routines.all_routines(cfg), plugins, _system(),
                                           pub=sys_routine_advice.publishing(cfg))      # C727: the installation's plugins
         added = sys_routine_advice.remember(cfg, fresh)

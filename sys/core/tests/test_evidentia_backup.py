@@ -66,6 +66,57 @@ def test_the_backup_is_unreadable_without_its_key(tmp_path, monkeypatch):
     assert b"fascicolo 1" not in raw and b"collections" not in raw
 
 
+def _closed_wal_db(folder):
+    p = folder / "money.db"
+    con = sqlite3.connect(p)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("CREATE TABLE m (x)")
+    con.execute("INSERT INTO m VALUES ('legame 1')")
+    con.commit()
+    con.close()                                            # closed cleanly: no -wal, no -shm left
+    assert not (folder / "money.db-wal").exists() and not (folder / "money.db-shm").exists()
+    return p
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root writes a read-only folder anyway")
+def test_c780_a_closed_wal_database_in_a_folder_the_backup_only_reads_is_still_copied(tmp_path, monkeypatch):
+    m, data, dest = _backup(tmp_path, monkeypatch)
+    _closed_wal_db(data)
+    os.chmod(data, 0o555)                                  # as ProtectHome=read-only shows the archive to the backup
+    try:
+        out = m.run()
+    finally:
+        os.chmod(data, 0o755)
+    assert out["ok"] and out["files"] == 4
+    back = m.restore(tmp_path / "back")
+    assert back["files"] == 4
+    assert sqlite3.connect(tmp_path / "back" / "money.db").execute("SELECT x FROM m").fetchone() == ("legame 1",)
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root writes a read-only folder anyway")
+def test_c780_a_database_with_its_journal_is_never_read_as_immutable(tmp_path, monkeypatch):
+    from aurora import sys_backup as B
+    p = _closed_wal_db(tmp_path)
+    (tmp_path / "money.db-wal").write_bytes(b"")          # a writer's journal: the file alone may not be the database
+    (tmp_path / "copies").mkdir()
+    calls = []
+    real = B._sqlite_backup
+    monkeypatch.setattr(B, "_sqlite_backup", lambda uri, out: calls.append(uri) or (
+        (_ for _ in ()).throw(sqlite3.OperationalError("unable to open database file")) if "mode=ro" in uri else real(uri, out)))
+    with pytest.raises(sqlite3.OperationalError):
+        B._sqlite_copy(p, tmp_path / "copies")
+    assert calls and all("immutable" not in u for u in calls)
+
+
+def test_c780_a_failed_run_is_said_in_the_status_without_a_file_s_name(tmp_path, monkeypatch):
+    m, data, dest = _backup(tmp_path, monkeypatch)
+    monkeypatch.setattr(m.B, "_sqlite_copy", lambda p, t: (_ for _ in ()).throw(sqlite3.OperationalError(f"{p} lost")))
+    with pytest.raises(sqlite3.OperationalError):
+        m.main(["evd_backup.py", "run"])
+    status = json.loads((tmp_path / "status" / "backup.json").read_text())
+    assert status["ok"] is False and "OperationalError" in status["error"] and "cases" not in status["error"]
+
+
 def test_the_installer_makes_the_key_once_and_the_timer_after_aurora_s(tmp_path):
     cfg = {"AURORA_BACKUP_DIR": "/mnt/disk/backup", "AURORA_BACKUP_TIME": "23:45", "AURORA_BACKUP_KEEP_DAILY": 7,
            "AURORA_BACKUP_KEEP_WEEKLY": 4, "AURORA_BACKUP_KEEP_MONTHLY": 6}

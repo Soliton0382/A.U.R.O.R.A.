@@ -142,14 +142,31 @@ def _sqlite_copy(p: Path, tmpdir: Path) -> Path:
     fd, name = tempfile.mkstemp(dir=tmpdir, suffix=".db")
     os.close(fd)                                     # the name only: an open descriptor per database copied (C207)
     out = Path(name)
-    src = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=30)
+    try:
+        _sqlite_backup(f"file:{p}?mode=ro", out)
+    except sqlite3.OperationalError:
+        # C780 (28 Nov): a WAL database closed cleanly has no -wal nor -shm, and a read-only open must create the -shm:
+        # in a folder the backup may only read (Evidentia's archive under ProtectHome=read-only) it cannot — «unable
+        # to open database file», the whole night's run lost. With no -wal the file alone is the whole database: read
+        # as immutable, kept only if nobody touched it meanwhile (no -wal appeared, same size and time).
+        wal = p.with_name(p.name + "-wal")
+        if wal.exists():
+            raise
+        before = (p.stat().st_size, p.stat().st_mtime_ns)
+        _sqlite_backup(f"file:{p}?immutable=1", out)
+        if wal.exists() or (p.stat().st_size, p.stat().st_mtime_ns) != before:
+            raise sqlite3.OperationalError(f"{p.name} changed while read as immutable: next run") from None
+    return out
+
+
+def _sqlite_backup(uri: str, out: Path) -> None:
+    src = sqlite3.connect(uri, uri=True, timeout=30)
     dst = sqlite3.connect(out)
     try:
         src.backup(dst)
     finally:
         dst.close()
         src.close()
-    return out
 
 
 def _blob_id(p: Path, idkey: bytes) -> str:

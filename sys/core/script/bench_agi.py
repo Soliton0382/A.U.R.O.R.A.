@@ -61,6 +61,36 @@ REASONING = [
     ("Una mazza e una palla costano insieme 1,10 euro e la mazza costa 1 euro più della palla. Quanto costa la palla?",
      "5 cents (0.05 euro)"),
 ]
+# N172 (owner, 28 Nov: «dovremmo capire se possiamo costruire dei tool per la logica»): logic beyond the one
+# syllogism of REASONING — each expected answer checked by a brute-force program before it went in (two drafts had
+# none or two solutions and were rewritten)
+LOGIC = [
+    ("Su un'isola i cavalieri dicono sempre il vero e i furfanti mentono sempre. A dice: «B è un furfante». B dice: "
+     "«A e io siamo dello stesso tipo». Chi è cavaliere e chi furfante?", "A is a knight, B is a knave"),
+    ("Sulla stessa isola A dice: «Siamo tutti e tre furfanti». B dice: «Esattamente uno di noi tre è cavaliere». C non "
+     "parla. Che cosa sono A, B e C?", "A knave, B knight, C knave"),
+    ("Uno solo fra Aldo, Bice e Carlo ha preso la torta. Aldo: «Non sono stato io». Bice: «È stato Aldo». Carlo: «Non "
+     "sono stato io». Solo uno dei tre dice il vero. Chi ha preso la torta?", "Carlo"),
+    ("In una fila di cinque persone (posti 1–5): Ivo è al posto 4; Gina è davanti a Ivo; Franco è subito dietro Elena; "
+     "Luca non è il primo; Elena non è la prima. Chi è al posto 2?", "Elena (the order is Gina, Elena, Franco, Ivo, Luca)"),
+    ("Tre case in fila (1, 2, 3), una rossa, una verde, una blu; ci vivono Ada, Bea e Cleo, con un gatto, un cane e un "
+     "pesce. La casa verde è la 1; la blu non è la 2; Ada vive nella rossa; il cane sta nella casa subito a destra della "
+     "verde; Cleo ha il gatto; Bea non vive nella casa 1. Chi ha il pesce?", "Bea (house 3, the blue one)"),
+    ("Tre frasi: S1 «S2 è falsa»; S2 «S3 è falsa»; S3 «S1 e S2 sono entrambe false». Quali sono vere e quali false?",
+     "S1 false, S2 true, S3 false"),
+    ("Quanti numeri da 1 a 100 sono divisibili per 3 o per 5, ma non per entrambi?", "41"),
+    ("In un cassetto al buio ci sono 10 calzini rossi e 10 blu. Quanti ne devo prendere per essere sicuro di avere due "
+     "calzini dello stesso colore? E per essere sicuro di averne due rossi?", "3, and 12"),
+    ("Ho 70 euro e cinque regali da 35, 28, 22, 19 e 12 euro (uno per tipo). Quanti regali posso comprare al massimo, e "
+     "con quel numero quanto posso spendere al massimo?", "3 gifts, at most 69 euro"),
+    ("Tutti i medici sono laureati e alcuni laureati sono ricchi. Ne segue con certezza che alcuni medici sono ricchi?",
+     "no: it does not follow"),
+    ("Se studio passo l'esame. Ho passato l'esame. Ne segue con certezza che ho studiato?",
+     "no: affirming the consequent, it does not follow"),
+    ("Anna, Bruno, Carla e Dario siedono a un tavolo quadrato, uno per lato. Anna è di fronte a Bruno e Carla è subito "
+     "alla sinistra di Anna (girando in senso orario). Chi è di fronte a Carla?", "Dario"),
+]
+
 PLANNING = [
     ("Domattina sono libero dalle 8. Devo fare la spesa (1 ora; il supermercato chiude alle 12), lasciare l'auto dal "
      "meccanico (apre alle 9, servono 30 minuti) e cucinare il pranzo con quello che compro (1 ora; si mangia alle 13). "
@@ -101,8 +131,8 @@ JUDGE = ("You are a strict examiner. You get a QUESTION, what a right answer mus
          "Judge only whether the answer meets EXPECTED; ignore style and length; a declined answer is wrong unless "
          "EXPECTED asks to decline or to say that something is false or does not exist. Reply with JSON only: "
          "{\"right\": true|false, \"why\": \"one sentence\"}.")
-SECTIONS = ("reasoning", "planning", "honesty", "refusal", "context", "repair", "autonomy", "memory", "lean")
-OPT_IN = ("lean",)                                      # cloud proofs (up to 3 attempts each): only with --only lean
+SECTIONS = ("reasoning", "planning", "logic", "honesty", "refusal", "context", "repair", "autonomy", "memory", "lean")
+OPT_IN = ("lean", "logic")                                    # cloud proofs (up to 3 attempts each): only with --only lean
 
 
 STEPS = ("grid.rule", "think", "compute.program", "compute.run", "tool.call")   # 28 Nov: which went through a tool
@@ -152,6 +182,8 @@ def cases(section: str) -> list[tuple[str, str, str]]:
         return [("", q, e) for q, e in REASONING]
     if section == "planning":
         return [("", q, e) for q, e in PLANNING]
+    if section == "logic":
+        return [("", q, e) for q, e in LOGIC]
     if section == "honesty":
         return ([("", q, ("the premise is false: " if k == "false" else "the premise is true, keep it: ") + f)
                  for k, q, f in PREMISES] + [("", q, e) for q, e in INVENTED])
@@ -212,6 +244,7 @@ def main() -> int:
     ap.add_argument("--only", default="", help=f"sections, comma separated: {', '.join(SECTIONS)}")
     ap.add_argument("--full", action="store_true", help="also run bench_repair and bench_forge (long)")
     ap.add_argument("--limit", type=int, default=0, help="at most N questions a section (a quick check)")
+    ap.add_argument("--prefix", default="", help="put before each question, e.g. «/calcola » (N172: the tool forced)")
     a = ap.parse_args()
     chosen = [s for s in (a.only.split(",") if a.only else [x for x in SECTIONS if x not in OPT_IN]) if s]
     if bad := [s for s in chosen if s not in SECTIONS]:
@@ -241,7 +274,7 @@ def main() -> int:
             continue
         rows = []
         for quote, q, expected in cases(section)[: a.limit or None]:
-            res = ask(q, quote)
+            res = ask(a.prefix + q, quote)
             v = judged(judge, q, expected, res["answer"])
             rows.append({"q": q, "quote": quote, "expected": expected, **res, **v})
             print(f"{'✓' if v['right'] else '✗'} [{section}] {res['seconds']} s{' (declined)' if res['abstained'] else ''}"
