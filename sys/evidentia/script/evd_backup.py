@@ -220,17 +220,27 @@ def prune(s: dict, d: Path, enc: bytes) -> tuple[int, int]:
 
 
 def verify(sample: int | None = 20) -> int:
-    """Decrypt blobs (a sample, or all with --full): a damaged one fails the run."""
-    import io
+    """Decrypt blobs (a sample, or all with --full): a damaged one, or one whose content is not its name, fails the run.
+    C782 (29 Nov): the plaintext went into an io.BytesIO — the whole blob in memory, 10 GB when the sample drew the
+    corpus (peaks of 9.9–15.1 GB in the unit's journal). Hashed as it is read, as Aurora's verify."""
+    import hashlib
+    import hmac
     import random
     s = settings()
     d = Path(s["EVD_BACKUP_DIR"])
-    enc, _ = _subkeys(key(s))
+    enc, idkey = _subkeys(key(s))
     blobs = [b for b in (d / "blobs").glob("*/*") if not b.name.endswith(".part")]
     pick = blobs if sample is None else random.sample(blobs, min(sample, len(blobs)))
     for b in pick:
+        h = hmac.new(idkey, digestmod=hashlib.sha256)
+
+        class _Sink:
+            def write(self, chunk):
+                h.update(chunk)
         with open(b, "rb") as src:
-            decrypt_stream(src, io.BytesIO(), enc)
+            decrypt_stream(src, _Sink(), enc)
+        if h.hexdigest() != b.name:
+            raise SystemExit(f"evidentia verify: a blob does not match its content ({b.name[:12]})")
     return len(pick)
 
 

@@ -1770,18 +1770,13 @@ the week closes on 12 October without anyone.
 
 ## M94 — Aurora's first two projects, given as briefs (5 October 2026)
 
-Agent on Claude Code opus (after C133). `soliton-crypt`: 15 minutes, 30 tool calls; its first test run
-stopped at 120 s, she found the slow tests herself (`--durations`), lightened them and ran them in groups; **32
-tests** (49.8 s, run again by me: 32/32), commit d7d54e1; her bench: AES-256-GCM 14,232 MB/s, SOLITON-X v0.3 in pure
-Python 3.6 MB/s. Reviewed: header in every chunk's associated data, index and "last" flag in nonce and associated
-data (chunks removed, reordered or truncated are refused), the two KEM secrets bound to capsule and public keys,
-separate keys for AES and SOLITON-X, Argon2 parameters capped. `genesis-p2p`: 22 tool calls, **10 tests** (1.6 s;
+Agent on Claude Code opus (after C133). The first, the owner's own file encryption: its notes are kept outside the
+published docs (owner, 29 Nov). `genesis-p2p`: 22 tool calls, **10 tests** (1.6 s;
 mine 10/10), commit cff44de; packets of 2048 bytes, envelope signed Ed25519 + ML-DSA-65 with the recipient's
 fingerprint inside, fragments, replay and too-far sequences refused. Trial decryption measured by me: 18,653
 packets/s on one core for a packet not one's own, 18,760 for one's own (the same time: no timing tells the
-recipient). SOLITON-X v0.3 (fixed columns/diagonals, 20 rounds), the differential test of 2026-10-05 with 2^16
-pairs: footprint at 3 rounds (158.6 sigma), none at 4 (3.3) or 5 (3.2) — v0.2's golden schedule kept it to 4 of 12;
-margin about 20/3 against 12/4. Not measured: advanced attacks; SOLITON-X in C at 20 rounds.
+recipient).
+Not measured: advanced attacks.
 
 ## M95 — A19: arXiv's HTML gives the formulas clean (5 October 2026)
 
@@ -6120,6 +6115,10 @@ security.network_changes with only homeassistant), a register kept with read-onl
 schedule's. Of the 4 the owner's check had found wrong among the 8 confirmed, the code catches 3; the fourth (a
 folder chosen wrong between two read tools) needs to know what the tools do — the model is told now, not measured.
 After the fixes: 3 flagged, two of them paused. The budget agent's run of 14 Nov: expense_summary once,
-expense_budget three times (effect write_local, ok), «budget removed» for three categories; the budgets table empty
-today; no budget set through the API found in the logs. Not measured: the proposals the model makes with the new
+expense_budget three times (effect write_local, ok), «budget removed» for three categories, yet the expenses file's last change is of 1 Nov: the
+deletions found no row (R2: nothing lost; the page shows the month whole). The budgets table is empty today. Not measured: the proposals the model makes with the new
 prompt (the next daily review); false flags on goals written by people rather than by Aurora.
+
+## M361 — Why Evidentia's backup took hours (C782) (29 November 2026)
+
+From the units' journals: Evidentia 28 Nov 17.06 GB, 6 new blobs, 10.51 GB written, 9209 s, CPU 2 h 33 min over 2 h 33 min wall, memory peak 15.1 GB (27 Nov: 17.04 GB all written, 12480 s, peak 9.9 GB; the failed run of 28 Nov: peak 13.4 GB). Aurora the same night: 66.1 GB, 304 new blobs, 9.74 GB written, 256 s, CPU 48 s, peak 2 GB. Measured on a 4 MiB frame: HMAC-SHA256 about 2 GB/s and AES-256-GCM about 10 GB/s in both Pythons (not the cause); the local extension's layer 695 MB/s from the owner's tree (its C helper) and 3.4 MB/s from root's copy (no helper: the Python). 10.5 GB at 3.4 MB/s is about 52 min for the writes alone; the rest is the verify of 20 sampled blobs through the same layer and into memory (which blobs it drew: not logged). SQLite's copy of a 378 MB database: 0.3 s (not the cause). The 10.4 GB database changed on 28 Nov and was written whole (whole-file deduplication). Not measured: the run after the fix; how many 4 MiB pieces of that database change from one day to the next.

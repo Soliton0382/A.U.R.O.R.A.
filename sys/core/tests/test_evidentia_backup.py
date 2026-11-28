@@ -184,3 +184,14 @@ def test_every_user_s_archive_is_backed_up_and_one_comes_back_alone(tmp_path, mo
     assert (arch / "ann" / "data" / "cases.db").read_bytes() == b"ann's case files"
     assert (data / "docids.json").read_text() == "today"                         # the owner's: untouched
     assert any(p.name.startswith("data.before-restore-") for p in (arch / "ann").iterdir())   # hers kept aside
+
+
+def test_verify_hashes_as_it_reads_and_refuses_a_blob_whose_content_is_not_its_name(tmp_path, monkeypatch):
+    """C782: verify kept each decrypted blob in memory (10 GB for the corpus); now hashed as read, as Aurora's."""
+    m, data, dest = _backup(tmp_path, monkeypatch)
+    m.run()
+    blobs = sorted(p for p in (dest / "evidentia" / "blobs").glob("*/*"))
+    swapped = blobs[1].read_bytes()
+    blobs[0].write_bytes(swapped)                          # well encrypted, but another file's content
+    with pytest.raises(SystemExit, match="does not match"):
+        m.verify(None)

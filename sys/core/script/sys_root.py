@@ -330,6 +330,23 @@ def sign_all(snap: dict[str, bytes], yes: bool = False) -> dict[str, bytes] | No
     return snap
 
 
+def _native(c: Path, run=subprocess.run) -> bool:
+    """C782 (29 Nov): a C helper beside its Python (lib<name>.so, loaded by ctypes when there, the Python otherwise)
+    compiled from the signed source inside root's copy. The copy held only .py, so a module with a native helper ran
+    in pure Python from root's units — about 200 times slower (M361). No compiler or a failed build: the Python stays,
+    said aloud, the copy is made all the same."""
+    so = c.with_name(f"lib{c.stem}.so")
+    try:
+        r = run(["cc", "-O3", "-fPIC", "-shared", "-std=c99", "-o", str(so), str(c)], capture_output=True, text=True,
+                timeout=120)
+        ok = r.returncode == 0 and so.is_file()
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    if not ok:
+        print(f"  ({c.name}: non compilato, resta la versione Python)")
+    return ok
+
+
 def sync_lib(snap: dict[str, bytes]) -> int:
     """Root's copy, written from the bytes just checked against the signature; the launcher's command beside it."""
     code = (_manifest().get("code") or {})
@@ -338,7 +355,8 @@ def sync_lib(snap: dict[str, bytes]) -> int:
             or rel in {f"sys/core/script/{s}" for s in LIB_SCRIPTS}
             or (rel.startswith("sys/core/desk/") and rel.endswith(".py"))             # N152: Aurora Desktop runs
             or (rel.startswith("sys/core/desk/library/") and rel.endswith(".json"))   # as the owner, from here
-            or (rel.startswith("sys/evidentia/") and rel.endswith((".py", ".json", ".md", ".lock")))}   # Evidentia
+            or (rel.startswith("sys/evidentia/") and rel.endswith((".py", ".json", ".md", ".lock")))   # Evidentia
+            or (rel.startswith("sys/core/aurora/") and rel.endswith(".c"))}     # C782: compiled below
     wrong = [rel for rel, b in pick.items() if code.get(rel) != _sha(b)]
     if wrong:
         die("not as signed, root's copy left as it was: " + ", ".join(wrong[:10]))
@@ -350,6 +368,8 @@ def sync_lib(snap: dict[str, bytes]) -> int:
         dst.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
         dst.write_bytes(b)
         os.chmod(dst, 0o644)
+    for rel in [r for r in pick if r.endswith(".c")]:
+        _native(new / rel)
     for p in [new, *new.rglob("*")]:
         if os.geteuid() == 0:
             os.chown(p, 0, 0, follow_symlinks=False)

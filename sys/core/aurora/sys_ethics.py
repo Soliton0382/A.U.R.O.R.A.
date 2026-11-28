@@ -117,6 +117,7 @@ CODE_PATTERNS = ("install.sh", "uninstall.sh", "requirements.txt",
                  "requirements.lock", "pyproject.toml",         # C558: what the installer resolves and pins
                  "sys/core/**/*.py", "sys/core/**/*.js",
                  "sys/core/**/*.mjs",                           # C558: modules served to browsers and the JS tests
+                 "sys/core/**/*.c",                             # C782: a native helper, compiled in root's copy
                  "sys/core/**/*.css", "sys/core/**/*.html", "sys/core/**/*.json", "sys/core/**/*.md", "sys/core/**/*.sh",
                  "sys/core/config/*",                           # C558: allowed_signers (the updater's trust) has no suffix
                  "sys/plugins/**/*",                            # C558: a plugin's sub-folders too (unsigned_plugins: the same)

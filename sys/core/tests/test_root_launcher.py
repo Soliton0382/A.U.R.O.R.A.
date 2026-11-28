@@ -269,3 +269,29 @@ def test_root_shows_what_it_changes_in_the_units(tmp_path, capsys):
     n = R.show_unit_diff({"sys/deploy/systemd/aurora-api.service": b"[Service]\nUser=aurora\nExecStart=/new\n"}, live=live)
     out = capsys.readouterr().out
     assert n and "-ExecStart=/old" in out and "+ExecStart=/new" in out
+
+
+def test_a_signed_c_helper_is_compiled_beside_its_python_in_roots_copy(repo, monkeypatch):
+    """C782: root's copy held only .py, so a module's native helper ran as its slow Python fallback there."""
+    import shutil
+    if not shutil.which("cc"):
+        pytest.skip("no C compiler")
+    c = repo / "sys/core/aurora/fast/twice.c"
+    c.parent.mkdir(parents=True)
+    c.write_text("int twice(int x) { return 2 * x; }\n")
+    R.sign(R.snapshot(), yes=True)
+    R.sync_lib(R.snapshot())
+    import ctypes
+    so = R.LIB / "sys/core/aurora/fast/libtwice.so"
+    assert so.is_file() and ctypes.CDLL(str(so)).twice(21) == 42
+    c.write_text("int twice(int x) { return 3 * x; }\n")             # changed and not signed: never compiled
+    with pytest.raises(SystemExit):
+        R.sync_lib(R.snapshot())
+    assert ctypes.CDLL(str(so)).twice(21) == 42
+
+
+def test_a_helper_that_does_not_build_leaves_the_python(tmp_path, capsys):
+    c = tmp_path / "broken.c"
+    c.write_text("not C\n")
+    assert R._native(c, run=lambda *a, **k: type("R", (), {"returncode": 1})()) is False
+    assert "resta la versione Python" in capsys.readouterr().out

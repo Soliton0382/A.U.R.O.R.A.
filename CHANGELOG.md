@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.64 — 2026-11-29
+
+1 publications since v0.3.63.
+
+- 2026-11-29 Backup di Evidentia veloce e senza picchi di memoria (C782); dettagli di cifratura privati fuori dai documenti pubblici
+
 ## v0.3.63 — 2026-11-28
 
 7 publications since v0.3.56.
