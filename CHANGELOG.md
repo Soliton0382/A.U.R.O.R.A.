@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.68 — 2026-11-30
+
+1 publications since v0.3.67.
+
+- 2026-11-30 Desk: right-button menus replay on the bench (C790), numbers of each recording kept beside its draft (C792)
+
 ## v0.3.67 — 2026-11-30
 
 4 publications since v0.3.63.

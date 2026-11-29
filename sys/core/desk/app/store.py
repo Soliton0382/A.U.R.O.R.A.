@@ -122,13 +122,30 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s).strip("-")[:60].strip("-")
 
 
+def counts_of(data: dict) -> dict:
+    """What a recording was made of, in numbers only (C792): the recorder's counters and the kept events by kind
+    and by the kind of window they came from. Never a name, a text, an id or a path: it answers «why is a step
+    missing» (an event that never came, or came from a window not kept) without the raw events, which never stay."""
+    c = data.get("counters") or {}
+    out = {k: v for k, v in c.items() if isinstance(v, (int, bool))}
+    out["other_tops"] = {str(k): int(v) for k, v in (c.get("other_tops") or {}).items() if isinstance(v, int)}
+    by_kind, by_top = {}, {}
+    for e in data.get("events") or []:
+        k, t = str(e.get("kind", "")), str(e.get("top_role", ""))
+        by_kind[k] = by_kind.get(k, 0) + 1
+        by_top[t] = by_top.get(t, 0) + 1
+    out["kept_by_kind"], out["kept_by_top"] = by_kind, by_top
+    out["format"] = 1
+    return out
+
+
 def draft_path(os_: str, program: str, name: str) -> Path:
     if not NAME.match(name) or not NAME.match(program):
         raise ValueError("a name: lowercase letters, digits and «-», up to 60")
     return DRAFTS / os_ / program / f"{name}.json"
 
 
-def save_draft(proc: dict, os_: str, program: str, name: str, examples_kept: dict) -> dict:
+def save_draft(proc: dict, os_: str, program: str, name: str, examples_kept: dict, counts: dict | None = None) -> dict:
     """Validate as a personal procedure and save; returns {"path", "sha256", "errors"}."""
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -145,10 +162,12 @@ def save_draft(proc: dict, os_: str, program: str, name: str, examples_kept: dic
     write_private(path, raw)
     if examples_kept:
         write_private(path.with_name(f"{name}.esempi.json"), json.dumps(examples_kept, ensure_ascii=False))
+    if counts:
+        write_private(path.with_name(f"{name}.conti.json"), json.dumps(counts, ensure_ascii=False))
     return {"path": str(path), "sha256": hashlib.sha256(raw.encode()).hexdigest(), "errors": []}
 
 
-SIDE = (".esempi.json", ".prove.json")                  # files kept beside a draft, not drafts themselves
+SIDE = (".esempi.json", ".prove.json", ".conti.json")   # files kept beside a draft, not drafts themselves
 REMOVED = "tolte"                                        # «Togli» moves a draft into LIBRARY/tolte: it can go back
 
 

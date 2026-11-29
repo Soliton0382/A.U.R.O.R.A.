@@ -197,6 +197,30 @@ def test_what_was_learned_lists_the_general_library_and_the_drafts_with_their_tr
     assert stat.S_IMODE(os.stat(store.trials_path(p)).st_mode) == 0o600
 
 
+def test_c792_a_recording_s_counts_are_kept_beside_the_draft_in_numbers_only(home):
+    """C792 (30 Nov): a teaching saved 4 steps of 10 and nothing said why; the raw events never stay. Beside the
+    draft now: the recorder's counters and the kept events by kind and by window kind, never a name, text or id."""
+    ev = FX["C"]
+    data = {"events": ev, "counters": {"received": 90, "kept": len(ev), "other_window": 7, "warned": 1,
+                                        "other_tops": {"frame": 5, "popup menu(new)": 2}}}
+    c = store.counts_of(data)
+    assert c["received"] == 90 and c["other_window"] == 7 and c["other_tops"] == {"frame": 5, "popup menu(new)": 2}
+    assert sum(c["kept_by_kind"].values()) == len(ev) and sum(c["kept_by_top"].values()) == len(ev)
+    d = draft.build(ev, {"name": "kcalc", "exe": "/usr/bin/kcalc", "version": "4:25.12"}, network=False)
+    p = Path(store.save_draft(d["procedure"], "linux", "kcalc", "somma-1", {}, counts=c)["path"])
+    f = p.with_name("somma-1.conti.json")
+    assert stat.S_IMODE(os.stat(f).st_mode) == 0o600
+    text = f.read_text()
+    for e in ev:                                                    # nothing of the events but their kinds
+        for k in ("name", "id", "path", "value"):
+            v = e.get(k)
+            if isinstance(v, str) and len(v) > 2:
+                assert v not in text, (k, v)
+    assert store.list_drafts() == [p]                               # a side file, not a draft
+    moved = store.remove_draft(p)
+    assert moved.with_name("somma-1.conti.json").exists()           # taken away with its draft
+
+
 def test_take_away_moves_a_draft_never_a_general_procedure(home):
     d = draft.build(FX["C"], {"name": "kcalc", "exe": "/usr/bin/kcalc", "version": "4:25.12"}, network=False)
     p = Path(store.save_draft(d["procedure"], "linux", "kcalc", "somma-1", {})["path"])

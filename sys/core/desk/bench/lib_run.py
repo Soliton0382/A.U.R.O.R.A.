@@ -22,6 +22,8 @@ from desk.bench import a11y, bench as benchmod, guard  # noqa: E402
 LOCALES = {"it": "it_IT.UTF-8", "en": "C.UTF-8"}
 KEYS = {}              # input by real keys (portal + libei, ei_input.py) when a job asks for it: {"kb": Keyboard}
 SETTLE = 0.25          # s after each action: the program handles it asynchronously (KCalc read 12+3 without it)
+CONTEXT_KEYS = ("Shift+F10", "Menu")   # the keys that open a right-button menu (draft.py writes Shift+F10)
+VIEW_ROLES = ("list", "table", "tree", "tree table", "layered pane")
 
 
 def sub(s: str, params: dict) -> str:
@@ -58,7 +60,9 @@ def matches(node, t: dict, loc: str, params: dict) -> bool:
         return False
     if t.get("id") and ident(node) != t["id"]:
         return False
-    if t.get("id_end") and not ident(node).endswith(t["id_end"]):
+    # «.» + id: a draft's anchor is «.» + the id's last segments, the whole id when it is shorter (a dialog with no
+    # parent widget: «QApplication.NewFileDialog.lineEdit», C790)
+    if t.get("id_end") and not ("." + ident(node)).endswith(t["id_end"]):
         return False
     nm = _safe(node.get_name)
     if t.get("name") and t["name"].get(loc) is not None and nm != sub(t["name"][loc], params):
@@ -93,19 +97,72 @@ def showing(node) -> bool:
 class Task:
     """The task's windows: the program's process tree and the KDE portal's dialogs (design §8.2)."""
 
-    def __init__(self, before: set, portal_pid: int):
+    def __init__(self, before: set, portal_pid: int, listen: bool = True):
         # Bench simplification (declared): some programs re-launch themselves in another process (Kate), so the
         # task is every accessible application that appeared after the launch, plus the portal. On the bench nothing
         # else starts; aurora-desk uses the process tree from its pidfd (design §8.1).
         self.before, self.portal = before, portal_pid
+        # C790: a Qt popup with no parent widget (Dolphin's right-button menu, id «QApplication.DolphinContextMenu»)
+        # is never listed under its application's root, not even by GetChildren on D-Bus (measured, 0/5): it is
+        # announced only by its «showing» event. Those popups are kept here and walked as roots of their own.
+        self.popups = {}
+        self._listener = None
+        try:
+            if not listen:
+                raise RuntimeError("no listener asked")
+            from gi.repository import Atspi
+            self._listener = Atspi.EventListener.new(self._on_showing)
+            self._listener.register("object:state-changed:showing")
+        except Exception:                               # noqa: BLE001
+            self._listener = None
+
+    def _on_showing(self, ev) -> None:
+        try:
+            src = ev.source
+            if _safe(src.get_role_name) != "popup menu":
+                return
+            pid = _safe(src.get_process_id, 0)
+            if pid in self.before and pid != self.portal:
+                return
+            key = (pid, src.path)
+            if ev.detail1:
+                self.popups[key] = src
+            else:
+                self.popups.pop(key, None)
+        except Exception:                               # noqa: BLE001
+            pass
+
+    def _pump(self) -> None:
+        from gi.repository import GLib
+        ctx = GLib.MainContext.default()
+        for _ in range(500):
+            if not ctx.iteration(False):
+                break
+
+    def close(self) -> None:
+        if self._listener is not None:
+            try:
+                self._listener.deregister("object:state-changed:showing")
+            except Exception:                           # noqa: BLE001
+                pass
+            self._listener = None
 
     def roots(self) -> list:
-        return [a for a in a11y.apps() if a11y.app_pid(a) not in self.before or a11y.app_pid(a) == self.portal]
+        if self._listener is not None:
+            self._pump()
+        apps = [a for a in a11y.apps() if a11y.app_pid(a) not in self.before or a11y.app_pid(a) == self.portal]
+        return apps + list(self.popups.values())
 
     def find(self, t: dict, loc: str, params: dict):
-        for app in self.roots():
+        roots = self.roots()
+        popups = {id(x) for x in self.popups.values()}
+        for app in roots:
+            # under an announced popup (showing by its own event) an item counts even when Qt calls it hidden: a
+            # QAction shared with the menu bar (Dolphin's «Crea» in the right-button menu) takes its SHOWING state
+            # from the menu bar's copy (measured, C790)
+            shown = id(app) in popups
             for _, n in a11y.walk(app, limit=20000):
-                if matches(n, t, loc, params) and (showing(n) or t.get("offscreen_ok")):
+                if matches(n, t, loc, params) and (shown or showing(n) or t.get("offscreen_ok")):
                     return n
         return None
 
@@ -173,6 +230,14 @@ def act(node, step: dict, params: dict, rec: dict) -> None:
             from gi.repository import Atspi
             Atspi.Component.grab_focus(node)
             time.sleep(0.2)
+            # the right-button menu of a view (the step's target is the view, not an item: the menu of its empty
+            # space): nothing selected first, or the key opens the selected item's menu (C790: Dolphin, after
+            # making a folder, opened the folder's menu, with no «Crea» of the view's)
+            if step["keys"] in CONTEXT_KEYS and _safe(node.get_role_name) in VIEW_ROLES:
+                sel = _safe(node.get_selection_iface, None)
+                if sel is not None and _safe(lambda: Atspi.Selection.get_n_selected_children(node), 0):
+                    rec["cleared"] = bool(_safe(lambda: Atspi.Selection.clear_selection(node), False))
+                    time.sleep(0.2)
         KEYS["kb"].tap(*step["keys"].split("+"))
         rec["via"] = "keys"
     elif do == "type":
@@ -290,6 +355,7 @@ def run_one(b, proc: dict, params: dict, loc: str, work: Path) -> dict:
     except Exception as e:                              # noqa: BLE001
         res["error"] = str(e)
     finally:
+        task.close()
         b.procs.stop_one(p)
         # the program's real process (Kate re-launches itself; the launcher is not it): stop it by the PID AT-SPI
         # reports, or the next run's file opens inside it, outside the task (first measured run: Kate 1/10)

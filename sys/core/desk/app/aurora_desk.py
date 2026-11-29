@@ -265,8 +265,8 @@ class Main(QMainWindow):
         self.out.unlink()                               # the raw events never stay (bozza 7 §3)
         built = draft.build(data.get("events", []), self.program, loc="it", network=True)
         c = data.get("counters", {})
-        self.say(f"Fatto. Accessibilità: {done}. Eventi tenuti {c.get('kept', 0)}, password saltate "
-                 f"{c.get('password_suppressed', 0)}.")
+        self.say(f"Fatto. Accessibilità: {done}. Eventi ricevuti {c.get('received', 0)}, tenuti {c.get('kept', 0)}, "
+                 f"di altre finestre {c.get('other_window', 0)}, password saltate {c.get('password_suppressed', 0)}.")
         pv = Preview(self, built, self.program)
         while True:                                     # C788: a refused save never loses the demonstration
             if pv.exec() != QDialog.DialogCode.Accepted:
@@ -276,7 +276,8 @@ class Main(QMainWindow):
             name = store.slug(typed)
             rebuilt = draft.build(data.get("events", []), self.program, loc="it", network=net)
             try:
-                res = store.save_draft(rebuilt["procedure"], "linux", store.slug(self.program["name"]), name, kept)
+                res = store.save_draft(rebuilt["procedure"], "linux", store.slug(self.program["name"]), name, kept,
+                                       counts=store.counts_of(data))
             except (ValueError, OSError) as e:
                 QMessageBox.warning(self, "Bozza non salvata", f"{e}\n\nLa dimostrazione è ancora qui: correggi il "
                                     "nome e premi di nuovo «Salva nella mia libreria».")

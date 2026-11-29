@@ -6179,3 +6179,33 @@ N152 virtual bench, real keys, every run against predictions frozen before it (d
 | the published 0.3.66 code, for comparison | — | 0/3 («no press action» on the toolbar button) | — | — | — |
 
 The owner's own teaching (Dolphin: a folder and a text file from the right button's menu) had saved 2 steps; on the bench the same sequence now gives the ten (Shift+F10, Crea, Cartella…, the name, Enter; again for File di testo…). Not measured: the warning in the real app on the owner's desktop (the test checks the recorder and the app's code), a demonstration with the mouse's right button (the bench has keys only), why a key does not open a menu in a replay (C790).
+
+## M368 — Replaying Dolphin's right-button menu on the bench (C790) (30 November 2026)
+
+N152 virtual bench, real keys, Dolphin started as in the demonstration, invented folder names. Every run against predictions frozen before it (docs/local, sha256 3cea7959…, 08b10e8a…, cf7b43cf…, 616a9f5b…, 159d0ef4…, be073bf5…, da4625d7…, all checked). Every run is reported, the four whose predictions failed included.
+
+| run | what it asked | measured | frozen prediction |
+|---|---|---|---|
+| a | does Shift+F10 open the menu, with and without the recorder? (folder made by keys alone) | folder 10/10 (5/5 each); a popup SHOWING in the tree 0/10 | folder 5/5 each ✅; popup with the recorder 5/5 ❌ |
+| b | is the menu a child of the application's root over D-Bus? | 0/5: the root lists the main window only | 5/5 ❌ |
+| c | replay with announced popups as roots | 0/5 at «Crea» (the popup is a root: 2/2 by a probe) | 5/5 ❌ |
+| d | + items under an announced popup count when Qt calls them hidden | steps 1–3 5/5, 0/5 at the name dialog | 5/5 ❌ |
+| e | + anchor matched against «.» + id | folder 5/5, 0/5 at the second «Crea» (the folder's own menu: still selected) | 5/5 ❌ |
+| f | + a right-button key on a view clears its selection first | **replay 5/5, folder and file 5/5** | 5/5 ✅ |
+| g | regression, D1 5 trials each | Kate by menu 5/5, Kate by Ctrl+S 5/5, KCalc 5/5; Dolphin by its menu button 0/5 | 15/15 ✅; Dolphin 0/5 ✅ |
+
+The menu-button failure changed its words, not its cause: with 0.3.66 «no press action» on the toolbar button, now «target not found» at «Crea», the draft having no step that opens the menu (C791). Not measured: a replay on the owner's desktop (the app's «Prova sul banco» runs the same lib_run on the same bench), a right-button menu of a list item (the steps here target the view), other Qt programs' parentless popups.
+
+
+## M369 — The owner's Dolphin teaching with 4 steps of 10, not reproduced on the bench (C792) (30 November 2026)
+
+The owner's draft, made by 0.3.67's recorder (app started at the measured time, one Dolphin window): the two name dialogs only. N152 virtual bench, a virtual pointer (libei, absolute + buttons) added in a scratch script, predictions frozen (docs/local, sha256 85c85a2f…, checked).
+
+| run | measured | frozen prediction |
+|---|---|---|
+| right button of the mouse on the view, then keys | complete draft 1/1 (right-button step, Crea, Cartella…, name, Enter) | — (exploration) |
+| the mouse in the menu too (over «Crea», click on the item) | opening, «Crea» and the clicked item kept 1/1 (my click hit the wrong item: coordinates, not the recorder) | — |
+| Dolphin started with accessibility on (A) | complete 3/3, events received 160, dropped 0 | 3/3 ✅ |
+| Dolphin started with accessibility off, turned on as the app does (L) | complete 3/3, received 160, dropped 0 | 0/3 ❌ (hypothesis retracted) |
+
+Not measured: the owner's desktop (its counts come with the next teaching), whether Qt in the bench's L run had really started with its bridge off.
