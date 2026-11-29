@@ -208,6 +208,23 @@ def register(frames: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda r: (r["name"] == "?", -r["hours"], r["name"]))
 
 
+def refresh(cfg) -> str:
+    """The headers read again where the frames folder is reachable, into the astro folder's cache; '' when read, else
+    why not. Called by the API (the night's plan), not by the astro plugin: its cage has no network, so the NAS never
+    answers there and its tools read the cache alone (C787)."""
+    from . import ast_inventory
+    raw = str(cfg["AURORA_ASTRO_FRAMES_DIR"] or "").strip()
+    if not raw:
+        return "no frames folder (AURORA_ASTRO_FRAMES_DIR)"
+    root, why = local(raw)
+    if root is not None and not root.is_absolute():
+        root = cfg.root / root
+    if root is None or not root.is_dir():
+        return why or "frames folder not found"
+    scan(root, cache=ast_inventory.folder(cfg) / "frames.json")
+    return ""
+
+
 def register_cached(folder: Path) -> list[dict]:
     """The register from the headers already read (frames.json in the astro folder): no walk of the NAS."""
     try:

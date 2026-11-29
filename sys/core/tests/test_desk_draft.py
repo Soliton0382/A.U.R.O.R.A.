@@ -35,7 +35,10 @@ def test_menu_save_is_the_last_item_with_an_effect_and_no_double_step():
     d = draft.build(FX["B"], KATE, network=False)
     st = _steps(d)
     assert [s[0] for s in st] == ["type", "open_menu", "press"]
-    assert st[1][1].endswith(".QMenuBar.file") and st[2][1].endswith(".file_save")
+    # C789: a menu item anchored by its own last segment and its name (one action lives in many menus)
+    assert [x["target"] for x in d["procedure"]["steps"][1:]] == [
+        {"role": "menu item", "id_end": ".file", "name": {"it": "File"}},
+        {"role": "menu item", "id_end": ".file_save", "name": {"it": "Salva"}, "offscreen_ok": True}]
     assert d["flags"] == [] and d["examples"] == {"p1": "Riga B"}
 
 
@@ -109,7 +112,7 @@ def test_dolphin_menu_button_submenu_dialog_and_enter():
     st = [(s["do"], s.get("target", {}).get("name", {}).get("it") or s.get("target", {}).get("id_end", "")
            or s.get("keys")) for s in d["procedure"]["steps"]]
     assert st[0] == ("open_menu", "Apri menu")               # the menu button touched right before the popup
-    assert st[1][0] == "open_menu" and st[1][1].endswith(".new_menu")
+    assert st[1] == ("open_menu", "Crea") and d["procedure"]["steps"][1]["target"]["id_end"] == ".new_menu"
     assert st[2] == ("press", "Cartella...")
     assert st[3][0] == "type" and d["examples"] == {"p1": "Ricette"}     # not the dialog's own «Nuova cartella»
     assert st[4] == ("key", "Enter") and any("dialogo chiuso" in f for f in d["flags"])
@@ -158,3 +161,121 @@ def test_no_text_events_are_asked_while_a_password_field_has_the_focus():
     assert calls == ["DeregisterEvent", "RegisterEvent"] and r.text_on
     assert r.counters["text_paused"] == 1
     assert not any(e.get("name") == "Password" for e in r.events)        # the field itself never kept
+
+
+def test_c745_a_qt_program_is_never_asked_for_its_typing_and_a_field_is_read_when_left():
+    """C745 part 3 (owner, 30 Nov: option A, a limit chosen for privacy): a Qt program's text-changed is never asked
+    nor delivered (the bus's rules name the other members only); a plain field's text is read once as the focus
+    leaves it, a protected field never; the draft gets the typed value. Invented field names and values."""
+    pytest.importorskip("gi")
+    from types import SimpleNamespace
+    from desk.app import recorder
+    calls, rules = [], []
+
+    def call_sync(*a):
+        calls.append((a[3], str(a[4])))
+        if a[3] == "AddMatch":
+            rules.append(a[4].unpack()[0])
+    texts = {"/user": "", "/pw": ""}
+    roles = {"/pw": {"role": "password text", "name": "Password", "editable": True},
+             "/user": {"role": "text", "name": "Nome", "id": "f.nome", "editable": True, "read_only": False},
+             "/ok": {"role": "button", "name": "Accedi"}}
+    fake_app = SimpleNamespace(info=lambda p: roles[p], top=lambda p: {"path": "/frame", "role": "frame"},
+                               children=lambda p: ["/frame"], toolkit=lambda: "Qt", text=lambda p: texts[p], text_or_none=lambda p: texts[p],
+                               focused=lambda top: "/user")         # already in focus at start: no focus event
+    r = recorder.Recorder("unix:x", ":1.9", "/frame")
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(recorder, "connect", lambda addr: SimpleNamespace(call_sync=call_sync, add_filter=lambda f: None))
+    monkey.setattr(recorder, "App", lambda conn, bus: fake_app)
+    monkey.setattr(recorder, "QT_NO_TYPING", True)                 # off by default (C789): the path itself tested
+    try:
+        r.start()
+    finally:
+        monkey.undo()
+    asked = [c[1] for c in calls if c[0] == "RegisterEvent"]
+    assert r.no_text and not any("text-changed" in a for a in asked) and len(asked) == len(recorder.EVENTS) - 1
+    obj = [x for x in rules if "Event.Object" in x]
+    assert obj and all("member=" in x for x in obj) and not any("TextChanged" in x for x in rules)
+    focus = lambda path, t: r._handle(t, ":1.9", "Object", "StateChanged", path, SimpleNamespace(unpack=lambda: ("focused", 1, 0, 0, {})))  # noqa: E731
+    texts["/user"] = "Ricette"                                            # typed: never seen as it is typed
+    r._handle(r.started + 1.5, ":1.9", "Object", "TextChanged", "/pw", SimpleNamespace(unpack=lambda: ("insert", 0, 3, "abc", {})))
+    assert r.counters["qt_text_arrived"] == 1 and not any(e.get("kind") == "Suppressed" for e in r.events)
+    focus("/pw", 2.0 + r.started)                                          # leaves Nome: read once
+    texts["/pw"] = "segreto"
+    focus("/ok", 3.0 + r.started)
+    read = [e for e in r.events if e.get("detail") == "insert:read"]
+    assert [(e["path"], e["text_after"]) for e in read] == [("/user", "Ricette")] and r.counters["text_read"] == 1
+    assert "segreto" not in json.dumps(r.events) and "segreto" not in json.dumps(r.texts)
+    assert not any(c[0] in ("RegisterEvent", "DeregisterEvent") and "text-changed" in c[1] for c in calls)
+    d = draft.build(r.events, KATE, network=False)
+    assert d["examples"] == {"p1": "Ricette"} and any(s["do"] == "type" for s in d["procedure"]["steps"])
+
+
+def test_c745_a_gtk_program_is_still_asked_for_its_typing():
+    pytest.importorskip("gi")
+    from types import SimpleNamespace
+    from desk.app import recorder
+    calls = []
+    fake_app = SimpleNamespace(children=lambda p: ["/frame"], toolkit=lambda: "GTK", focused=lambda top: "")
+    r = recorder.Recorder("unix:x", ":1.9", "/frame")
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(recorder, "connect", lambda addr: SimpleNamespace(call_sync=lambda *a: calls.append(str(a[4])), add_filter=lambda f: None))
+    monkey.setattr(recorder, "App", lambda conn, bus: fake_app)
+    try:
+        r.start()
+    finally:
+        monkey.undo()
+    assert not r.no_text and any("text-changed" in c for c in calls)
+    assert any(x.endswith(f"sender=':1.9'") and "Event.Object" in x for x in r.match_rules())
+
+
+def test_c788_a_draft_s_name_is_made_valid_never_refused_after_the_demonstration(tmp_path, monkeypatch):
+    """C788 (30 Nov): a name with capitals and «_» made save_draft raise after the raw events were gone: the teaching
+    was lost without a word. The name is made valid; the app keeps the demonstration and asks again on any refusal.
+    Invented names."""
+    from desk.app import store
+    assert store.slug("Avvio_Win11_Apertura_PS") == "avvio-win11-apertura-ps"
+    assert store.slug("  Città: prova #2 ") == "citta-prova-2" and store.slug("org.remmina.Remmina") == "org-remmina-remmina"
+    assert store.slug("___") == "" and len(store.slug("x" * 90)) == 60
+    for typed in ("Avvio_Win11_Apertura_PS", "Città: prova #2", "x" * 90):
+        assert store.NAME.match(store.slug(typed))
+    with pytest.raises(ValueError):
+        store.draft_path("linux", "kate", store.slug("___"))              # nothing left: refused, the app asks again
+    src = (Path(__file__).resolve().parents[1] / "desk" / "app" / "aurora_desk.py").read_text(encoding="utf-8")
+    body = src[src.index("    def finish(self)"):src.index("    def put_back(self)")]
+    assert "while True:" in body and "except (ValueError, OSError)" in body and "store.slug(typed)" in body
+
+
+def test_c745_a_qt_password_field_taking_the_focus_makes_the_app_warn_once(tmp_path):
+    """C745 (owner, 30 Nov: «lasciamo la decisione all'utente»): Qt programs are asked for their typing again (the
+    no-typing path off, C789); when a protected field of a Qt program takes the focus the recorder writes a
+    content-free file the app watches, once; never for GTK. Invented names."""
+    pytest.importorskip("gi")
+    from types import SimpleNamespace
+    from desk.app import recorder
+    assert recorder.QT_NO_TYPING is False
+    roles = {"/pw": {"role": "password text", "name": "Password"}, "/user": {"role": "text", "name": "Nome"}}
+    for kit, want in (("Qt", True), ("GTK", False)):
+        warn = tmp_path / f"{kit}.warn"
+        r = recorder.Recorder("unix:x", ":1.9", "/frame", str(warn))
+        monkey = pytest.MonkeyPatch()
+        monkey.setattr(recorder, "connect", lambda addr: SimpleNamespace(call_sync=lambda *a: None, add_filter=lambda f: None))
+        monkey.setattr(recorder, "App", lambda conn, bus: SimpleNamespace(
+            children=lambda p: ["/frame"], toolkit=lambda: kit, focused=lambda top: "", info=lambda p: roles[p],
+            top=lambda p: {"path": "/frame", "role": "frame"}))
+        try:
+            r.start()
+        finally:
+            monkey.undo()
+        assert not r.no_text and r.counters["text_events_asked"]
+        focus = lambda path: r._handle(r.started + 1, ":1.9", "Object", "StateChanged", path, SimpleNamespace(unpack=lambda: ("focused", 1, 0, 0, {})))  # noqa: E731
+        focus("/user")
+        assert not warn.exists()
+        focus("/pw")
+        assert warn.exists() is want and (not want or warn.read_text() == "1")
+        if want:
+            warn.unlink()
+            focus("/user"); focus("/pw")
+            assert not warn.exists()                                      # once per recording
+    src = (Path(__file__).resolve().parents[1] / "desk" / "app" / "aurora_desk.py").read_text(encoding="utf-8")
+    assert "ti sconsiglio" in src and "a tuo rischio" in src and '"--warn", str(self.warn)' in src

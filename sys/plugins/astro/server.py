@@ -182,21 +182,19 @@ def astro_advice() -> str:
 @server.tool()
 def astro_objects() -> str:
     """Gli oggetti già fotografati: dalle pose light della cartella dei frame (l'header OBJECT), per oggetto le notti, le
-    ore totali e le ore per filtro. Se la cartella non si legge (NAS spento), quello che era già stato letto."""
+    ore totali e le ore per filtro: quelle lette da Aurora l'ultima volta che si è aperto il piano del cielo."""
     from aurora import ast_frames
     cfg = sys_config.get()
     folder = ast_inventory.folder(cfg)
-    raw = str(cfg["AURORA_ASTRO_FRAMES_DIR"] or "").strip()
-    root, why = ast_frames.local(raw) if raw else (None, "nessuna cartella dei frame indicata (AURORA_ASTRO_FRAMES_DIR)")
-    if root is not None and not root.is_absolute():
-        root = cfg.root / root
-    if root is not None and root.is_dir():
-        rows, src = ast_frames.register(ast_frames.scan(root, cache=folder / "frames.json")), ""
-    else:
-        rows, src = ast_frames.register_cached(folder), f" (cartella non letta: {why or 'non trovata'}; dati già letti)"
+    if not str(cfg["AURORA_ASTRO_FRAMES_DIR"] or "").strip():
+        return "Nessuna cartella dei frame indicata (AURORA_ASTRO_FRAMES_DIR): dimmi dove sono le pose."
+    # C787: this plugin has no network, so the NAS never answers here: the headers Aurora read when the night's plan
+    # was last opened (ast_frames.refresh, in the API), never «the NAS is off»
+    rows = ast_frames.register_cached(folder)
     if not rows:
-        return "Nessuna posa light trovata" + src + "."
-    lines = [f"Oggetti già fotografati{src}:"]
+        return ("Nessuna posa light letta finora: apri il piano del cielo nella pagina 🔭 Astro e Aurora legge la "
+                "cartella dei frame.")
+    lines = ["Oggetti già fotografati (dalle pose lette l'ultima volta che si è aperto il piano del cielo):"]
     for r in rows:
         nm = (r["name"] if r["name"] != "?" else "senza OBJECT nell'header") + (" (dal nome della cartella)" if r["from_folder"] else "")
         flt = ", ".join(f"{f} {h:g} h" for f, h in r["filters"].items())

@@ -114,6 +114,14 @@ def a11y_restore() -> str:
 
 # --- the personal library -----------------------------------------------------------------------------------------
 
+def slug(text: str) -> str:
+    """A name as the library takes it (C788: «Avvio_Win11_Apertura_PS» was refused after the demonstration, and lost):
+    accents off, lowercase, every other character a «-», at most 60; '' when nothing is left."""
+    import unicodedata
+    s = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")[:60].strip("-")
+
+
 def draft_path(os_: str, program: str, name: str) -> Path:
     if not NAME.match(name) or not NAME.match(program):
         raise ValueError("a name: lowercase letters, digits and «-», up to 60")

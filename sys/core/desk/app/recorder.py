@@ -7,7 +7,8 @@ application only (Registry.RegisterEvent with its bus name) and match rules with
 program's text never arrives). Kept: events of the chosen window (the frame chosen at «Mostrami») and of dialogs of the
 same application that appear during the recording. Password fields: nothing of theirs is kept (not the value, not the
 length); the event is counted as suppressed and dropped before any storage.
-Text is rebuilt by offsets (M335: concatenating insertions in order is wrong)."""
+Text is rebuilt by offsets (M335: concatenating insertions in order is wrong). A Qt program is never asked
+for its typing (C745 part 3, a limit chosen for privacy): a plain field's text is read when the focus leaves it."""
 import re
 import threading
 import time
@@ -20,6 +21,7 @@ from gi.repository import Gio, GLib  # noqa: E402
 EVENTS = ["object:text-changed", "object:property-change:accessible-name", "object:state-changed",
           "object:children-changed", "window:", "focus:"]
 IFACES = ("Object", "Window", "Focus")
+OBJECT_MEMBERS = ("PropertyChange", "StateChanged", "ChildrenChanged")   # what EVENTS asks of Object, less TextChanged
 # AtspiRole number -> name as libatspi (atspi_role_get_name) names it, generated once from the installed libatspi
 # (25 Nov): Qt's GetRoleName answers other spellings («button menu» for «push button menu», «push button» for
 # «button»), and the procedures are matched by the bench through libatspi. GetRole + this table = the same names.
@@ -58,7 +60,10 @@ MASK_CHARS = set("•●*∗·\u25cf\u2022\u2217")
 # fields treated like passwords by their name (bozza 2 §5.5: passwords, codes, payments; bozza 8 D2)
 SECRET_NAME = re.compile(r"(?i)(password|passwort|parola d.ordine|\bpin\b|\botp\b|codice|\bcode\b|token|cvv|cvc"
                          r"|iban|carta di credito|credit card|segret|secret|passphrase|frase segreta)")
-STATE_EDITABLE, STATE_READ_ONLY = 7, 43      # AtspiStateType (read from libatspi: 7, 43)
+STATE_EDITABLE, STATE_READ_ONLY, STATE_FOCUSED = 7, 43, 12      # AtspiStateType (read from libatspi: 7, 43, 12)
+QT_NO_TYPING = False                   # C745 part 3 kept off until it learns Qt typing (C789)
+POLL_S = 0.25                          # a focused plain field of a Qt program read again this often (C789)
+MAX_FOCUS_WALK = 600                   # nodes looked at, at start, for the field already in focus (C745 part 3)
 MAX_EVENTS = 20000                     # bozza 8 §3: ~20 MiB at ~1 KiB per event (calculation)
 MAX_SECONDS = 30 * 60
 
@@ -108,8 +113,9 @@ class App:
                 word = (bits[0] if bits else 0) | ((bits[1] if len(bits) > 1 else 0) << 32)
                 d["editable"] = bool(word & (1 << STATE_EDITABLE))
                 d["read_only"] = bool(word & (1 << STATE_READ_ONLY))
+                d["focused"] = bool(word & (1 << STATE_FOCUSED))
             except GLib.Error:
-                d["editable"] = d["read_only"] = None
+                d["editable"] = d["read_only"] = d["focused"] = None
             parent = self._prop(path, "Parent")
             d["parent"] = parent[1] if parent and parent[0] == self.bus else ""
         except GLib.Error as e:
@@ -141,6 +147,35 @@ class App:
             self.last_error = e.message
             return []
 
+    def focused(self, top: str, limit: int = MAX_FOCUS_WALK) -> str:
+        """The object in focus under a window, '' when none is found within `limit` nodes (breadth first): the
+        deepest one, never a page tab (Qt marks the current tab focused too: seen in Dolphin, C789)."""
+        todo, seen, found = [top], 0, ""
+        while todo and seen < limit:
+            p = todo.pop(0)
+            seen += 1
+            if p != top and self.info(p).get("focused") and self.info(p).get("role") != "page tab":
+                found = p
+            todo += self.children(p)
+        return found
+
+    def toolkit(self) -> str:
+        """The application's toolkit as it names itself («Qt», «GTK»…), '' when it does not say."""
+        try:
+            return str(self._call("/org/a11y/atspi/accessible/root", "org.freedesktop.DBus.Properties", "Get",
+                                  GLib.Variant("(ss)", ("org.a11y.atspi.Application", "ToolkitName")), "(v)")[0])
+        except GLib.Error:
+            return ""
+
+    def text_or_none(self, path: str):
+        """The text, None when it cannot be read (the object gone)."""
+        try:
+            n = self._call(path, "org.freedesktop.DBus.Properties", "Get",
+                           GLib.Variant("(ss)", ("org.a11y.atspi.Text", "CharacterCount")), "(v)")[0]
+            return self._call(path, "org.a11y.atspi.Text", "GetText", GLib.Variant("(ii)", (0, n)), "(s)")[0]
+        except GLib.Error:
+            return None
+
     def text(self, path: str) -> str:
         try:
             n = self._call(path, "org.freedesktop.DBus.Properties", "Get",
@@ -153,8 +188,9 @@ class App:
 class Recorder:
     """Record one window of one application. start() returns at once; stop() returns the kept events."""
 
-    def __init__(self, addr: str, app_bus: str, frame_path: str):
+    def __init__(self, addr: str, app_bus: str, frame_path: str, warn: str = ""):
         self.addr, self.app_bus, self.frame = addr, app_bus, frame_path
+        self.warn, self.is_qt = warn, False   # C745: a file the app watches — a Qt password field took the focus
         self.events = []
         self.counters = {"received": 0, "kept": 0, "other_window": 0, "password_suppressed": 0, "foreign_sender": 0}
         self.texts = {}                  # path -> text rebuilt by offsets
@@ -163,13 +199,15 @@ class Recorder:
         self._lock = threading.Lock()
         self._marked = set()
         self.text_on = True              # C745: whether «object:text-changed» is asked of the registry right now
+        self.no_text = False             # C745 part 3: a Qt program is never asked for its typing
+        self._field = None               # (path, its text when the focus entered, its event) in a Qt program
 
     def _text_events(self, on: bool) -> None:
         """C745 (29 Nov): Qt 6.10 sends a password field's real characters in its text-changed events (M338), and a
         toolkit emits them only while someone asks the registry for them. While a protected field has the focus the
         recorder stops asking — when it is the only listener nothing is sent at all — and asks again when the focus
         leaves. Counted, never the content."""
-        if on == self.text_on:
+        if on == self.text_on or self.no_text:
             return
         try:
             if on:
@@ -191,17 +229,107 @@ class Recorder:
         self.conn = connect(self.addr)
         self.app = App(self.conn, self.app_bus)
         self.tops_at_start = set(self.app.children("/org/a11y/atspi/accessible/root"))
+        # C745 part 3: Qt's bridge sends a password field's real characters and keeps sending them once asked (M364).
+        # With QT_NO_TYPING a Qt program is never asked for text-changed (the bus delivers its other Object members
+        # only) and a plain field's text is read while it has the focus (every POLL_S, before any other event). Off:
+        # measured on the bench it does not learn Kate's or KCalc's typing yet (C789, M367); the owner (30 Nov) left
+        # the choice to the person — the app warns when a protected field of a Qt program takes the focus (warn).
+        self.is_qt = self.app.toolkit().strip().lower().startswith("qt")
+        self.no_text = self.is_qt and QT_NO_TYPING
+        self.counters["text_events_asked"] = not self.no_text
+        at_start = self.app.focused(self.frame)          # in focus already at start: no focus event comes for it
+        if self.no_text:
+            self._remember_field(at_start)
         for ev in EVENTS:
+            if self.no_text and ev == "object:text-changed":
+                continue
             self.conn.call_sync("org.a11y.atspi.Registry", "/org/a11y/atspi/registry", "org.a11y.atspi.Registry",
                                 "RegisterEvent", GLib.Variant("(sass)", (ev, [], self.app_bus)), None,
                                 Gio.DBusCallFlags.NONE, 3000, None)
-        for iface in IFACES:
+        for rule in self.match_rules():
             self.conn.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",
-                                GLib.Variant("(s)", (f"type='signal',interface='org.a11y.atspi.Event.{iface}',"
-                                                     f"sender='{self.app_bus}'",)), None,
-                                Gio.DBusCallFlags.NONE, 3000, None)
+                                GLib.Variant("(s)", (rule,)), None, Gio.DBusCallFlags.NONE, 3000, None)
         self.conn.add_filter(self._filter)
         self.started = time.monotonic()
+        if at_start:                                     # C789: where the person starts (a context menu's view)
+            info, top = self.app.info(at_start), self.app.top(at_start)
+            if top.get("path") == self.frame and not (info.get("role") in PASSWORD_ROLES or
+                                                      SECRET_NAME.search(info.get("name") or "")):
+                self.events.append({"t": 0.0, "kind": "Focus:Focus", "detail": "", "path": at_start,
+                                    "role": info.get("role"), "name": info.get("name"), "id": info.get("id"),
+                                    "top": top.get("path"), "top_role": top.get("role"),
+                                    "editable": info.get("editable"), "read_only": info.get("read_only"),
+                                    "at_start": True})
+                self.counters["kept"] += 1
+
+    def match_rules(self) -> list[str]:
+        """The bus's match rules: this program's signals only; of a Qt program's Object signals, every member but
+        TextChanged (C745 part 3)."""
+        out = []
+        for iface in IFACES:
+            base = f"type='signal',interface='org.a11y.atspi.Event.{iface}',sender='{self.app_bus}'"
+            if iface == "Object" and self.no_text:
+                out += [f"{base},member='{m}'" for m in OBJECT_MEMBERS]
+            else:
+                out.append(base)
+        return out
+
+    def _remember_field(self, path: str) -> None:
+        """A plain editable field of the recorded window, its text as the focus enters it; never a protected one."""
+        if not path or (self._field is not None and self._field[0] == path):
+            return
+        info = self.app.info(path)
+        if info.get("role") in PASSWORD_ROLES or SECRET_NAME.search(info.get("name") or "") or \
+                not info.get("editable") or info.get("read_only"):
+            return
+        top = self.app.top(path)
+        tp = top.get("path")
+        if tp != self.frame and not (top.get("role") in TOP_ROLES - {"frame"} and tp not in self.tops_at_start):
+            return
+        now = self.app.text_or_none(path) or ""
+        base = {"path": path, "role": info.get("role"), "name": info.get("name"), "id": info.get("id"), "top": tp,
+                "top_role": top.get("role"), "editable": info.get("editable"), "read_only": info.get("read_only")}
+        self._field = [path, now, time.monotonic(), base]     # path, its text as last told, when read, its event
+
+    def _emit_text(self, base: dict, t: float, old: str, new: str) -> None:
+        """C789: a change read from the field told as the typing would have told it — text added at the end, cut at
+        the end, or the whole rewritten (the program's result) — so the draft sees a run, an Enter, a rewrite."""
+        if new.startswith(old):
+            parts = [("insert:read", len(old), len(new) - len(old))]
+        elif old.startswith(new):
+            parts = [("delete:read", len(new), len(old) - len(new))]
+        else:
+            parts = ([("delete:read", 0, len(old))] if old else []) + ([("insert:read", 0, len(new))] if new else [])
+        for detail, off, n in parts:
+            after = "" if (detail.startswith("delete") and off == 0 and len(parts) == 2) else new
+            self.events.append({**base, "t": round(t - self.started, 3), "kind": "Object:TextChanged",
+                                "detail": detail, "off": off, "n": n, "text_after": after})
+            self.counters["kept"] += 1
+        self.texts[base["path"]] = new
+        self.counters["text_read"] = self.counters.get("text_read", 0) + 1
+
+    def _sync_field(self, t: float) -> None:
+        """C789: the focused plain field of a Qt program read now; a change becomes text events. A field gone (a
+        dialog closed by its Enter) keeps what was last read. Never a protected field (never the one kept here)."""
+        f = self._field
+        if f is None:
+            return
+        f[2] = time.monotonic()
+        now = self.app.text_or_none(f[0])
+        if now is None or now == f[1]:
+            return
+        self._emit_text(f[3], t, f[1], now)
+        f[1] = now
+
+    def _poll_field(self) -> None:
+        """The focused field read again every POLL_S (C789: typing then a shortcut, a menu or Enter never leaves it)."""
+        if self._field is not None and time.monotonic() - self._field[2] >= POLL_S:
+            self._sync_field(time.monotonic())
+
+    def _read_field(self, t: float) -> None:
+        """The field the focus leaves: read a last time, then forgotten."""
+        self._sync_field(t)
+        self._field = None
 
     def _filter(self, _c, msg, incoming):
         if incoming and msg.get_message_type() == Gio.DBusMessageType.SIGNAL and \
@@ -222,6 +350,7 @@ class Recorder:
                 batch, self._q = self._q, []
             for item in batch:
                 self._handle(*item)
+            self._poll_field()
             if not batch:
                 time.sleep(0.02)
 
@@ -232,12 +361,29 @@ class Recorder:
             return
         if len(self.events) >= MAX_EVENTS or time.monotonic() - self.started > MAX_SECONDS:
             return
+        if self.no_text and member == "TextChanged":     # the bus should never deliver it (match_rules): dropped
+            self.counters["qt_text_arrived"] = self.counters.get("qt_text_arrived", 0) + 1     # counted, never read
+            return
         u = body.unpack() if body is not None else ()
         detail = u[0] if u else ""
+        if self.no_text and self._field is not None and path != self._field[0] and \
+                (member != "StateChanged" or str(detail) in ("showing", "focused") or
+                 time.monotonic() - self._field[2] >= 0.05):
+            self._sync_field(t)                          # C789: what was typed, before what follows it
         info = self.app.info(path)
         secret = info.get("role") in PASSWORD_ROLES or SECRET_NAME.search(info.get("name") or "")
-        if member == "Focus" or (member == "StateChanged" and str(detail) == "focused" and len(u) > 1 and int(u[1])):
+        focus = member == "Focus" or (member == "StateChanged" and str(detail) == "focused" and len(u) > 1 and int(u[1]))
+        if focus:
             self._text_events(not secret)                # C745: no text events asked while a protected field is focused
+            if self.no_text and (self._field is None or self._field[0] != path):
+                self._read_field(t)                      # C745 part 3: the field left, read once
+        if secret and focus and self.is_qt and self.warn and not self.counters.get("warned"):
+            try:                                         # content-free: only «it happened», for the app to warn
+                with open(self.warn, "x") as fw:
+                    fw.write("1")
+            except OSError:
+                pass
+            self.counters["warned"] = 1
         if secret:
             self.counters["password_suppressed"] += 1    # nothing of it: not the value, not the length
             if member == "TextChanged" and len(u) > 3 and str(u[3]):
@@ -261,6 +407,8 @@ class Recorder:
         ev = {"t": round(t - self.started, 3), "kind": f"{iface}:{member}", "detail": detail, "path": path,
               "role": info.get("role"), "name": info.get("name"), "id": info.get("id"), "top": tp,
               "top_role": top.get("role"), "editable": info.get("editable"), "read_only": info.get("read_only")}
+        if focus and self.no_text:
+            self._remember_field(path)
         if member == "TextChanged":
             off, n, val = int(u[1]), int(u[2]), u[3]
             s = self.texts.get(path, "")
@@ -280,6 +428,8 @@ class Recorder:
 
     def stop(self) -> dict:
         self.pump(0.3)
+        if self.no_text:
+            self._read_field(time.monotonic())           # the field in focus when the recording stops
         try:
             for ev in EVENTS:
                 self.conn.call_sync("org.a11y.atspi.Registry", "/org/a11y/atspi/registry",
@@ -302,8 +452,9 @@ def main() -> int:
     ap.add_argument("--frame", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--stop", required=True)
+    ap.add_argument("--warn", default="")
     a = ap.parse_args()
-    r = Recorder(a.addr, a.app_bus, a.frame)
+    r = Recorder(a.addr, a.app_bus, a.frame, a.warn)
     r.start()
     with open(a.out + ".ready", "w") as f:
         f.write("ready")

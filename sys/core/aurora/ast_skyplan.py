@@ -300,6 +300,8 @@ def tonight(cfg, date: str = "", min_alt: float = MIN_ALT, only: str = "", limit
     folder = ast_inventory.folder(cfg)
     profile = ast_inventory.profile(cfg)
     saved = ast_advice.setup(folder).get("kinds") or {}
+    from . import ast_frames
+    ast_frames.refresh(cfg)                          # C787: the new lights' headers, before saying what is done
     return with_done(folder, with_set(cfg, plan(cfg, profile, folder, date, min_alt, only, limit, name=name, saved=saved), profile))
 
 

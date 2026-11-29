@@ -197,7 +197,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `ast_donut` | `api.astro`, `sys/plugins/sky/server.py` | 1 |
 | `ast_frames` | `ast_sensor`, `ast_skyplan`, `ast_stars`, `sys/plugins/astro/server.py` | 3 |
 | `ast_guidelog` | `api.astro`, `ast_advice`, `sys/plugins/astro/server.py` | 1 |
-| `ast_inventory` | `api.astro`, `ast_advice`, `ast_donut`, `ast_inventory_say`, `ast_ocal`, `ast_rotate`, `ast_sensor`, `ast_seqwrite`, `ast_skyplan`, `ast_skythumb`, `ast_stars`, `sys/plugins/astro/server.py`, `sys/plugins/sky/server.py` | 4 |
+| `ast_inventory` | `api.astro`, `ast_advice`, `ast_donut`, `ast_frames`, `ast_inventory_say`, `ast_ocal`, `ast_rotate`, `ast_sensor`, `ast_seqwrite`, `ast_skyplan`, `ast_skythumb`, `ast_stars`, `sys/plugins/astro/server.py`, `sys/plugins/sky/server.py` | 5 |
 | `ast_inventory_say` | `ast_inventory` | 0 |
 | `ast_nina` | `api.astro`, `ast_advice` | 1 |
 | `ast_ocal` | `api.astro`, `ast_ocal_verdict` | 2 |

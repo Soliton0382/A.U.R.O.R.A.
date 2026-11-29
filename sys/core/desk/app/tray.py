@@ -102,6 +102,10 @@ class Tray:
         if self.icon is not None:
             self.icon.setToolTip(f"● Aurora Desktop registra: {what}" if on else "Aurora Desktop — impara (versione 1)")
 
+    def warn(self, text: str) -> None:
+        if self.icon is not None and hasattr(self.icon, "showMessage"):
+            self.icon.showMessage("Aurora Desktop", text)
+
     def quit(self) -> None:
         self.quitting = True
         self.main.close()

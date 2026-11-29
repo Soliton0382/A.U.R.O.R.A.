@@ -6134,3 +6134,48 @@ Six science feeds of the news plugin (ANSA science, BBC science, Nature, Science
 ## M364 — A password field's characters after the recorder stops asking (C745 part 2) (29 November 2026)
 
 M338's D2 again on the N152 virtual bench (virtual KWin, its own bus, real keys through the portal), D2 only, 25 trials in Qt and 25 in GTK 3, against frozen predictions (docs/local, sha256 6991c645…, checked). The recorder asked the registry to stop text-changed when the focus entered the protected field: 25/25 in both (no request failed). Qt still sent the real characters of its password field (and of the «Codice OTP» field) in 25/25 trials — as predicted: its AT-SPI bridge, once asked, keeps sending in that process; GTK 3 sent masks only (0/25 unmasked), as in M338. Nothing of the password or of the code in the recorder's output, its draft or its memory: 0/25 in both; the control «Nome» recorded 25/25 in both. One prediction's reason was wrong though its count held: «Nome» is typed before the password in each trial, so it does not show the listening resumed after the pause (not measured). So the pause does not help with Qt; the only way left on Aurora's side is never to ask Qt for text-changed (reading a plain field's text when the focus leaves it), at the cost of what the draft learns from the typing.
+
+## M365 — The first night after N174, and the objects register on the real frames (C787) (30 November 2026)
+
+Read only: the two backups' journal and the night's plan through the API.
+
+| backup (night of 29 Nov) | files | new blobs | written | time | memory peak |
+|---|---|---|---|---|---|
+| Aurora, the 4 nights before (25–28 Nov) | 82 638–82 899 | 292–355 | 9.4–10.8 GB | 252–263 s | — |
+| Aurora, first night with pieces | 82 922 | 3 393 | 13.6 GB | 715 s | 2.0 GB |
+| Evidentia, the night before (28 Nov) | — | 6 | 10.5 GB | 9 209 s | 15.1 GB |
+| Evidentia, first night with pieces | 48 | 0 | 0 | 81 s | 3.5 GB |
+
+Aurora: the large files written once more, as 4 MiB pieces (3 393 blobs ≈ 13.6 GB / 4 MiB): the price of the first night, as said. Evidentia wrote nothing: its database had not changed since the night before, so it kept its whole blob (the unchanged-file cache, C782) — its first night in pieces will be the first after a collection is read in. What a normal night costs in pieces is not measured yet: the next nights.
+
+Objects register (N173): before, the astro folder's cache still held the headers read before N173 (no OBJECT) and the plugin's tool could not read the NAS (C787). After one ask of the imaging page (the API reads the frames folder: 577 frames, 177 lights, 0.2 s), 6 objects, all named by their OBJECT header (0 from a folder's name); 5 of the 6 match a catalogue object by its common name, and asked one by one the plan marks each of those 5 done; the 6th matches no name of the Italian list (its match through the catalogue's own common names not measured: the catalogue file is readable by the service only). Tonight's first 15 targets: 0 done — 2 of the 5 are among tonight's first 50, the other 3 are not in tonight's list.
+
+## M366 — A Qt program never asked for its typing (C745 part 3, the owner's option A) (30 November 2026)
+
+M338's D2 again on the N152 virtual bench (virtual KWin, its own bus, real keys through the portal), 25 trials in Qt and 25 in GTK 3, against frozen predictions (docs/local, sha256 2e5550c3… for the first run, b5d73aa9… for the second, both checked).
+
+| | Qt, 1st run | Qt, 2nd run (field in focus at start) | GTK 3, 2nd run |
+|---|---|---|---|
+| text-changed asked of the registry | 0/25 | 0/25 | 25/25 |
+| text events of the program reaching the recorder | 0/25 | 0/25 | — (masks only, as M338) |
+| a password's or code's plain characters reaching the recorder | 0/25 | 0/25 | 0/25 |
+| Password, Codice OTP in output, draft, memory | 0/25 each | 0/25 each | 0/25 |
+| Nome in the draft (read when the focus left it) | 24/25 | 25/25 | 25/25 (from its typing) |
+
+The 1st run met every frozen threshold but lost Nome in trial 0: the field had the focus already when the recording started, no focus event came, and it was never read; the 2nd run, with the start's bounded search for the field in focus (600 nodes at most), read it 25/25. Before (M364): Qt sent a password's real characters to the recorder 25/25, kept nowhere. Not measured: whether Qt emits those events on the bus at all when nobody asks (another listener of the owner's could still receive them), and what the draft loses in real Qt programs (corrections, an Enter it deduced) — none of the bench's D2 fields needed it.
+
+**Retracted in part (M367, same day):** «what the draft loses» was not «corrections, an Enter»: D1 on the bench, which this measure did not run, found Kate and KCalc learning nothing typed (0/15) — the option is kept off (C789).
+
+## M367 — Learning again from Qt programs, Dolphin's right-button menu, the password warning (C745, C789, C790) (30 November 2026)
+
+N152 virtual bench, real keys, every run against predictions frozen before it (docs/local, sha256 da15361f…, 86089fd7…, bda5d3d3…, 8e76e2ce…, a6feeb22…, 9d57af60…, c3cf07db…, 48719a6c…, all checked). Every run is reported, failed ones included.
+
+| run | D1 Kate by menu / Ctrl+S / KCalc (outcome with new values) | D1 Dolphin by its menu button | Dolphin's right-button menu: steps right, names, library check | its replay | D2 Qt: password and OTP in output, draft, memory |
+|---|---|---|---|---|---|
+| after M366 (no typing asked of Qt), draft fixes 1–5 | 0/5, 0/5, 0/5 | 0/5 | 0/10 → 10/10 over five runs | 0/10 each run | 0/25 |
+| the focused field read every 0.25 s | 0/5, 0/5, 0/5 | 0/5 | 10/10, 10/10, 10/10 | 0/10 | 0/25 |
+| typing asked of Qt again (part 2), the warning | **5/5, 5/5, 5/5** | 0/5 | 10/10, 10/10, 10/10 | 0/10 | 0/25 (real characters reaching the recorder 25/25, the limit; Nome 25/25) |
+| «tasto destro» only for «…ContextMenu» | — | 0/5 (no Shift+F10; «aprilo tu») | 5/5 | — | — |
+| the published 0.3.66 code, for comparison | — | 0/3 («no press action» on the toolbar button) | — | — | — |
+
+The owner's own teaching (Dolphin: a folder and a text file from the right button's menu) had saved 2 steps; on the bench the same sequence now gives the ten (Shift+F10, Crea, Cartella…, the name, Enter; again for File di testo…). Not measured: the warning in the real app on the owner's desktop (the test checks the recorder and the app's code), a demonstration with the mouse's right button (the bench has keys only), why a key does not open a menu in a replay (C790).

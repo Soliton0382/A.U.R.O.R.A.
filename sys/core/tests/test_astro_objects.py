@@ -80,3 +80,27 @@ def test_the_night_s_plan_says_what_is_done(tmp_path):
     out = ast_skyplan.with_done(folder, p)
     assert out["targets"][0]["done"] == {"hours": 0.03, "nights": 1, "filters": {"L": 0.03}}
     assert "done" not in out["targets"][1] and len(out["targets"]) == 2      # marked, never left out
+
+
+def test_c787_the_plan_reads_new_headers_and_the_plugin_never_says_the_nas_is_off(cfg, tmp_path, monkeypatch):
+    """C787 (30 Nov): the astro plugin has no network, so its probe of the NAS always failed and the tool said «the NAS
+    does not answer» while the backup wrote to it: the headers are read by the API's plan (refresh), the tool reads them."""
+    import importlib.util
+    from pathlib import Path
+    from aurora import ast_inventory
+    spec = importlib.util.spec_from_file_location(
+        "astro_server", Path(__file__).resolve().parents[2] / "plugins" / "astro" / "server.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod.sys_config, "get", lambda: cfg)
+    cfg.values["AURORA_ASTRO_FRAMES_DIR"] = ""
+    assert "Nessuna cartella dei frame" in mod.astro_objects()
+    cfg.values["AURORA_ASTRO_FRAMES_DIR"] = str(frames(tmp_path))
+    assert "Nessuna posa light letta finora" in mod.astro_objects()          # nothing read yet: says how
+    assert F.refresh(cfg) == ""
+    text = mod.astro_objects()
+    assert "- NGC 7000: 0.25 h in 2 notti" in text and "NAS" not in text
+    assert (ast_inventory.folder(cfg) / "frames.json").exists()
+    cfg.values["AURORA_ASTRO_FRAMES_DIR"] = "smb://192.0.2.1/share/frames"   # a NAS that does not answer: why, no wait
+    monkeypatch.setattr(F, "local", lambda raw: (None, "the NAS (192.0.2.1) does not answer: off or asleep"))
+    assert "does not answer" in F.refresh(cfg)

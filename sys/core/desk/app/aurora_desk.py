@@ -206,13 +206,14 @@ class Main(QMainWindow):
         w = pk.chosen()
         rt = store.runtime_dir()
         self.out, self.stop = rt / "rec.json", rt / "rec.stop"
-        for f in (self.out, self.stop, Path(str(self.out) + ".ready")):
+        self.warn, self.warned = Path(str(self.out) + ".warn"), False
+        for f in (self.out, self.stop, Path(str(self.out) + ".ready"), self.warn):
             if f.exists():
                 f.unlink()
         self.window, self.program = w, explain.program_meta(w["pid"])
         self.rec = subprocess.Popen(PY + [str(HERE / "recorder.py"), "--addr", listing["addr"], "--app-bus",
                                           w["bus"], "--frame", w["frame"], "--out", str(self.out), "--stop",
-                                          str(self.stop)], env=child_env(), stdout=subprocess.DEVNULL,
+                                          str(self.stop), "--warn", str(self.warn)], env=child_env(), stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL)
         self.t0 = time.monotonic()
         if getattr(self, "tray", None) is not None:
@@ -227,7 +228,19 @@ class Main(QMainWindow):
         s = int(time.monotonic() - self.t0)
         self.say(f"● Registrazione di {self.window['app']} — {s // 60}:{s % 60:02d}. Lavora normalmente; "
                  "premi «Fine» quando hai finito. Le password non le registro, ma NON scriverle adesso: i programmi "
-                 "Qt (KDE) mandano i loro caratteri a chiunque ascolti l'accessibilità (BUGS C745).")
+                 "Qt (KDE) mandano i loro caratteri a chi ascolta l'accessibilità (BUGS C745).")
+        if not self.warned and self.warn.exists():       # C745: a protected field of a Qt program has the focus
+            self.warned = True
+            self.warn.unlink()
+            msg = ("Hai aperto un campo protetto (password, PIN, codice) in un programma Qt/KDE. I caratteri che "
+                   "scrivi lì arrivano a chiunque ascolti l'accessibilità: Aurora non li salva mai, ma ti sconsiglio "
+                   "di procedere. Se continui, è a tuo rischio: meglio fermare la registrazione («Fine») e scriverla "
+                   "dopo.")
+            if getattr(self, "tray", None) is not None:
+                self.tray.warn(msg)
+            box = QMessageBox(QMessageBox.Icon.Warning, "Campo protetto: sconsigliato", msg, parent=self)
+            box.setModal(False)
+            box.show()
         if self.rec is not None and self.rec.poll() is not None:
             self.finish()
 
@@ -255,16 +268,25 @@ class Main(QMainWindow):
         self.say(f"Fatto. Accessibilità: {done}. Eventi tenuti {c.get('kept', 0)}, password saltate "
                  f"{c.get('password_suppressed', 0)}.")
         pv = Preview(self, built, self.program)
-        if pv.exec() != QDialog.DialogCode.Accepted:
-            self.say("Bozza buttata via.")
-            return
-        name, net, kept = pv.result_values()
-        rebuilt = draft.build(data.get("events", []), self.program, loc="it", network=net)
-        res = store.save_draft(rebuilt["procedure"], "linux", self.program["name"].lower(), name, kept)
-        if res["errors"]:
-            QMessageBox.warning(self, "Bozza non valida", "\n".join(res["errors"][:12]))
-            return
-        self.say(f"Salvata come bozza non approvata: {res['path']}")
+        while True:                                     # C788: a refused save never loses the demonstration
+            if pv.exec() != QDialog.DialogCode.Accepted:
+                self.say("Bozza buttata via.")
+                return
+            typed, net, kept = pv.result_values()
+            name = store.slug(typed)
+            rebuilt = draft.build(data.get("events", []), self.program, loc="it", network=net)
+            try:
+                res = store.save_draft(rebuilt["procedure"], "linux", store.slug(self.program["name"]), name, kept)
+            except (ValueError, OSError) as e:
+                QMessageBox.warning(self, "Bozza non salvata", f"{e}\n\nLa dimostrazione è ancora qui: correggi il "
+                                    "nome e premi di nuovo «Salva nella mia libreria».")
+                continue
+            if res["errors"]:
+                QMessageBox.warning(self, "Bozza non valida", "\n".join(res["errors"][:12]))
+                continue
+            break
+        said = f" (il nome «{typed}» è diventato «{name}»)" if name != typed else ""
+        self.say(f"Salvata come bozza non approvata{said}: {res['path']}")
         self.refresh()
 
     def put_back(self) -> str:

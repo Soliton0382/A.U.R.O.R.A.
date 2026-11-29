@@ -37,7 +37,12 @@ def target(ev: dict, loc: str) -> tuple:
     t = {"role": ev["role"]}
     e = id_end(ev.get("id") or "")
     flags = []
-    if e:
+    if e and ev["role"] == "menu item" and ev.get("name") and not private_looking(ev["name"]):
+        # C789: one action, many menus — Qt names «Crea» by the menu bar's path or the context menu's, as it comes:
+        # its own last segment and its name; the replay takes the one showing
+        t["id_end"] = "." + e.rsplit(".", 1)[-1]
+        t["name"] = {loc: ev["name"]}
+    elif e:
         t["id_end"] = e
         if GENERIC.search(e) and ev.get("name"):        # .QAction, .QToolButton…: not unique without the name
             t["name"] = {loc: ev["name"]}
@@ -83,6 +88,8 @@ def build(events: list, program: dict, loc: str = "it", network: bool = True, la
     chain = []                                           # menu items focused in popups, in order
     opener = None                                        # the menu button touched right before a popup
     last_button = None
+    items_seen = {}                                      # menu item id -> its focus event (C789: a submenu's name)
+    last_view = None                                     # the window's last focused view (C789: Shift+F10's target)
     explained_until = -1.0                               # an effect already explained by a menu just emitted
 
     def close_run():
@@ -136,17 +143,31 @@ def build(events: list, program: dict, loc: str = "it", network: bool = True, la
                 menu_top, last_item, chain = ev, None, []
             else:
                 last_item = ev
-                chain.append(ev)
+                if not any(c.get("id") and c.get("id") == ev.get("id") for c in chain):
+                    chain.append(ev)
+                items_seen[ev.get("id") or ""] = ev
             continue
         if kind == "Focus:Focus":
             focused.add(ev["path"])
+            if ev.get("top_role") == "frame" and ev["role"] not in ("list item", "menu item", "filler", "tree item",
+                                                                   "table cell"):
+                last_view = ev                           # C789: where a context menu is opened from
             continue
         if ev["role"] in ("button menu", "push button menu") and kind == "Object:PropertyChange":
-            last_button = ev
+            if ev.get("top_role") != "popup menu":       # C789: Dolphin's «Altro» lives inside its context menu
+                last_button = ev
             continue
         if kind == "Object:StateChanged" and detail == "showing" and ev["role"] == "popup menu" and ev.get("value") == 1:
-            if menu_top is None and not chain and last_button is not None and ev["t"] - last_button["t"] < 0.2:
+            pid = ev.get("id") or ""
+            if pid.endswith(".QMenu") and (chain or opener is not None or menu_top is not None):
+                # C789: a submenu of a menu already open: its item, even with no focus seen
+                parent = pid[: -len(".QMenu")]
+                if parent and not any(c.get("id") == parent for c in chain):
+                    chain.append(items_seen.get(parent) or {**ev, "role": "menu item", "id": parent, "name": ""})
+            elif menu_top is None and not chain and last_button is not None and ev["t"] - last_button["t"] < 0.2:
                 opener = last_button
+            elif menu_top is None and not chain and opener is None and "ContextMenu" in pid:
+                opener = {"context": True, "view": last_view}    # C789: KDE's «…ContextMenu»: the right button
             continue
         if kind in ("Object:StateChanged", "Window:Activate") and ev["role"] == "dialog" and \
                 (kind == "Window:Activate" or (detail == "showing" and ev.get("value") == 1)):
@@ -169,7 +190,9 @@ def build(events: list, program: dict, loc: str = "it", network: bool = True, la
                 seen, anc = set(), []
                 for c in chain[:-1]:
                     cid = c.get("id") or ""
-                    if cid and lid.startswith(cid + ".") and cid not in seen:
+                    # Qt shortens an item's id at times («new_menu.QMenu.QAction», C789): its submenu's name
+                    sub = "." + cid.rsplit(".", 1)[-1] + ".QMenu."
+                    if cid and (lid.startswith(cid + ".") or sub in "." + lid) and cid not in seen:
                         seen.add(cid)
                         anc.append(c)
                 pending_menu = {"top": menu_top, "opener": opener, "ancestors": anc, "item": last_item,
@@ -229,6 +252,14 @@ def _emit_menu(pm: dict, steps: list, loc: str, flags: list, cls_write: str) -> 
         flags.extend(f1)
         steps.append({"do": "open_menu", "target": top, "class": "legge", "_t": pm["closed"]})
         item["offscreen_ok"] = True
+    elif (pm.get("opener") or {}).get("context"):        # C789: the right button's menu, by its key
+        step = {"do": "key", "keys": "Shift+F10", "class": cls_write, "_t": pm["closed"]}
+        if pm["opener"].get("view") is not None:          # the focus put there first, then the key
+            step["target"], f0 = target(pm["opener"]["view"], loc)
+            flags.extend(f0)
+        steps.append({**step,
+                      "_flag": "menu contestuale (tasto destro): lo apro con Shift+F10 dove è il fuoco — "
+                               "su uno spazio vuoto, non su un elemento selezionato"})
     elif pm.get("opener") is not None:                   # a menu button (Dolphin's «Apri menu», opened by F10)
         op, f1 = target(pm["opener"], loc)
         flags.extend(f1)
