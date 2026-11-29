@@ -129,6 +129,9 @@ def counts_of(data: dict) -> dict:
     c = data.get("counters") or {}
     out = {k: v for k, v in c.items() if isinstance(v, (int, bool))}
     out["other_tops"] = {str(k): int(v) for k, v in (c.get("other_tops") or {}).items() if isinstance(v, int)}
+    # D-Bus error names only («org.freedesktop.DBus.Error.UnknownObject»): generic, never a path or a message
+    out["info_errors"] = {str(k)[:80]: int(v) for k, v in (c.get("info_errors") or {}).items()
+                          if isinstance(v, int) and "/" not in str(k)}
     by_kind, by_top = {}, {}
     for e in data.get("events") or []:
         k, t = str(e.get("kind", "")), str(e.get("top_role", ""))

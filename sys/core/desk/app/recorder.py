@@ -65,6 +65,12 @@ QT_NO_TYPING = False                   # C745 part 3 kept off until it learns Qt
 POLL_S = 0.25                          # a focused plain field of a Qt program read again this often (C789)
 MAX_FOCUS_WALK = 600                   # nodes looked at, at start, for the field already in focus (C745 part 3)
 MAX_EVENTS = 20000                     # bozza 8 §3: ~20 MiB at ~1 KiB per event (calculation)
+# C792: what the draft and the recorder itself use of Object events; any other is dropped BEFORE a question to the
+# program. On the owner's desktop Dolphin sent 1926 events, the recorder fell behind and asked about menu items Qt had
+# already destroyed (1116 dropped, org.freedesktop.DBus.Error.UnknownObject: the right-button steps lost)
+USED_STATES = ("showing", "focused")
+USED_PROPS = ("accessible-name",)
+USED_OBJECT = ("TextChanged", "StateChanged", "PropertyChange")
 MAX_SECONDS = 30 * 60
 
 
@@ -86,6 +92,7 @@ class App:
     def __init__(self, conn: Gio.DBusConnection, bus_name: str):
         self.c, self.bus = conn, bus_name
         self.cache = {}
+        self.errors = {}        # C792: why a question failed, by D-Bus error name only (never a path or a message)
 
     def _call(self, path, iface, method, params=None, reply=None):
         return self.c.call_sync(self.bus, path, iface, method, params,
@@ -120,6 +127,8 @@ class App:
             d["parent"] = parent[1] if parent and parent[0] == self.bus else ""
         except GLib.Error as e:
             d.update(role="?", name="", id="", parent="", error=e.message)
+            k = Gio.DBusError.get_remote_error(e) or f"{GLib.quark_to_string(e.domain)}:{e.code}"
+            self.errors[k] = self.errors.get(k, 0) + 1
         self.cache[path] = d
         return d
 
@@ -356,6 +365,9 @@ class Recorder:
 
     def _handle(self, t, sender, iface, member, path, body) -> None:
         self.counters["received"] += 1
+        lag = int((time.monotonic() - t) * 1000)          # C792: how far behind its events the recorder is
+        if lag > self.counters.get("lag_max_ms", 0):
+            self.counters["lag_max_ms"] = lag
         if sender != self.app_bus:                       # the bus filtered already; counted if it ever fails
             self.counters["foreign_sender"] += 1
             return
@@ -366,6 +378,11 @@ class Recorder:
             return
         u = body.unpack() if body is not None else ()
         detail = u[0] if u else ""
+        if iface == "Object" and (member not in USED_OBJECT or
+                                  (member == "StateChanged" and str(detail) not in USED_STATES) or
+                                  (member == "PropertyChange" and str(detail) not in USED_PROPS)):
+            self.counters["unused_dropped"] = self.counters.get("unused_dropped", 0) + 1     # nothing asked of it
+            return
         if self.no_text and self._field is not None and path != self._field[0] and \
                 (member != "StateChanged" or str(detail) in ("showing", "focused") or
                  time.monotonic() - self._field[2] >= 0.05):
@@ -438,7 +455,8 @@ class Recorder:
         except GLib.Error:
             pass
         self.conn.close_sync(None)
-        return {"events": self.events, "texts": dict(self.texts), "counters": dict(self.counters)}
+        return {"events": self.events, "texts": dict(self.texts),
+                "counters": dict(self.counters, info_errors=dict(self.app.errors) if getattr(self, "app", None) else {})}
 
 
 def main() -> int:

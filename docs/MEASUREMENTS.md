@@ -6209,3 +6209,15 @@ The owner's draft, made by 0.3.67's recorder (app started at the measured time, 
 | Dolphin started with accessibility off, turned on as the app does (L) | complete 3/3, received 160, dropped 0 | 0/3 ❌ (hypothesis retracted) |
 
 Not measured: the owner's desktop (its counts come with the next teaching), whether Qt in the bench's L run had really started with its bridge off.
+
+
+**Same day, the owner's second teaching and the bench (C792, frozen 4be4a2d2…, 6345d77b…):** the counts from 0.3.68 on the owner's desktop: received 1926, kept 810, dropped 1117 of which 1116 «?» (the question about the object failed); the draft kept three name dialogs only (a folder made, deleted, made again).
+
+| run | measured | frozen prediction |
+|---|---|---|
+| a folder of 400, then 40 files (more events) | the click hit a file, Kate opened: run void | — |
+| the repository's recorder slowed by 50 ms before each event | «?» 38 per run, UnknownObject 19, 3/3; draft complete 3/3 | (exploration) |
+| every uncached question slowed by 30 ms: 0.3.68 / new recorder | «?» 0 / 0; dropped before asking 0 / 11 of 160; lag 1.1 s (new); draft complete 3/3 each | 0.3.68 «?» > 0 ❌; new drops > 50% ❌; complete 3/3 ✅ |
+| what an event's body carries (Qt) | the a{sv} is empty in 160/160: no name or role to read without asking | — |
+
+Not measured: whether the owner's «?» come from the lag (the new lag counter will say), how much the early filter removes on the owner's desktop.

@@ -202,9 +202,13 @@ def test_c792_a_recording_s_counts_are_kept_beside_the_draft_in_numbers_only(hom
     draft now: the recorder's counters and the kept events by kind and by window kind, never a name, text or id."""
     ev = FX["C"]
     data = {"events": ev, "counters": {"received": 90, "kept": len(ev), "other_window": 7, "warned": 1,
-                                        "other_tops": {"frame": 5, "popup menu(new)": 2}}}
+                                        "other_tops": {"frame": 5, "popup menu(new)": 2}, "lag_max_ms": 1200,
+                                        "info_errors": {"org.freedesktop.DBus.Error.UnknownObject": 3,
+                                                        "/org/a11y/atspi/accessible/42": 1}}}
     c = store.counts_of(data)
     assert c["received"] == 90 and c["other_window"] == 7 and c["other_tops"] == {"frame": 5, "popup menu(new)": 2}
+    assert c["lag_max_ms"] == 1200
+    assert c["info_errors"] == {"org.freedesktop.DBus.Error.UnknownObject": 3}       # an error name, never a path
     assert sum(c["kept_by_kind"].values()) == len(ev) and sum(c["kept_by_top"].values()) == len(ev)
     d = draft.build(ev, {"name": "kcalc", "exe": "/usr/bin/kcalc", "version": "4:25.12"}, network=False)
     p = Path(store.save_draft(d["procedure"], "linux", "kcalc", "somma-1", {}, counts=c)["path"])

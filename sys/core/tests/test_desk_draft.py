@@ -163,6 +163,30 @@ def test_no_text_events_are_asked_while_a_password_field_has_the_focus():
     assert not any(e.get("name") == "Password" for e in r.events)        # the field itself never kept
 
 
+def test_c792_events_nothing_uses_are_dropped_before_any_question_and_the_lag_is_counted():
+    """C792 (30 Nov): on the owner's desktop the recorder fell behind 1926 events and asked about menu items Qt had
+    already destroyed. Object events neither the draft nor the recorder uses are dropped before a question; the lag
+    and the D-Bus error names (never a path) are counted."""
+    pytest.importorskip("gi")
+    import time
+    from types import SimpleNamespace
+    from desk.app import recorder
+    asked = []
+    r = recorder.Recorder("unix:x", ":1.9", "/frame")
+    r.app = SimpleNamespace(info=lambda p: asked.append(p) or {"role": "list item", "name": "a"},
+                            top=lambda p: {"path": "/frame", "role": "frame"}, errors={})
+    r.started = time.monotonic()
+    r.tops_at_start = {"/frame"}
+    body = lambda *u: SimpleNamespace(unpack=lambda: u)                   # noqa: E731
+    for member, detail in (("StateChanged", "visible"), ("StateChanged", "selected"), ("ChildrenChanged", "add"),
+                           ("SelectionChanged", ""), ("PropertyChange", "accessible-description")):
+        r._handle(time.monotonic() - 0.4, ":1.9", "Object", member, "/x", body(detail, 1, 0, 0, {}))
+    assert asked == [] and r.counters["unused_dropped"] == 5
+    r._handle(time.monotonic(), ":1.9", "Object", "StateChanged", "/y", body("showing", 1, 0, 0, {}))
+    assert asked == ["/y"]                                                # what the draft uses is still asked
+    assert r.counters["lag_max_ms"] >= 400
+
+
 def test_c745_a_qt_program_is_never_asked_for_its_typing_and_a_field_is_read_when_left():
     """C745 part 3 (owner, 30 Nov: option A, a limit chosen for privacy): a Qt program's text-changed is never asked
     nor delivered (the bus's rules name the other members only); a plain field's text is read once as the focus
