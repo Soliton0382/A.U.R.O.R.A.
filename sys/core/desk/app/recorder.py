@@ -129,6 +129,7 @@ class App:
             d.update(role="?", name="", id="", parent="", error=e.message)
             k = Gio.DBusError.get_remote_error(e) or f"{GLib.quark_to_string(e.domain)}:{e.code}"
             self.errors[k] = self.errors.get(k, 0) + 1
+            return d            # C792d: never cached, or one failure hides every later event below that object
         self.cache[path] = d
         return d
 

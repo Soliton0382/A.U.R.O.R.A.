@@ -6221,3 +6221,15 @@ Not measured: the owner's desktop (its counts come with the next teaching), whet
 | what an event's body carries (Qt) | the a{sv} is empty in 160/160: no name or role to read without asking | — |
 
 Not measured: whether the owner's «?» come from the lag (the new lag counter will say), how much the early filter removes on the owner's desktop.
+
+**Same day, the owner's third teaching with 0.3.69 (C792d, frozen 99b80ef6…):**
+
+| count | value |
+|---|---|
+| received / kept / other window | 1002 / 342 / 616 (615 «?», 1 filler) |
+| maximum lag | 40 ms |
+| dropped before any question | 45 |
+| D-Bus errors | UnknownObject 1 |
+| kept by window kind | frame 113, popup menu 89, dialog 140 |
+
+One error and 615 «?» with a 40 ms lag: the lag hypothesis (C792b) is retracted; a failed question was cached and hid every event below that object. Fixed: failures are never cached (unit test; it fails with the old line). Not measured: the owner's next teaching with the fix (P1 «?» ≤ 5 % of received, P2 a press on «Crea» or its submenu), why the draft pressed «Apri cartella con».

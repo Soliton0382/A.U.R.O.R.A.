@@ -187,6 +187,32 @@ def test_c792_events_nothing_uses_are_dropped_before_any_question_and_the_lag_is
     assert r.counters["lag_max_ms"] >= 400
 
 
+def test_c792d_a_failed_question_is_never_cached_so_it_hides_nothing_later():
+    """C792d (30 Nov): one UnknownObject on an ancestor, cached as role «?», made 615 later events of the owner's
+    teaching look like an unknown window. A failure is counted and asked again next time. Invented paths."""
+    pytest.importorskip("gi")
+    from types import SimpleNamespace
+    from gi.repository import Gio
+    from desk.app import recorder
+    menu_item = next(k for k, v in recorder.ROLE_NAMES.items() if v == "menu item")
+    failed = []
+
+    def call_sync(bus, path, iface, method, params, *rest):
+        if method == "GetRole" and path == "/m" and not failed:
+            failed.append(1)
+            raise Gio.DBusError.new_for_dbus_error("org.freedesktop.DBus.Error.UnknownObject", "not yet")
+        if method == "GetRole":
+            return SimpleNamespace(unpack=lambda: (menu_item,))
+        if method == "GetState":
+            return SimpleNamespace(unpack=lambda: ([0, 0],))
+        prop = params.unpack()[1]
+        val = {"Name": "Nuovo", "AccessibleId": "m", "Parent": (":1.9", "/org/a11y/atspi/accessible/root")}[prop]
+        return SimpleNamespace(unpack=lambda: (val,))
+    app = recorder.App(SimpleNamespace(call_sync=call_sync), ":1.9")
+    assert app.info("/m")["role"] == "?" and app.errors == {"org.freedesktop.DBus.Error.UnknownObject": 1}
+    assert app.info("/m")["role"] == "menu item" and app.top("/m")["name"] == "Nuovo"
+
+
 def test_c745_a_qt_program_is_never_asked_for_its_typing_and_a_field_is_read_when_left():
     """C745 part 3 (owner, 30 Nov: option A, a limit chosen for privacy): a Qt program's text-changed is never asked
     nor delivered (the bus's rules name the other members only); a plain field's text is read once as the focus

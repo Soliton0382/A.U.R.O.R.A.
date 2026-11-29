@@ -2,6 +2,14 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.70 — 2026-11-30
+
+3 publications since v0.3.67.
+
+- 2026-11-30 Desk: a failed accessibility question is never cached, so it no longer hides the steps after it (C792d)
+- 2026-11-29 Desk: unused events dropped before any question, recorder lag and error names counted (C792)
+- 2026-11-29 Desk: right-button menus replay on the bench (C790), numbers of each recording kept beside its draft (C792)
+
 ## v0.3.69 — 2026-11-30
 
 2 publications since v0.3.67.
