@@ -19,7 +19,11 @@ done. It writes, all owned by root:
 Uninstall puts accessibility back as the owner first, then removes exactly these files. The owner's personal library
 (~/.local/state/aurora-desk) is never touched by either. Every path sits under `prefix` (default /) so a test can
 install and uninstall in a folder of its own (D10)."""
+import base64
+import hashlib
+import json
 import os
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -36,7 +40,67 @@ FILES = {
     "icon": "usr/local/share/icons/hicolor/scalable/apps/aurora-desk.svg",
     "autostart": "etc/xdg/autostart/aurora-desk.desktop",
     "web_desktop": "usr/local/share/applications/aurora.desktop",
+    "verifier_socket": "etc/systemd/system/aurora-desk-verifier.socket",      # N157 stage 2
+    "verifier_service": "etc/systemd/system/aurora-desk-verifier.service",
 }
+DESK_ETC = "etc/aurora/desk"                              # the verifier's key and settings, root's alone (0700)
+VERIFIER_SOCKET = f"""[Unit]
+Description=Aurora's desktop verifier: its socket (N157; only the account aurora may speak, SO_PEERCRED says who)
+
+[Socket]
+ListenStream=/run/aurora-desk/verifier.sock
+SocketUser=root
+SocketGroup=aurora
+SocketMode=0660
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+"""
+VERIFIER_SERVICE = f"""[Unit]
+Description=Aurora's desktop verifier (N157): a procedure as the owner signed it, values in their limits, the phone's yes
+Requires=aurora-desk-verifier.socket
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+ExecStart={PY} {LIB}/sys/core/desk/verifier_service.py
+User=root
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+LimitCORE=0
+MemoryMax=256M
+TasksMax=16
+ProtectProc=invisible
+ProcSubset=pid
+RemoveIPC=yes
+StateDirectory=aurora-desk
+StateDirectoryMode=0700
+LogsDirectory=aurora-desk
+LogsDirectoryMode=0700
+Restart=on-failure
+"""
 
 LAUNCHER = f"""#!/bin/sh
 # Aurora Desktop (N152): written by `aurora-root install desk`. Root's signed copy, never the repository's; an
@@ -148,8 +212,13 @@ def install(write, prefix: Path = Path("/"), run=subprocess.run) -> list:
     _put(write, prefix, "icon", _icon_svg(), 0o644)
     _put(write, prefix, "autostart", AUTOSTART, 0o644)
     _put(write, prefix, "web_desktop", WEB_DESKTOP, 0o644)  # «Aurora» in the menu: the WebUI window (N156)     # in the tray at login (Settings → Autostart turns it off)
+    _put(write, prefix, "verifier_socket", VERIFIER_SOCKET, 0o644)      # N157 stage 2: root's verifier, on its socket
+    _put(write, prefix, "verifier_service", VERIFIER_SERVICE, 0o644)
     if prefix == Path("/"):
         run(["/usr/bin/systemctl", "--global", "enable", UNIT], check=False)
+        run(["/usr/bin/systemctl", "daemon-reload"], check=False)
+        if (prefix / DESK_ETC / "verifier_key.pem").is_file():   # paired: the socket listens; else after `desk pair`
+            run(["/usr/bin/systemctl", "enable", "--now", "aurora-desk-verifier.socket"], check=False)
     return [str(prefix / f) for f in FILES.values()]
 
 
@@ -173,6 +242,8 @@ def uninstall(prefix: Path = Path("/"), run=subprocess.run) -> list:
     if prefix == Path("/"):
         print(f"  accessibilità: {owner_restore(run)}")
         run(["/usr/bin/systemctl", "--global", "disable", UNIT], check=False)
+        run(["/usr/bin/systemctl", "disable", "--now", "aurora-desk-verifier.socket", "aurora-desk-verifier.service"],
+            check=False)
     gone = []
     for rel in FILES.values():
         p = prefix / rel
@@ -185,7 +256,91 @@ def uninstall(prefix: Path = Path("/"), run=subprocess.run) -> list:
     return gone
 
 
-def main(action: str, write, yes: bool) -> int:
+def _allowed(home: Path, extra: list[str]) -> list[str]:
+    """The folders a procedure may write in: the owner's Documents (either name), and each --allow DIR given, which must
+    lie in the owner's home, not hidden, not a link (the verifier checks every value again)."""
+    out = [str(home / d) for d in ("Documenti", "Documents") if (home / d).is_dir() and not (home / d).is_symlink()]
+    for a in extra:
+        p = Path(a).expanduser()
+        if not p.is_absolute() or home not in p.parents or any(x.startswith(".") for x in p.relative_to(home).parts) \
+                or p.is_symlink() or not p.is_dir():
+            raise ValueError(f"--allow {a}: a folder of yours, not hidden, not a link")
+        out.append(str(p))
+    return sorted(set(out))
+
+
+def fingerprint(der: bytes) -> str:
+    h = hashlib.sha256(der).hexdigest()[:32].upper()
+    return " ".join(h[i:i + 4] for i in range(0, 32, 4))
+
+
+def pair(write, prefix: Path = Path("/"), owner: str = "", extra: list[str] | None = None, run=subprocess.run) -> dict:
+    """`aurora-root desk pair` (N157, bozza 3 and review 3): a new ECDSA P-256 key of the verifier, 0600 root in
+    /etc/aurora/desk; the settings (aurora's uid, the owner's home, the allowed folders); the phone's key of before
+    removed (a new pairing revokes the old one). What leaves, on the owner's terminal only: the public key, the
+    installation's id, the fingerprint to compare by eye. Never a secret on the screen."""
+    import pwd
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    who = pwd.getpwnam(owner)
+    home = Path(who.pw_dir)
+    etc = prefix / DESK_ETC
+    for d in reversed([etc, *etc.parents]):
+        if d == prefix or prefix not in [d, *d.parents]:
+            continue
+        if d.is_symlink():
+            raise ValueError(f"{d} is a link: refused")
+        if not d.exists():
+            d.mkdir(mode=0o700 if d == etc else 0o755)
+    os.chmod(etc, 0o700)
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    der = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    install_id = secrets.token_hex(8)
+    conf = {"install_id": install_id, "aurora_uid": pwd.getpwnam("aurora").pw_uid, "home": str(home),
+            "allowed": _allowed(home, extra or [])}
+    write(etc / "verifier_key.pem", pem, 0o600, (0, 0))
+    write(etc / "verifier.json", (json.dumps(conf, indent=1) + "\n").encode(), 0o600, (0, 0))
+    app = etc / "app_key.pem"
+    revoked = app.is_file() and not app.is_symlink()
+    if revoked:
+        app.unlink()
+    payload = json.dumps({"v": 1, "install": install_id, "pub": base64.b64encode(der).decode()}, separators=(",", ":"))
+    if prefix == Path("/"):                              # review of 1 Dec: install, then pair — the socket must listen
+        run(["/usr/bin/systemctl", "daemon-reload"], check=False)
+        run(["/usr/bin/systemctl", "enable", "--now", "aurora-desk-verifier.socket"], check=False)
+        run(["/usr/bin/systemctl", "try-restart", "aurora-desk-verifier.service"], check=False)
+    return {"payload": payload, "fingerprint": fingerprint(der), "allowed": conf["allowed"], "revoked": revoked}
+
+
+def main(action: str, write, yes: bool, extra: list[str] | None = None) -> int:
+    if action == "pair":
+        owner = os.environ.get("SUDO_USER", "")
+        if not owner or owner == "root":
+            print("desk pair: from the owner's terminal, with sudo (sudo aurora-root desk pair)", file=sys.stderr)
+            return 1
+        args, allow = list(extra or []), []
+        while args:
+            a = args.pop(0)
+            if a == "--allow" and args:
+                allow.append(args.pop(0))
+            else:
+                print(f"desk pair: unknown {a!r} (only --allow DIR)", file=sys.stderr)
+                return 1
+        try:
+            out = pair(write, owner=owner, extra=allow)
+        except (KeyError, ValueError) as e:
+            print(f"desk pair: {e}", file=sys.stderr)
+            return 1
+        print("  🔑 nuova chiave del verificatore (resta in /etc/aurora/desk, solo root)")
+        if out["revoked"]:
+            print("  ✖ il telefono appaiato prima non vale più: va appaiato di nuovo")
+        print(f"  cartelle dove una procedura può scrivere: {', '.join(out['allowed']) or '— (nessuna: solo lettura)'}")
+        print(f"  impronta da confrontare sul telefono: {out['fingerprint']}")
+        print("  il testo da leggere col telefono (per vederlo come QR: qrencode -t ANSIUTF8 '<testo>'):")
+        print(f"  {out['payload']}")
+        print("  Nel QR c'è solo la chiave pubblica: nessun segreto. L'app che la legge arriva dopo C749.")
+        return 0
     if action == "install":
         for p in install(write):
             print(f"  scritto {p}")
@@ -197,5 +352,5 @@ def main(action: str, write, yes: bool) -> int:
             print(f"  tolto {p}")
         print("  La tua libreria personale (~/.local/state/aurora-desk) non l'ho toccata: è tua.")
         return 0
-    print("desk: install or uninstall", file=sys.stderr)
+    print("desk: install, uninstall or pair", file=sys.stderr)
     return 1

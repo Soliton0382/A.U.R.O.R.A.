@@ -18,6 +18,7 @@ answers «s» to sign it: one command, one question.
     sudo aurora-root restore --plan latest | --apply latest [--parts config]   a backup back (C538)
     sudo aurora-root account [--dry-run]  the services on their own account (C556: never sudo .venv/bin/python)
     sudo aurora-root nvidia toolkit|driver|llama …   the GPU's steps, from root's signed copy (C556)
+    sudo aurora-root desk pair [--allow DIR]   the desktop verifier's key, its public half to pair the phone (N157)
     aurora-root verify                  no sudo: 0 when every file is as signed (the owner's scripts ask it first)
     first time, from Aurora's folder:   sudo /usr/bin/python3 -I sys/core/script/sys_root.py setup
 
@@ -626,6 +627,11 @@ def main(argv: list[str]) -> int:
             die("uninstall: desk or evidentia")
         import sys_root_desk                            # root's copy: what install desk wrote, and nothing else
         return sys_root_desk.main("uninstall", _write, yes)
+    if action == "desk":                                # N157: `desk pair`, the verifier's key (sys_root_desk)
+        if args[1:2] != ["pair"]:
+            die("desk: pair [--allow DIR]")
+        import sys_root_desk
+        return sys_root_desk.main("pair", _write, yes, args[2:])
     if action == "restore":                             # C538: root's copy of the restore, the system's Python, data only
         script = LIB / "sys" / "core" / "script" / "sys_restore.py"
         if not script.is_file():
@@ -644,7 +650,7 @@ def main(argv: list[str]) -> int:
         import sys_ethics_sign as S
         sys.argv = ["sys_ethics_sign.py", *args]
         return S.main()
-    die(f"unknown: {action} (status, verify, sign, install, uninstall, restore, account, nvidia, exempt, private-cloud, "
+    die(f"unknown: {action} (status, verify, sign, install, uninstall, desk, restore, account, nvidia, exempt, private-cloud, "
         "verify-key, keygen, setup)")
     return 1
 

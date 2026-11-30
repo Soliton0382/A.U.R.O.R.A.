@@ -6400,3 +6400,54 @@ mine found it: «Ottavia» left in the text); now each word of the name and ever
 The first precheck flagged re.compile, json.loads and str.replace (bare names matched as methods): fixed before
 measuring. Not measured: R1–R3 and R5 (≥ 30 cases a class, 3 repetitions, bandit and semgrep — about 130 cloud
 calls, after the weekly reset); a review through the API on a real forge request; the ceilings over a real day.
+
+## M377 — N157 stage 2, server side: root's socket, `desk pair`, the audit's points (1 December 2026)
+
+What was built: desk/verifier_service.py (🔐) behind aurora-desk-verifier.socket (/run/aurora-desk/verifier.sock, 0660
+root:aurora; the service with no network, a read-only system, CAP_DAC_READ_SEARCH only, MemoryMax 256M); one line of
+JSON in and out, who asks is SO_PEERCRED's word; the procedure's bytes never go back to the caller (only its sha256).
+`sudo aurora-root desk pair [--allow DIR]`: a new ECDSA P-256 key of the verifier in /etc/aurora/desk (0700, the key
+0600), the phone's key of before revoked, only the public key and a fingerprint on the terminal, as text (the
+owner may turn it into a QR with qrencode; no program started, the ports' rule). desk/safe_open.py (🔐) for the runner to come. The audit's points (M375) in verifier.py and
+library_check.py (both 🔐 now). PRED_N157_T2 (8e3e1c5a) frozen before; 56 tests in test_desk_verifier_t2.py.
+
+| # | Predicted | Measured |
+|---|---|---|
+| S1 another uid (a real socketpair, the kernel's uid) | refused 100 %, logged | ✅ refused, logged with the kernel's uid; a uid written in the message counts for nothing ✅ |
+| S2 malformed (9 kinds, a line over 64 KB among them) | an error answer, the next served | 9/9 ✅; a whole round through the socket runs once ✅; an internal error answered, the service goes on ✅ |
+| S3a path-like text and name values | refused 100 % | ✅ (and «../» anywhere, after the review); ordinary text with «1/2» still passes ✅ |
+| S3b U+2028, U+2029 (and U+0085), a lone combining mark | refused 100 % | ✅ |
+| S3c press_each without «chars», a char with no key | invalid | ✅ both |
+| S3d Delete, Shift+Delete, Del, «shift + canc» under «irreversibile» | invalid | 4/4 ✅; Ctrl+S stays «scrive in locale» ✅ |
+| S3e the file swapped after the read | the check on the bytes read | ✅ |
+| S3f the trust list's cap after a restart | kept on disk | ✅; an unreadable count file turns trust off for the day (after the review) ✅ |
+| S4 safe open: links, an existing file with must_not_exist, outside | refused 100 % | 7/7 ✅; a FIFO refused, an old file's tail gone (after the review) ✅ |
+| S5 the real procedures and stage 1's tests | valid, green | ✅ |
+| S6 pair: key 0600, the phone revoked, only the public half out | 100 % | ✅ |
+| S7 the real service under systemd | not measurable by me | not measured: `sudo aurora-root install desk` and `desk pair` are the owner's |
+
+An independent AI reviewer read the stage's code (not my conclusions) and found 10 points, each verified by me on the
+code and fixed the same day: ids escaping the library and a huge file read by root (C819, stage 1's); a slow client
+holding the only loop (now one deadline for the whole line, a wrong uid refused before reading); root's log filled by
+aurora (now 60 lines a minute and 20 MB at most, the rest counted); `pair` never made the socket listen (install
+enabled it only when a key existed — the service would never have started); no MemoryMax, TasksMax, ProtectProc, start
+limit; root as an oracle on links outside the folders (C819); a FIFO holding the runner and an old file's tail; an
+unreadable count file giving the day back; the phone's answer hashed twice (C819; the app now signs R with
+SHA256withECDSA); a text value climbing a path. It found no way for aurora to get a «run» without the phone's
+signature on that very R. Not measured: the service under the real systemd (S7), whether MemoryDenyWriteExecute
+would hold with cffi (not set), the app's side (C749 first).
+
+## M378 — The forge's «pagetopics» read by the N149 reviewer, and C820 (1 December 2026)
+
+The proposal waiting since before 0.3.78 (no review then): a plugin reading the last posts of Aurora's Facebook page to
+check a new post's topic. Read by me, then by the N149 reviewer (sonnet, the bare client of M376: nothing of Aurora's
+written). The reviewer: 5 points, verdict DOUBTS, 0.051 USD, 14.3 s — the page id put in the URL's path unchecked (a
+value with «/» or «?» sends the token to another endpoint), the token in the query string, the raw traceback returned
+to the caller (httpx's text can carry the URL and the token) twice, topic words matched without stems. All five hold on
+the code, by my reading. What it could not see: the facebook plugin's list_posts already returns each post's whole text
+(N175's work), so the plugin is a second way to the same posts with a second token for the owner to make. Reading
+why, the facebook plugin's own log turned out to hold its page token (C820). By mistake my script re-ran M376's two
+live reviews (it imported their module): 0.022 USD more, nothing written. With the owner's yes the two logs were
+cleaned in place (532 + 3 records; only the token's characters, as «*», the files' length and mode unchanged while
+the plugin kept writing): 0 pieces left; the token-like strings in the traces are base64 data. The owner rejected
+«pagetopics» and keeps the token.

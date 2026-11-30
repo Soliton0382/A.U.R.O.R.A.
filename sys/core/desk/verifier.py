@@ -34,6 +34,10 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 ALLOWED = ("legge", "scrive in locale")            # first version: nothing that leaves or cannot be undone (bozza 2 §2)
 EXPIRY_S = 120
+MAX_PROCEDURE = 256 * 1024
+ID = __import__("re").compile(r"gen:[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)+")
+LOG_PER_MINUTE = 60                                   # review of 1 Dec: aurora must not fill root's disk
+LOG_MAX_BYTES = 20 * 1024 * 1024
 NEVER_UNDER = (".config", ".local/share/applications", ".config/autostart", ".ssh", ".gnupg")
 
 
@@ -48,6 +52,9 @@ def _script(ch: str) -> str:
         return "?"
 
 
+LINE_SEPARATORS = {"\u2028", "\u2029", "\u0085"}       # a new line Python's split() and many editors honour
+
+
 def check_text(name: str, value, spec: dict) -> None:
     if not isinstance(value, str):
         raise Refused(f"{name}: not text")
@@ -57,8 +64,11 @@ def check_text(name: str, value, spec: dict) -> None:
         raise Refused(f"{name}: longer than {spec['max']}")
     if value.startswith("-"):
         raise Refused(f"{name}: starts with «-» (it could be read as an option)")
-    if any(unicodedata.category(c).startswith("C") for c in value):
+    if any(unicodedata.category(c).startswith("C") or c in LINE_SEPARATORS for c in value):
         raise Refused(f"{name}: a control character (a new line among them)")
+    for i, c in enumerate(value):                        # audit 1 Dec: a mark with no letter to sit on
+        if unicodedata.category(c).startswith("M") and (i == 0 or value[i - 1].isspace()):
+            raise Refused(f"{name}: a combining mark with no letter before it")
     if unicodedata.normalize("NFKC", value) != value:
         raise Refused(f"{name}: characters that look like others (NFKC)")
     for word in value.split():
@@ -77,16 +87,11 @@ def check_path(name: str, value, spec: dict, home: Path, allowed: list[Path]) ->
     parts = p.parts
     if ".." in parts:
         raise Refused(f"{name}: «..» in the path")
-    cur = Path(parts[0])
-    for part in parts[1:]:                               # every existing piece: never a link
-        cur = cur / part
-        if cur.is_symlink():
-            raise Refused(f"{name}: {cur} is a link")
     if any(x.startswith(".") for x in parts[1:]):
         raise Refused(f"{name}: a hidden file or folder")
     rel = None
-    for a in allowed:
-        try:
+    for a in allowed:                                    # review of 1 Dec: the folders first, so root never says
+        try:                                             # what lies on a path outside them
             rel = p.relative_to(a)
             break
         except ValueError:
@@ -96,6 +101,11 @@ def check_path(name: str, value, spec: dict, home: Path, allowed: list[Path]) ->
     for bad in NEVER_UNDER:
         if p == home / bad or (home / bad) in p.parents:
             raise Refused(f"{name}: under ~/{bad}")
+    cur = Path(parts[0])
+    for part in parts[1:]:                               # every existing piece: never a link
+        cur = cur / part
+        if cur.is_symlink():
+            raise Refused(f"{name}: a link on the way")
     if p.suffix == ".desktop":
         raise Refused(f"{name}: a .desktop file")
     if spec.get("must_not_exist") and p.exists():
@@ -120,7 +130,8 @@ def summary_ok(verifier_public: ec.EllipticCurvePublicKey, r: bytes, sig: bytes,
 class Verifier:
     def __init__(self, *, library: Path, signed: dict, key: ec.EllipticCurvePrivateKey, aurora_uid: int,
                  home: Path, allowed: list[Path], log_path: Path, app_key: ec.EllipticCurvePublicKey | None = None,
-                 trust: dict | None = None, owner_public_hex: str = "", clock=time.time):
+                 trust: dict | None = None, owner_public_hex: str = "", clock=time.time,
+                 counts_path: Path | None = None):
         self.library, self.signed, self.key, self.uid = Path(library), signed, key, aurora_uid
         self.home, self.allowed, self.log_path, self.app_key = Path(home), [Path(a) for a in allowed], Path(log_path), app_key
         self.clock = clock
@@ -128,15 +139,52 @@ class Verifier:
         self.open: dict[str, dict] = {}                  # procedure id → its open R
         self.by_number: dict[int, dict] = {}
         self.used: set[int] = set()
-        self.runs_today: dict[tuple[str, str], int] = {}
+        self.counts_path = Path(counts_path) if counts_path else None
+        self.counts_broken = False
+        self._log_minute, self._log_n, self._log_dropped = 0, 0, 0
+        self.runs_today: dict[tuple[str, str], int] = self._load_counts()
         self.number = int(clock() * 1000)
 
     # ---- the root log ------------------------------------------------------------------------------------------------
     def _log(self, what: str, **kw) -> None:
+        minute = int(self.clock() // 60)
+        if minute != self._log_minute:
+            if self._log_dropped:
+                kw = {**kw, "dropped_before": self._log_dropped}
+            self._log_minute, self._log_n, self._log_dropped = minute, 0, 0
+        self._log_n += 1
+        if self._log_n > LOG_PER_MINUTE or (self.log_path.exists() and self.log_path.stat().st_size > LOG_MAX_BYTES):
+            self._log_dropped += 1                        # counted, said in the next minute's first line
+            return
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.log_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": round(self.clock(), 3), "what": what, **kw}, ensure_ascii=False) + "\n")
+
+    # ---- the trust list's daily cap, kept on disk (audit 1 Dec: a restart must not give the day back) ---------------
+    def _load_counts(self) -> dict[tuple[str, str], int]:
+        if not self.counts_path or not self.counts_path.is_file():
+            return {}
+        try:
+            d = json.loads(self.counts_path.read_text(encoding="utf-8"))
+            return {tuple(k.split("|", 1)): int(v) for k, v in d.items() if "|" in k}
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.counts_broken = True                     # unreadable: no trusted run today (never a day given back)
+            return {}
+
+    def _save_counts(self) -> None:
+        if not self.counts_path:
+            return
+        day = time.strftime("%Y-%m-%d", time.localtime(self.clock()))
+        keep = {f"{i}|{d}": n for (i, d), n in self.runs_today.items() if d == day}
+        self.counts_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.counts_path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(keep, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.counts_path)
 
     # ---- the trust list --------------------------------------------------------------------------------------------
     @staticmethod
@@ -158,16 +206,25 @@ class Verifier:
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from desk import library_check
-        if not isinstance(proc_id, str) or not proc_id.startswith("gen:") or ".." in proc_id:
+        # review of 1 Dec: «gen:/x» made an absolute path (pathlib drops the left side), and root read any .json
+        if not isinstance(proc_id, str) or not ID.fullmatch(proc_id):
             raise Refused("not a procedure of the general library")
         path = self.library / (proc_id[4:] + ".json")
+        try:
+            path.resolve().relative_to(self.library.resolve())
+        except ValueError:
+            raise Refused("not in the general library") from None
         if not path.is_file() or path.is_symlink():
             raise Refused("not in the general library")
-        raw = path.read_bytes()
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as f:
+            if os.fstat(f.fileno()).st_size > MAX_PROCEDURE:
+                raise Refused("too large for a procedure")
+            raw = f.read(MAX_PROCEDURE + 1)
         rel = "sys/core/desk/library/" + proc_id[4:] + ".json"
         if self.signed.get(rel) != hashlib.sha256(raw).hexdigest():
             raise Refused("its bytes are not the ones the owner signed")
-        if errs := library_check.check(path, self.library):
+        if errs := library_check.check(path, self.library, data=raw):     # the very bytes hashed (audit 1 Dec)
             raise Refused("invalid: " + "; ".join(errs)[:300])
         proc = json.loads(raw)
         if bad := sorted({s.get("class") for s in proc["steps"]} - set(ALLOWED)):
@@ -181,8 +238,12 @@ class Verifier:
         for name, spec in params.items():
             if spec.get("kind") == "path":
                 check_path(name, values[name], spec, self.home, self.allowed)
-            else:
-                check_text(name, values[name], spec)
+                continue
+            check_text(name, values[name], spec)
+            v = values[name]                             # audit 1 Dec: no path in a text or a name
+            if v.startswith(("/", "~", "./", "../")) or "../" in v or "/.." in v or (spec.get("kind") == "name" and (
+                    v.startswith((".", "~")) or "/" in v or "\\" in v)):
+                raise Refused(f"{name}: looks like a path (only a «path» value may be one)")
 
     # ---- request and answer ----------------------------------------------------------------------------------------
     def request(self, uid: int, proc_id: str, values: dict) -> dict:
@@ -198,7 +259,8 @@ class Verifier:
         vals = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
         t = self.trust.get(proc_id)
         day = time.strftime("%Y-%m-%d", time.localtime(self.clock()))
-        if t and t.get("sha256") == digest and self.runs_today.get((proc_id, day), 0) < int(t.get("per_day", 0)):
+        if t and not self.counts_broken and t.get("sha256") == digest \
+                and self.runs_today.get((proc_id, day), 0) < int(t.get("per_day", 0)):
             try:
                 for name, lim in (t.get("limits") or {}).items():
                     check_text(name, values.get(name, ""), {**proc["params"].get(name, {}), **lim})
@@ -206,6 +268,7 @@ class Verifier:
                 t = None
             if t:
                 self.runs_today[(proc_id, day)] = self.runs_today.get((proc_id, day), 0) + 1
+                self._save_counts()
                 self._log("trusted", id=proc_id, values=vals)
                 return {"status": "trusted", "procedure": raw, "values": values}
         if old := self.open.pop(proc_id, None):          # one open R per procedure: the second cancels the first
@@ -238,7 +301,8 @@ class Verifier:
             if self.app_key is None:
                 raise Refused("no phone paired")
             try:
-                self.app_key.verify(rho, hashlib.sha256(e["r"]).digest(), ec.ECDSA(hashes.SHA256()))
+                # the phone signs R's bytes with SHA256withECDSA (review of 1 Dec: not their digest hashed again)
+                self.app_key.verify(rho, e["r"], ec.ECDSA(hashes.SHA256()))
             except InvalidSignature:
                 raise Refused("the phone's answer is not for this request") from None
         except Refused as err:

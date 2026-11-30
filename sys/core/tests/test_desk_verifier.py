@@ -39,7 +39,7 @@ def world(tmp_path):
 
 
 def _rho(phone, r: bytes) -> bytes:
-    return phone.sign(hashlib.sha256(r).digest(), ec.ECDSA(hashes.SHA256()))
+    return phone.sign(r, ec.ECDSA(hashes.SHA256()))       # SHA256withECDSA over R's bytes (review of 1 Dec)
 
 
 def test_c7_ok_the_real_procedure_with_the_phone_s_yes_runs_once(world):

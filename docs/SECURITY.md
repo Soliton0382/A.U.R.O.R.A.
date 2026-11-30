@@ -590,3 +590,22 @@ page says. A review not run (ceiling, cloud down, an answer out of the closed se
 and what came of it (installed alone, approved, rejected) is a line of status/review/reviews.jsonl, append-only and
 chained with SHA-256, checked in Approvals › Reviews. Ceilings AURORA_REVIEW_MAX_USD and _DAY; empty means none.
 Code changes (code_change) are stage 2.
+
+## The desktop verifier's socket (N157 stage 2, M377)
+
+Aurora (the account aurora) asks root's verifier to run a procedure on the owner's desktop only through
+/run/aurora-desk/verifier.sock, held by systemd (0660 root:aurora); the kernel says who asks (SO_PEERCRED), and any
+other uid is refused before a byte is read. The service runs from root's signed copy with no network, a read-only
+system, only CAP_DAC_READ_SEARCH, 256 MB and 16 tasks at most; one JSON line within one 5 s deadline; ids strictly
+under the signed library and 256 KB at most; its log rate- and size-capped. The procedure's bytes are never handed back
+to the caller. Approval needs the phone's ECDSA signature over that very summary, once, before its 120 s; no phone is
+paired yet (the app waits for C749), so only a trusted procedure of the owner's signed list could pass — and nothing
+runs keys yet. `sudo aurora-root desk pair` makes the verifier's key in /etc/aurora/desk (root only) and prints only
+its public key and fingerprint: no secret on the screen. Reviewed by an independent AI reviewer: 10 points fixed the
+same day (C819 among them, stage 1's).
+
+## Tokens in a request's URL (C820)
+
+Graph (Facebook, Instagram) takes the page token as a URL parameter, and httpx's INFO lines print whole URLs: the
+facebook plugin's log held its token. A plugin that puts a token in a URL keeps httpx's INFO lines off; a test checks
+every plugin for it. The logs written before were cleaned the same day (the token's characters only); the token kept, the owner's choice.

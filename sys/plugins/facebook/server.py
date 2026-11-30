@@ -4,6 +4,7 @@
 version still served, so the plugin does not break when a version is retired)."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 from urllib.parse import parse_qs, urlparse
@@ -11,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+logging.getLogger("httpx").setLevel(logging.WARNING)            # C820: its INFO lines carry the URL, the page token in it
 
 PAGE = os.environ.get("AURORA_FACEBOOK_PAGE_ID", "")
 TOKEN = os.environ.get("AURORA_FACEBOOK_PAGE_TOKEN", "")

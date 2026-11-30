@@ -31,6 +31,8 @@ EXPECT = {"present", "gone"}
 # a target named with one of these verbs is always «irreversibile» (design bozza 2 §5.2, rule R20)
 IRREVERSIBLE = re.compile(r"(?i)\b(elimin|cancell|sovrascriv|svuot|revoc|disinstall|installa|delet|remov|overwrit"
                           r"|empty|revok|uninstall|install|format)")
+# a key that removes for good, whatever the step declares (audit 1 Dec, M375: the class read from the keys too)
+DELETE_KEYS = re.compile(r"(?i)(^|\+)\s*(delete|del|canc)\s*$")
 # a target named with one of these verbs leaves the machine
 LEAVES = re.compile(r"(?i)\b(invia|condividi|pubblica|carica|send|share|publish|upload|post\b|submit)")
 
@@ -67,6 +69,9 @@ def computed_class(step: dict, network: bool) -> str:
     names = _names(step.get("target") or {})
     if any(IRREVERSIBLE.search(n) for n in names):
         return "irreversibile"
+    keys = step.get("keys")
+    if any(DELETE_KEYS.search(str(k)) for k in (keys if isinstance(keys, list) else [keys] if keys else [])):
+        return "irreversibile"
     if any(LEAVES.search(n) for n in names):
         return "esce"
     if do in READ_ONLY_DO:
@@ -76,12 +81,13 @@ def computed_class(step: dict, network: bool) -> str:
     return "scrive in locale"
 
 
-def check(path: Path, root: Path = LIBRARY, ns: str = "gen") -> list:
+def check(path: Path, root: Path = LIBRARY, ns: str = "gen", data: bytes | None = None) -> list:
+    """`data`: the very bytes the caller hashed (the verifier, audit 1 Dec): the file is not read a second time."""
     errs = []
     if path.suffix != ".json":
         return [f"{path.name}: only .json procedures in the library (V1-b: no images, nothing unread)"]
     try:
-        d = json.loads(path.read_text(encoding="utf-8"))
+        d = json.loads(data.decode("utf-8") if data is not None else path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return [f"{path.name}: not JSON ({e})"]
     _keys("procedure", d, TOP, errs)
@@ -157,6 +163,12 @@ def check(path: Path, root: Path = LIBRARY, ns: str = "gen") -> list:
             for ref in re.findall(r"\{(\w+)\}", str(st.get(f, ""))):
                 if ref not in params:
                     errs.append(f"{w}: {{{ref}}} is not a declared parameter")
+                elif st.get("do") == "press_each":    # typed key by key: every character its key (audit 1 Dec)
+                    chars, km = (params[ref] or {}).get("chars"), st.get("keys_map")
+                    if not isinstance(chars, str) or not chars:
+                        errs.append(f"{w}: {{{ref}}} is typed key by key but declares no «chars»")
+                    elif not isinstance(km, dict) or any(c not in km for c in chars):
+                        errs.append(f"{w}: a character of {{{ref}}}'s «chars» has no key in keys_map")
     for ref in re.findall(r"\{(\w+)\}", json.dumps((prog or {}).get("launch", {}))):
         if ref not in params:
             errs.append(f"program.launch: {{{ref}}} is not a declared parameter")

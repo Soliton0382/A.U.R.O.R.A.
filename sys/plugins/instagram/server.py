@@ -10,6 +10,7 @@ sees it there), and Instagram takes it from Meta's own servers. Publishing is an
 from __future__ import annotations
 
 import io
+import logging
 import os
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ import httpx
 from aurora import sys_config
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+logging.getLogger("httpx").setLevel(logging.WARNING)            # C820: its INFO lines carry the URL, the page token in it
 
 PAGE = os.environ.get("AURORA_FACEBOOK_PAGE_ID", "")
 TOKEN = os.environ.get("AURORA_FACEBOOK_PAGE_TOKEN", "")
