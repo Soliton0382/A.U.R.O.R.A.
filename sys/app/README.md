@@ -34,8 +34,12 @@ Without Gradle: `build.py` uses aapt2, javac, d8, zipalign and apksigner from `t
 ignored by git, downloaded again when missing). The signing key is made on the first build in `keys/` (0600, ignored
 by git, kept by Aurora's backup) and is never made again.
 
-    python sys/app/build.py --to <AURORA_STATUS_DIR>/app   # the 📱 page offers it
-    python sys/app/build.py --dist                         # the APK published with the code, attached to the release
+    sudo aurora-root app build --to <AURORA_STATUS_DIR>/app   # the 📱 page offers it
+    sudo aurora-root app build --dist                         # the APK published with the code, attached to the release
+
+Once aurora-root is installed the build runs only from root's signed copy of `build.py` and of `android/`, as the
+owner (their tools and key), in a private work folder, the key's password read from its file (C822); a plain
+`python sys/app/build.py` from the repository refuses.
 
 Tests: `sys/core/tests/test_app_android.py` (permissions, HTTPS only, the address rules, the JavaScript bridge, the
 call; the build itself when `tools/` is there).

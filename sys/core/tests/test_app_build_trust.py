@@ -52,12 +52,28 @@ def test_a_changed_source_or_a_writable_tool_stops_the_build(tmp_path, monkeypat
     assert any("Main.java is not the signed one" in p for p in b.trusted())
     b, app = _build(tmp_path / "again", monkeypatch)
     os.chmod(app / "tools" / "jdk" / "bin" / "javac", 0o775)                       # the group may write a program
-    assert any("tools/jdk is writable by others" in p for p in b.trusted())
+    assert any("javac is writable by others" in p for p in b.trusted())
     b, app = _build(tmp_path / "third", monkeypatch)
     os.chmod(app / "keys" / "aurora-app.jks", 0o640)                               # the key readable by the group
-    assert any("keys is writable by others or not yours" in p for p in b.trusted())
+    assert any("aurora-app.jks is writable by others, not yours" in p for p in b.trusted())
 
 
 def test_the_app_s_sources_are_under_the_owner_s_signature():
     from aurora import sys_ethics
     assert "sys/app/build.py" in sys_ethics.CODE_PATTERNS and "sys/app/android/**/*" in sys_ethics.CODE_PATTERNS
+
+
+def test_links_inside_the_jdk_are_fine_and_a_link_out_is_refused(tmp_path, monkeypatch):
+    """C822, seen on the owner's first `sudo aurora-root app build`: a link's own mode is 777 and the JDK has 205 of
+    them, so the check refused every real build (and its message crashed: the tools are under --home now)."""
+    b, app = _build(tmp_path, monkeypatch)
+    legal = app / "tools" / "jdk" / "legal"
+    legal.mkdir()
+    os.chmod(legal, 0o755)
+    (legal / "LICENSE").symlink_to(app / "tools" / "jdk" / "bin" / "javac")
+    (legal / "dir").symlink_to(app / "tools" / "jdk" / "bin")
+    assert b.trusted() == []
+    outside = tmp_path / "fuori"
+    outside.write_text("x")
+    (legal / "escape").symlink_to(outside)
+    assert any("a link out of jdk/" in p for p in b.trusted())

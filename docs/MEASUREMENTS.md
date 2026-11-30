@@ -6424,7 +6424,7 @@ library_check.py (both 🔐 now). PRED_N157_T2 (8e3e1c5a) frozen before; 56 test
 | S4 safe open: links, an existing file with must_not_exist, outside | refused 100 % | 7/7 ✅; a FIFO refused, an old file's tail gone (after the review) ✅ |
 | S5 the real procedures and stage 1's tests | valid, green | ✅ |
 | S6 pair: key 0600, the phone revoked, only the public half out | 100 % | ✅ |
-| S7 the real service under systemd | not measurable by me | not measured: `sudo aurora-root install desk` and `desk pair` are the owner's |
+| S7 the real service under systemd | not measurable by me | after the owner's `install desk` and `desk pair` (same day): the socket enabled, root:aurora 0660; the service started by the first connection, no error in its journal, the cage applied (cap_dac_read_search only, PrivateNetwork, ProtectSystem=strict, MemoryMax 256 MB), 18 MB used; the owner's own connection refused («only Aurora's user asks») ✅; aurora's accepted: not measured (no caller of aurora's uses the socket yet) |
 
 An independent AI reviewer read the stage's code (not my conclusions) and found 10 points, each verified by me on the
 code and fixed the same day: ids escaping the library and a huge file read by root (C819, stage 1's); a slow client
@@ -6451,3 +6451,25 @@ live reviews (it imported their module): 0.022 USD more, nothing written. With t
 cleaned in place (532 + 3 records; only the token's characters, as «*», the files' length and mode unchanged while
 the plugin kept writing): 0 pieces left; the token-like strings in the traces are base64 data. The owner rejected
 «pagetopics» and keeps the token.
+
+## M379 — The harvester's heartbeat in a long request (C821), the app's build from root's copy (C822), root's signed list (C823) (1 December 2026)
+
+C821, seen live: the health page yellow, «active but no heartbeat for 6 min»; a minute after the last beat Europe PMC
+answered 500 and the next request to the same host hung for about ten minutes (then a 503 and a paced retry, which
+beats). Fixed: a request in flight beats every 30 s up to its longest (15 min web, 31 min API); the web's read timeout
+120 s. Tests: 4 (a slow local server counted as in flight, never past the limit). Not measured: how often it happened
+before; the next long request live.
+C749 read again: the key 0600 and the tools the owner's (205 group-writable entries under tools/ are the JDK's links,
+whose mode means nothing) — but the build ran from the writable tree, in a work folder of Aurora's group, with the
+password on apksigner's command line (C822). Fixed: `sudo aurora-root app build`, a private work folder, the password
+from its file, a plain build from the repository refused once aurora-root exists. Found on the way, mine: root's copy
+had no signed manifest, so the desktop verifier of 0.3.79 refused every procedure (C823). Tests: 7 (the work folder
+0700 outside the repository and removed after, the APK signed inside it, no password on a command line, the refusal
+from the writable tree, --home, root's copy taking the app and the manifest, the verifier reading the signed list there
+and refusing another key's). On the owner's first `sudo aurora-root app build` the check itself failed, mine since C749: a link's mode (777) read as a
+writable file, and the message crashed; fixed, a link in and a link out tested, the real tools pass. No prediction was
+frozen before these three: said here. Measured after the fix: the owner's
+`sudo aurora-root app build` built and signed aurora-app-0.5.5.apk from root's copy, apksigner verifies it, and its
+signer is the published APK's (certificate SHA-256 ddd4944a…eaf21: the phone takes it as an update). Not measured: the
+verifier accepting aurora's own request after the next sign
+(no caller of aurora's uses it yet).

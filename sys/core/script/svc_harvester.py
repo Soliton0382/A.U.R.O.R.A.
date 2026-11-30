@@ -28,6 +28,7 @@ import re
 import shutil
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -79,10 +80,62 @@ def migration_running() -> bool:
     return any(time.time() - p.stat().st_mtime < 900 for p in MIGRATE.glob("*.json")) if MIGRATE.is_dir() else False
 
 
+# C821 (1 Dec): one slow request (Europe PMC, ten minutes) left no heartbeat and the health page turned yellow. A
+# request in flight beats for the harvester, every 30 s, but only up to the longest it may last: a harvester stuck past
+# that goes yellow, as it should. The web's sources: 120 s without a byte (it was 300).
+WEB_TIMEOUT = httpx.Timeout(120, connect=30)
+WEB_MAX_S, API_MAX_S = 900, 1860
+
+
+class _InFlight:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._open: dict[int, float] = {}               # request's id -> by when it must be over
+        self._n = 0
+
+    def enter(self, max_s: float) -> int:
+        with self._lock:
+            self._n += 1
+            self._open[self._n] = time.time() + max_s
+            return self._n
+
+    def leave(self, n: int) -> None:
+        with self._lock:
+            self._open.pop(n, None)
+
+    def busy(self) -> bool:
+        with self._lock:
+            return any(t > time.time() for t in self._open.values())
+
+    def run(self, beat) -> None:
+        while not _stop:
+            if self.busy():
+                beat()
+            time.sleep(30)
+
+
+IN_FLIGHT = _InFlight()
+
+
+class Client(httpx.Client):
+    """httpx's client whose requests beat while they last (C821), never longer than `max_s`."""
+
+    def __init__(self, *a, max_s: float, **kw):
+        super().__init__(*a, **kw)
+        self._max_s = max_s
+
+    def send(self, request, **kw):
+        n = IN_FLIGHT.enter(self._max_s)
+        try:
+            return super().send(request, **kw)       # the body read inside, when not streamed
+        finally:
+            IN_FLIGHT.leave(n)
+
+
 class Harvester:
     def __init__(self):
-        self.api = httpx.Client(headers={"Authorization": f"Bearer {cfg['AURORA_API_KEY']}"}, timeout=1800)
-        self.web = httpx.Client(timeout=300, follow_redirects=True, headers={
+        self.api = Client(headers={"Authorization": f"Bearer {cfg['AURORA_API_KEY']}"}, timeout=1800, max_s=API_MAX_S)
+        self.web = Client(timeout=WEB_TIMEOUT, max_s=WEB_MAX_S, follow_redirects=True, headers={
             "User-Agent": "Aurora/1.0 (https://github.com/Soliton0382/A.U.R.O.R.A.; personal knowledge harvester)"})
         self.table = json.loads(MAP_FILE.read_text(encoding="utf-8"))["map"]
         STATE.mkdir(parents=True, exist_ok=True)
@@ -171,7 +224,8 @@ class Harvester:
         except (OSError, ValueError, StopIteration, x509.ExtensionNotFound, httpx.HTTPError) as e:
             log.warning("%s: incomplete certificate chain, intermediate not found: %s", host, e)
             return False
-        self._tls[host] = httpx.Client(timeout=300, follow_redirects=True, headers=self.web.headers, verify=ctx)
+        self._tls[host] = Client(timeout=WEB_TIMEOUT, max_s=WEB_MAX_S, follow_redirects=True, headers=self.web.headers,
+                                 verify=ctx)
         log.warning("%s sends no intermediate certificate: fetched %s from %s (chain still verified)",
                     host, inter.subject.rfc4514_string(), url)
         return True
@@ -485,6 +539,8 @@ def main() -> int:
     log.info("aurora-harvester started: %d domains chosen (%s), every %d h", len(chosen),
              ", ".join(f"{d}:{m}" for d, m in sorted(chosen.items())), cfg["AURORA_HARVEST_INTERVAL_H"])
     h = Harvester()
+    threading.Thread(target=IN_FLIGHT.run, args=(lambda: sys_health.heartbeat(cfg, "harvester"),), daemon=True,
+                     name="in-flight-beat").start()
     end = time.time() + 300                             # units start together: wait for aurora-api
     while not _stop and time.time() < end:
         try:

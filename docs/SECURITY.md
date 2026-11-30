@@ -609,3 +609,13 @@ same day (C819 among them, stage 1's).
 Graph (Facebook, Instagram) takes the page token as a URL parameter, and httpx's INFO lines print whole URLs: the
 facebook plugin's log held its token. A plugin that puts a token in a URL keeps httpx's INFO lines off; a test checks
 every plugin for it. The logs written before were cleaned the same day (the token's characters only); the token kept, the owner's choice.
+
+## The phone app's build (C749, C822)
+
+The app's signing key and its password are the owner's (0600, a 0700 folder); its tools the owner's, writable by
+nobody else. Since C822 the app is built and signed only through `sudo aurora-root app build`: root checks the
+owner's signature, copies build.py and the app's sources into its own copy and runs that copy as the owner, with the
+system's Python, an environment written out, a private work folder outside the repository (nothing of the build can be
+swapped between two steps) and the key's password read from its file (never on a command line, where every account
+could read it). A build started from the repository refuses once aurora-root is installed. Root's copy also keeps the
+owner's signed code list beside it (C823), checked with the owner's key, which the desktop verifier and this build read.

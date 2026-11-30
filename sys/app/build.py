@@ -3,6 +3,8 @@
 """Aurora's Android app (sys/app, README.md), its APK built without Gradle: aapt2 (resources and manifest), javac, d8,
 zipalign, apksigner, all from tools/ (the JDK and the Android SDK, ignored by git).
 
+    sudo aurora-root app build [--to DIR | --dist]   (C822: root's signed copy of this file, as the owner; the plain
+                                                     commands below only where aurora-root is not installed)
     python sys/app/build.py            -> out/aurora-app-<version>.apk, signed with keys/aurora-app.jks
     python sys/app/build.py --to DIR   -> and a copy in DIR: Aurora's <AURORA_STATUS_DIR>/app, offered by the WebUI's
                                           📱 page (the newest version there is the one downloaded)
@@ -28,7 +30,12 @@ MIN_SDK, TARGET_SDK, BUILD_TOOLS = 29, 36, "36.0.0"
 PACKAGE = "org.aurora.app"
 
 ROOT = Path(__file__).resolve().parent
-APP, TOOLS, KEYS, OUT, DIST = ROOT / "android", ROOT / "tools", ROOT / "keys", ROOT / "out", ROOT / "dist"
+# C822: `sudo aurora-root app build` runs root's signed copy of this file, as the owner, with --home the repository's
+# sys/app: the sources (android/) are root's copy, the tools, the key and the output the owner's
+HOME = Path(sys.argv[sys.argv.index("--home") + 1]).resolve() if "--home" in sys.argv[:-1] else ROOT
+APP, TOOLS, KEYS, OUT, DIST = ROOT / "android", HOME / "tools", HOME / "keys", HOME / "out", HOME / "dist"
+LIB = Path("/usr/local/lib/aurora")
+SHIM = Path("/usr/local/sbin/aurora-root")
 JDK, SDK = TOOLS / "jdk", TOOLS / "sdk"
 BT = SDK / "build-tools" / BUILD_TOOLS
 JAR = SDK / "platforms" / f"android-{TARGET_SDK}" / "android.jar"
@@ -56,7 +63,7 @@ def key() -> tuple[Path, str]:
         secret = secrets.token_urlsafe(24)
         pw.write_text(secret)
         pw.chmod(0o600)
-        run(JDK / "bin" / "keytool", "-genkeypair", "-keystore", jks, "-storepass", secret, "-keypass", secret,
+        run(JDK / "bin" / "keytool", "-genkeypair", "-keystore", jks, "-storepass:file", pw, "-keypass:file", pw,
             "-alias", "aurora", "-keyalg", "RSA", "-keysize", "4096", "-validity", "36500", "-dname", "CN=Aurora app")
         jks.chmod(0o600)
     return jks, pw.read_text().strip()
@@ -128,11 +135,23 @@ def trusted() -> list[str]:
     for top in (TOOLS / "jdk", TOOLS / "sdk", KEYS):
         if not top.exists():
             continue
+        inside = top.resolve()
+        if top.is_symlink():
+            problems.append(f"{top} is a link: the tools and the key must be real folders of yours")
+            continue
         for d, dirs, files in os.walk(top):
-            for p in [Path(d), *(Path(d) / f for f in files)]:
+            here = [Path(d), *(Path(d) / f for f in files), *(Path(d) / x for x in dirs if (Path(d) / x).is_symlink())]
+            for p in here:
                 st = p.lstat()
-                if st.st_uid != me or st.st_mode & 0o022 or (top == KEYS and st.st_mode & 0o077 and p.is_file()):
-                    problems.append(f"{top.relative_to(ROOT)} is writable by others or not yours: "
+                if p.is_symlink():
+                    # a link's own mode is always 777 and means nothing (the JDK has 205 of them): it must be yours and
+                    # point inside the same folder, whose files are checked themselves
+                    target = p.resolve()
+                    bad = st.st_uid != me or not (target == inside or inside in target.parents)
+                else:
+                    bad = st.st_uid != me or st.st_mode & 0o022 or (top == KEYS and st.st_mode & 0o077 and p.is_file())
+                if bad:
+                    problems.append(f"{p} is writable by others, not yours, or a link out of {top.name}/: "
                                     f"chmod -R go-w {TOOLS} && chmod 700 {KEYS} && chmod 600 {KEYS}/*")
                     break
             else:
@@ -147,8 +166,17 @@ def build() -> Path:
     bad = trusted()
     if bad:
         raise RuntimeError("C749, not built:\n  " + "\n  ".join(dict.fromkeys(bad)))
-    work = OUT / "work"
-    shutil.rmtree(work, ignore_errors=True)
+    # C822: the work folder was sys/app/out/work, writable by Aurora's group — a classes.dex swapped between two steps
+    # would have been signed with the real key. Now a folder of the builder's own (0700), outside the repository
+    import tempfile
+    work = Path(tempfile.mkdtemp(prefix="aurora-app-"))
+    try:
+        return _build_in(work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _build_in(work: Path) -> Path:
     (work / "gen").mkdir(parents=True)
     (work / "classes").mkdir()
     # resources and manifest; R.java for the code
@@ -169,16 +197,27 @@ def build() -> Path:
     with zipfile.ZipFile(work / "base.apk", "a", zipfile.ZIP_DEFLATED) as z:
         z.write(work / "classes.dex", "classes.dex")
     run(BT / "zipalign", "-f", "-p", "4", work / "base.apk", work / "aligned.apk")
-    jks, secret = key()
-    apk = OUT / f"aurora-app-{VERSION}.apk"
-    run(BT / "apksigner", "sign", "--ks", jks, "--ks-pass", f"pass:{secret}", "--ks-key-alias", "aurora",
-        "--out", apk, work / "aligned.apk")
-    run(BT / "apksigner", "verify", apk)
-    return apk
+    jks, _ = key()
+    signed = work / f"aurora-app-{VERSION}.apk"
+    # C822: the password from its file, never on the command line (every account reads a process's arguments)
+    run(BT / "apksigner", "sign", "--ks", jks, "--ks-pass", f"file:{KEYS / 'password'}", "--ks-key-alias", "aurora",
+        "--out", signed, work / "aligned.apk")
+    run(BT / "apksigner", "verify", signed)
+    return copy(signed, OUT)                            # signed and checked in the private folder, then copied out
+
+
+def from_root_copy() -> str:
+    """C822: once aurora-root is installed, the real key signs only from root's signed copy (this file's bytes checked
+    before it runs), never from the folder Aurora's group writes. Empty when allowed."""
+    if SHIM.exists() and not ROOT.is_relative_to(LIB):
+        return "C822: build the app with  sudo aurora-root app build [--to DIR | --dist]  (root's signed copy, as you)"
+    return ""
 
 
 if __name__ == "__main__":
     try:
+        if why := from_root_copy():
+            raise RuntimeError(why)
         out = build()
         if "--to" in sys.argv:
             print(copy(out, Path(sys.argv[sys.argv.index("--to") + 1])))

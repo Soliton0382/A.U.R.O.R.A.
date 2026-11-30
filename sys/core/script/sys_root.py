@@ -19,6 +19,7 @@ answers «s» to sign it: one command, one question.
     sudo aurora-root account [--dry-run]  the services on their own account (C556: never sudo .venv/bin/python)
     sudo aurora-root nvidia toolkit|driver|llama …   the GPU's steps, from root's signed copy (C556)
     sudo aurora-root desk pair [--allow DIR]   the desktop verifier's key, its public half to pair the phone (N157)
+    sudo aurora-root app build [--to DIR | --dist]   the phone app, from root's signed copy, as the owner (C822)
     aurora-root verify                  no sudo: 0 when every file is as signed (the owner's scripts ask it first)
     first time, from Aurora's folder:   sudo /usr/bin/python3 -I sys/core/script/sys_root.py setup
 
@@ -361,7 +362,9 @@ def sync_lib(snap: dict[str, bytes]) -> int:
             or (rel.startswith("sys/core/desk/") and rel.endswith(".py"))             # N152: Aurora Desktop runs
             or (rel.startswith("sys/core/desk/library/") and rel.endswith(".json"))   # as the owner, from here
             or (rel.startswith("sys/evidentia/") and rel.endswith((".py", ".json", ".md", ".lock")))   # Evidentia
-            or (rel.startswith("sys/core/aurora/") and rel.endswith(".c"))}     # C782: compiled below
+            or (rel.startswith("sys/core/aurora/") and rel.endswith(".c"))     # C782: compiled below
+            or rel == "sys/app/build.py" or rel.startswith("sys/app/android/")  # C822: the app built from here
+            or rel == "sys/core/webui/js/modules/brain_gray.js"}               # (its icon is drawn from this)
     wrong = [rel for rel, b in pick.items() if code.get(rel) != _sha(b)]
     if wrong:
         die("not as signed, root's copy left as it was: " + ", ".join(wrong[:10]))
@@ -375,6 +378,21 @@ def sync_lib(snap: dict[str, bytes]) -> int:
         os.chmod(dst, 0o644)
     for rel in [r for r in pick if r.endswith(".c")]:
         _native(new / rel)
+    # C823: the owner's signed code list beside the copy — the desktop verifier and the app's build read it there. Its
+    # code_signature is checked with the owner's key first: data, but only as signed
+    try:
+        mraw = _read(REPO / sys_ethics.MANIFEST)
+        mm = json.loads(mraw)
+        public, _ = sys_ethics.owner_public_key()
+        if public and sys_ethics._verify(sys_ethics._canonical(mm.get("code") or {}), mm.get("code_signature", ""), public):
+            dst = new / sys_ethics.MANIFEST
+            dst.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            dst.write_bytes(mraw)
+            os.chmod(dst, 0o644)
+        else:
+            print("  (il manifest firmato non verifica: non copiato, il verificatore del desktop rifiuta tutto)")
+    except (OSError, ValueError) as e:
+        print(f"  (manifest firmato non copiato: {e})")
     for p in [new, *new.rglob("*")]:
         if os.geteuid() == 0:
             os.chown(p, 0, 0, follow_symlinks=False)
@@ -627,6 +645,18 @@ def main(argv: list[str]) -> int:
             die("uninstall: desk or evidentia")
         import sys_root_desk                            # root's copy: what install desk wrote, and nothing else
         return sys_root_desk.main("uninstall", _write, yes)
+    if action == "app":                                 # C822: the app built and signed from root's copy, as the owner
+        rest = args[2:]
+        if args[1:2] != ["build"] or not (rest in ([], ["--dist"]) or (len(rest) == 2 and rest[0] == "--to")):
+            die("app: build [--to DIR | --dist]")
+        owner = os.environ.get("SUDO_USER", "")
+        if not owner or owner == "root":
+            die("app build: from the owner's terminal, with sudo (the key and the tools are the owner's)")
+        import pwd
+        home = pwd.getpwnam(owner).pw_dir
+        return _signed_run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/env", "-i", "PATH=/usr/bin:/bin",
+                            f"HOME={home}", "LANG=C.UTF-8", "/usr/bin/python3", "-I", "-B",
+                            str(LIB / "sys" / "app" / "build.py"), "--home", str(REPO / "sys" / "app"), *rest], yes)
     if action == "desk":                                # N157: `desk pair`, the verifier's key (sys_root_desk)
         if args[1:2] != ["pair"]:
             die("desk: pair [--allow DIR]")
@@ -650,7 +680,7 @@ def main(argv: list[str]) -> int:
         import sys_ethics_sign as S
         sys.argv = ["sys_ethics_sign.py", *args]
         return S.main()
-    die(f"unknown: {action} (status, verify, sign, install, uninstall, desk, restore, account, nvidia, exempt, private-cloud, "
+    die(f"unknown: {action} (status, verify, sign, install, uninstall, desk, app, restore, account, nvidia, exempt, private-cloud, "
         "verify-key, keygen, setup)")
     return 1
 
