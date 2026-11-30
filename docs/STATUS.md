@@ -1,6 +1,6 @@
 # Status — work in progress
 
-Updated at every validated change (last: 2026-11-27; audited against the code on 2026-10-28). Details: BUGS.md (issues, 3 open / 744 closed),
+Updated at every validated change (last: 2026-11-27; audited against the code on 2026-10-28). Details: BUGS.md (issues, 2 open / 784 closed),
 MANUAL_TESTS.md (what the owner checks by hand),
 TESTS.md (tests and live checks), MEASUREMENTS.md (numbers), MODULE_MAP.md (who does what),
 SECURITY.md (encryption, ethics, AI Act), COMPATIBILITY.md (tested stack), ECOSYSTEM.md (design and decisions).
@@ -146,7 +146,7 @@ SECURITY.md (encryption, ethics, AI Act), COMPATIBILITY.md (tested stack), ECOSY
 | pictures on request | «crea una foto per Facebook»: the agent paints it (create_picture), shows it in the chat and Files, proposes the post with the picture (facebook publish_photo) | M68, C97 |
 | your services | calendar (ICS, CalDAV), notes (Markdown/Obsidian), Nextcloud/WebDAV, Dropbox, Discord, WhatsApp, Twitch, Home Assistant connected | M67 |
 | security page | closed incidents archived with one button (kept in the file: the morning report still counts them) | M65 |
-| backup | to the NAS every night at 03:30: encrypted (AES-256-GCM), deduplicated, SQLite-consistent, retention 7/4/6, checked every run; first copy 30.5 GB in 4 min 48 s, the vault restored from it intact; since N174 a file of 64 MiB or more in 4 MiB pieces, only the changed ones written (Aurora's and Evidentia's) | M60, M63, test_backup_pieces |
+| backup | to the NAS every night at 03:30: encrypted (AES-256-GCM), deduplicated, SQLite-consistent, retention 7/4/6, checked every run; first copy 30.5 GB in 4 min 48 s, the vault restored from it intact; since N174 a file of 64 MiB or more in 4 MiB pieces, only the changed ones written (Aurora's and Evidentia's) | M60, M63, test_backup_pieces; since C795 the knowledge library is taken once a week, the rest every night (M371: 11.6 GB a night before) |
 | ♻️ restore by user and from the WebUI (N163, N164) | a whole copy, some parts, or only some users (usr/<name>, their status and memory; the machine and the others untouched); from the 🩺 Status page's backup card or the backup plugin: pills, the terminal command, «Ripristina da qui» with the admin's password and code → aurora-restore (root) → today's data aside, never deleted | tests test_backup_parts, test_restore_from_page; not yet a real restore from the page |
 | 👥 groups and access by feature (N160, N162, N165) | Users in three tabs; groups of users; each feature (calendar, DJ, home, projects, Evidentia…: config/access_features.json) and each connector or tool for everyone or for chosen users and groups — open by default as before, Evidentia the admin's; who may not use it does not see its pages, the chat does not offer its plugins, the API refuses its routes | tests test_access_features, test_users_crossing, test_sys_users_groups |
 | 🔐 one rule for plugins and features (N167) | 👥 Accessi decides; the Plugins page's «anche per gli altri utenti» writes it; connectors with an account open to all (each one's account), administrative plugins the admin's; the admin's credentials copied into other users found and emptied from Accessi | tests test_access_features, test_owner_list_1004, test_credential_copies |

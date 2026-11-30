@@ -116,6 +116,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `agt_forge` | `agt_forge_data`, `agt_loop`, `api.agents`, `api.forge`, `script/bench_forge.py`, `script/sys_root.py` | 4 |
 | `agt_forge_budget` | `agt_forge`, `api.agents` | 1 |
 | `agt_forge_data` | `agt_forge` | 0 |
+| `agt_forge_label` | `api.forge` | 1 |
 | `agt_last` | `agt_loop` | 0 |
 | `agt_logguard` | `agt_loop`, `api.agents`, `kno_rem` | 2 |
 | `agt_loop` | `api.agents`, `api.routines` | 17 |
@@ -438,7 +439,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `sol_writer` | `kno_answer`, `kno_ingest`, `kno_memory_seal`, `script/bench_retrieval.py` | 20 |
 | `sys_addons` | `api.backup`, `api.routines`, `api.runs`, `api.users`, `script/svc_api.py`, `sys_health` | 5 |
 | `sys_anon` | `agt_loop`, `api.routines`, `api.runs` | 2 |
-| `sys_approvals` | `agt_asked`, `agt_loop`, `agt_loop_make`, `api.agents`, `api.autonomy`, `api.forge`, `api.routines`, `api.security`, `api.social`, `api.updates`, `kno_story_auto`, `sys_social_guard` | 14 |
+| `sys_approvals` | `agt_asked`, `agt_forge_label`, `agt_loop`, `agt_loop_make`, `api.agents`, `api.autonomy`, `api.forge`, `api.routines`, `api.security`, `api.social`, `api.updates`, `kno_story_auto`, `sys_social_guard` | 14 |
 | `sys_assist` | `api.assist`, `api.core`, `api.core_guard`, `api.users` | 4 |
 | `sys_autonomy` | `agt_loop`, `api.autonomy`, `api.core_route`, `api.forge`, `api.incidents`, `api.system`, `api.updates`, `hom_devices`, `net_cfwaf`, `sec_autopilot`, `sec_defence`, `sec_outbound`, `sys_users_perm` | 6 |
 | `sys_backup` | `api.backup`, `ast_frames`, `net_certs`, `script/svc_backup.py`, `script/sys_doctor.py`, `script/sys_key_seal.py`, `script/sys_nas_mount.py`, `script/sys_restore.py`, `script/sys_root_evidentia.py`, `script/sys_users_migrate.py`, `sec_report`, `sys_backup_crypto`, `sys_backup_pieces`, `sys_capabilities`, `sys_health`, `sys_keyring` | 10 |

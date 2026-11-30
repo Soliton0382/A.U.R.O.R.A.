@@ -49,6 +49,8 @@ SKIP_SUFFIXES = (".db-wal", ".db-shm", ".lock", ".tmp", ".part", ".pyc")
 SKIP_STATUS = ("bench", "backup")                       # in the status folder: benchmarks are rebuilt, the backup's own
                                                         # state stays local
 SKIP_HOME = (".cache", ".nv")                           # the service account's home: what its programs rebuild
+LIBRARY = ("knowledge", "index/knowledge")            # in the vault: the knowledge library the harvester grows every day
+LIBRARY_EVERY_S = 7 * 86400                            # C795: taken again once a week, not every night (11 GB a night)
 OWN_KEY = ".config/aurora/backup.key"                   # the service's home holds the backup's key: never in the backup (C491)
 
 
@@ -130,6 +132,11 @@ def files(cfg: sys_config.Config):
         if p.is_file() and rel not in seen:
             seen.add(rel)
             yield rel, p
+
+
+def _in(p: Path, roots: list[Path]) -> bool:
+    rp = p.resolve()
+    return any(r == rp or r in rp.parents for r in roots)
 
 
 def _is_sqlite(p: Path) -> bool:
@@ -259,12 +266,20 @@ def run(cfg: sys_config.Config | None = None, emit=None) -> dict:
         cache = {}
     new_cache, entries = {}, []
     n_new = bytes_new = bytes_all = 0
+    library = [(cfg.path("AURORA_VAULT_DIR") / d).resolve() for d in LIBRARY]
     tmpdir = Path(tempfile.mkdtemp(prefix="aurora-backup-", dir=str(state)))
     try:
         for rel, p in files(cfg):
             st = p.stat()
             sig = f"{st.st_size}:{st.st_mtime_ns}"
             source, made = p, None
+            prev = cache.get(rel) or []
+            if (len(prev) >= 5 and t0 - prev[2] < LIBRARY_EVERY_S and _in(p, library)
+                    and sys_backup_pieces.present(dest, prev[1])):   # C795: the library keeps last week's copy
+                new_cache[rel] = prev
+                entries.append([rel, prev[3], prev[4], st.st_mode & 0o777, prev[1]])
+                bytes_all += prev[3]
+                continue
             if _is_sqlite(p):
                 made = source = _sqlite_copy(p, tmpdir)  # always: a database may change without a new mtime
                 bid, nb, nw = sys_backup_pieces.store(source, dest, idkey, enc, log)
@@ -272,8 +287,8 @@ def run(cfg: sys_config.Config | None = None, emit=None) -> dict:
                 bid, nb, nw = cache[rel][1], 0, 0
             else:                                        # N174: a large file in pieces, only the changed ones written
                 bid, nb, nw = sys_backup_pieces.store(source, dest, idkey, enc, log)
-            new_cache[rel] = [sig, bid]
             size = source.stat().st_size
+            new_cache[rel] = [sig, bid, t0, size, int(st.st_mtime)]   # t0: when this content was taken (C795)
             bytes_all += size
             n_new, bytes_new = n_new + nb, bytes_new + nw
             entries.append([rel, size, int(st.st_mtime), st.st_mode & 0o777, bid])

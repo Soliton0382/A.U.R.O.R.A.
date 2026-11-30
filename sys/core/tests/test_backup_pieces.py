@@ -17,6 +17,7 @@ from aurora import sys_backup_pieces as P
 def small(cfg, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(P, "MIN_SIZE", 256 * 1024)
     monkeypatch.setattr(P, "PIECE", 64 * 1024)
+    monkeypatch.setattr(B, "LIBRARY_EVERY_S", 0)                  # C795: here the library is taken every night
     dest = tmp_path_factory.mktemp("other-disk")
     cfg.values.update(AURORA_BACKUP_DIR=str(dest), AURORA_BACKUP_KEY_FILE=str(tmp_path_factory.mktemp("key") / "k"),
                       AURORA_BACKUP_KEEP_DAILY=7, AURORA_BACKUP_KEEP_WEEKLY=4, AURORA_BACKUP_KEEP_MONTHLY=6)
@@ -152,3 +153,38 @@ def test_evidentia_keeps_its_large_database_in_pieces_too(tmp_path, monkeypatch)
     assert sqlite3.connect(tmp_path / "back" / "cases.db").execute("SELECT x FROM c WHERE id = 1500").fetchone() == ("nuovo",)
     assert m.verify(None) >= first["new_blobs"]
     assert json.loads((tmp_path / "status" / "backup.json").read_text())["ok"]
+
+
+def test_c795_the_library_is_taken_once_a_week_the_rest_every_night(small, tmp_path_factory, monkeypatch):
+    cfg, dest, db = small
+    monkeypatch.setattr(B, "LIBRARY_EVERY_S", 7 * 86400)
+    note = cfg.path("AURORA_STATUS_DIR") / "routines" / "note.json"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text('{"a": 1}')
+    B.run(cfg)
+    week = _entry(_snap(cfg, dest), "big/0001.db")
+    note_before = _entry(_snap(cfg, dest), "routines/note.json")[4]
+    time.sleep(1.1)
+    con = sqlite3.connect(db)
+    con.execute("UPDATE s SET text = 'cambiato' WHERE id = 2000")
+    con.commit()
+    con.close()
+    note.write_text('{"a": 2}')
+    night = B.run(cfg)
+    assert night["new_blobs"] == 1                                 # the note only: the library keeps last week's copy
+    assert _entry(_snap(cfg, dest), "big/0001.db")[1:] == week[1:]
+    assert _entry(_snap(cfg, dest), "routines/note.json")[4] != note_before
+    out = tmp_path_factory.mktemp("restored-week")
+    B.restore(cfg, out)
+    back = sqlite3.connect(out / "sys/vault/knowledge/big/0001.db")
+    assert back.execute("SELECT text FROM s WHERE id = 2000").fetchone() != ("cambiato",)
+    assert back.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    back.close()
+    cf = B._state_dir(cfg) / "cache.json"                          # a week later: taken again
+    cache = json.loads(cf.read_text())
+    for v in cache.values():
+        v[2] -= 8 * 86400
+    cf.write_text(json.dumps(cache))
+    later = B.run(cfg)
+    assert later["new_blobs"] >= 1
+    assert _entry(_snap(cfg, dest), "big/0001.db")[4] != week[4]

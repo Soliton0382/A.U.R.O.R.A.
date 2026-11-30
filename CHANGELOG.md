@@ -2,6 +2,13 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.73 — 2026-12-01
+
+2 publications since v0.3.71.
+
+- 2026-12-01 Backup: the knowledge library taken once a week (C795, M371); a forged plugin's install approval labelled from its manifest (C794)
+- 2026-11-30 Documents: each listed document dated, a last-hours filter instead of a second forged plugin (C793)
+
 ## v0.3.72 — 2026-11-30
 
 1 publications since v0.3.71.

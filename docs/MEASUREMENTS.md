@@ -6251,3 +6251,34 @@ Bench, Dolphin in Italian, a fresh window each trial; frozen predictions 654660e
 Not measured: a submenu further down KDE's main menu (only «Crea», the first item, was tried), the right-button replay of C790 after this change (its popup is not `QApplication.QMenu`, so the keys are not used there; not rerun), the owner's own desktop.
 
 Same day, C793: no measurement beyond the unit test (`tests/test_plugins_documents_list.py`, invented files); the forge's proposal it replaces was read through the approvals API, its code never run.
+
+## M371 — What a normal night costs the backup in pieces (N174) (1 December 2026)
+
+Read only: the unit's journal for six nights and a walk of the backup's own file list (`sys_backup.files`, sizes and
+modification times, nothing read inside).
+
+| night | new blobs | written | time |
+|---|---|---|---|
+| 25–28 Nov, whole files | 292–355 | 9.4–10.8 GB | 252–263 s |
+| 29 Nov, first night with pieces | 3 393 | 13.6 GB | 715 s |
+| 30 Nov, first normal night with pieces | 2 784 | 11.6 GB | 637 s |
+
+Where it goes: the SQLite databases of 50 MB or more add up to 11.4 GB (knowledge library: the lexical index 3.2 GB,
+one database per subject, 1.25 GB the largest), and every night the harvester adds to most of them. A database is
+always copied through SQLite's backup and the copy cut in 4 MiB pieces: new rows land in pages spread over the whole
+file, so nearly every piece differs and the whole database is written again (11.6 GB written ≈ 11.4 GB of databases).
+The other large files changed in the day (vector files and graph indexes of the library, 3.1 GB) are not all
+rewritten: the vector files grow at their end. Pieces saved little on this machine (11.6 GB against 9.4–10.8 GB
+before, and twice the time). With 7 daily, 4 weekly and 6 monthly snapshots, up to 17 versions of the library can be
+kept on the NAS (~190 GB at today's size; the share has 5.4 TB free). Not measured: which of the pieces did match
+(the count is per night, not per file); the gain of leaving out what can be rebuilt (the library's indexes from its
+databases).
+
+Same day, C795 (the owner's choice: the library once a week): no measurement yet beyond the unit test (invented
+database: a changed page and a changed status file, the second night writes one blob, the status file's; the restore
+gives last week's database, intact; eight days later it is taken again). To read in the journal: the first night after
+it (the library taken once more, its clock starts) and the nights after (expected: well under 1 GB written).
+
+Same day, C794: no measurement beyond the unit tests (invented manifests: read only without network → «read»; a
+writing tool or a writable folder → «write_local»; network, unknown effects or none → «external»). Read in the code
+before the change: the approval's effect is read only by the approvals page (card style and label), not by any rule.

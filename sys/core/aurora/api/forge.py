@@ -81,9 +81,10 @@ def _forge_job(raw: dict, cloud: bool = False):
             text = (f"Plugin «{m['name']}» costruito, provato nella gabbia e acceso ("
                     + ("sola lettura, senza rete)." if agt_forge.read_only(m) else "scrive solo nei progetti, rete solo verso il modello locale)."))
         else:
+            from aurora import agt_forge_label
             from aurora.sys_approvals import Approvals
             code = (Path(res["stage"]) / "server.py").read_text(encoding="utf-8")
-            item = Approvals(cfg).request("plugin_install", "external", f"Installare il plugin «{m['name']}»?",
+            item = Approvals(cfg).request("plugin_install", agt_forge_label.install_effect(m), f"Installare il plugin «{m['name']}»?",
                                           f"{seen['need']}\n\nMotivo: {seen.get('why', '')}",
                                           {"cosa potrà fare": "\n".join(agt_forge.powers(m, "it")),   # plainly, first (9 Nov)
                                            "manifest": m, "server.py": code},      # whole: what is installed (C573)

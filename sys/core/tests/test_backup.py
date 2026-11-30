@@ -11,7 +11,8 @@ from aurora import sys_backup as B
 
 
 @pytest.fixture
-def setup(cfg, tmp_path_factory):
+def setup(cfg, tmp_path_factory, monkeypatch):
+    monkeypatch.setattr(B, "LIBRARY_EVERY_S", 0)   # C795: the library taken every night here
     """An installation with a vault shard in WAL mode (open, with rows not yet checkpointed), status, user files."""
     root = cfg.root
     dest = tmp_path_factory.mktemp("other-disk")
