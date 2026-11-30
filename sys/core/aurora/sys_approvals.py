@@ -105,7 +105,7 @@ def destination(item: dict, social: set[str]) -> dict:
     plugin, tool = str(target.get("plugin") or ""), str(target.get("tool") or "")
     if kind == "update":
         return {"view": "updates", "icon": "🔄"}
-    if kind in ("forge_cloud", "plugin_install"):
+    if kind in ("forge_cloud", "plugin_install", "plugin_update"):
         return {"view": "plugins", "icon": "🔨"}
     if kind == "code_change":
         return {"view": "approvals", "icon": "🧬"}

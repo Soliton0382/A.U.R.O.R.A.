@@ -414,7 +414,7 @@ def approvals_stats() -> dict:
     return stats(Approvals(cfg).list())
 
 
-MACHINE_KINDS = ("code_change", "plugin_install", "forge_cloud", "update")   # what changes the machine for everyone
+MACHINE_KINDS = ("code_change", "plugin_install", "plugin_update", "forge_cloud", "update")   # what changes the machine for everyone
 
 
 @router.post("/v1/aurora/approvals/{approval_id}/{decision}", dependencies=[Depends(auth)])
@@ -435,7 +435,7 @@ def decide(approval_id: str, decision: str) -> dict:
     if decision == "reject":
         if store.claim(approval_id, status="rejected", decided=now) is None:     # C736: decided meanwhile
             raise HTTPException(status_code=409, detail="already decided")
-        if item["kind"] in ("forge_cloud", "plugin_install"):      # the forge request ends with the owner's no
+        if item["kind"] in ("forge_cloud", "plugin_install", "plugin_update"):   # the forge request ends with the owner's no
             from aurora import agt_forge
             try:
                 agt_forge.update(cfg, item["action"]["request"], status="declined", decided=time.time())
@@ -471,6 +471,18 @@ def decide(approval_id: str, decision: str) -> dict:
                     dest = agt_forge.install(cfg, a["stage"], expect=a["hash"])
                     _forge_done(a["request"], a["name"])
                     out, ok = {"installed": str(dest)}, True
+            elif item["kind"] == "plugin_update":           # N175: an existing plugin's tool improved, approved
+                from aurora import agt_forge, agt_forge_update
+                a = item["action"]
+                kept = agt_forge_update.apply(cfg, a["stage"], a["plugin"], a["hash"])
+                agt_forge.update(cfg, a["request"], status="installed", plugin=a["plugin"], installed=time.time())
+                log.info("audit: plugin %s updated by the forge (%s), the old version in %s", a["plugin"], a["tool"],
+                         kept.parent.name)
+                out, ok = {"updated": f"{a['plugin']}.{a['tool']}", "old_version": kept.parent.name}, True
+                if not (item.get("preview") or {}).get("firma", "").startswith(("plugin creato", "a plugin Aurora")):
+                    out["sign"] = "sudo aurora-root sign"   # the owner's plugin: off until signed (rule of 9 Nov)
+                    note("owner", "forge.sign", {"id": approval_id, "plugin": a["plugin"],
+                                                 "text": f"«{a['plugin']}» aggiornato: firma per riaccenderlo"})
             elif item["kind"] == "update":
                 from aurora import sys_update
                 out = sys_update.apply(cfg, emit)

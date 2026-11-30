@@ -6305,3 +6305,28 @@ Same day, the owner's request to rename a learning: no measurement beyond the un
 becomes the title and, as a slug, the file's and id's name; the bench trials follow; a name another draft has, or one with
 no letter, changes nothing; a general procedure refused) and the window opened off screen (the button there, the list
 by the names given). Not measured: a rename done by the owner in the app.
+Confirmed by the owner the same day in the app (0.3.74): a learning renamed and one taken away, both working.
+C796 (found by the owner after that): no measurement beyond the unit test (an invented draft renamed through the page:
+the main list follows; one taken away meanwhile: the list refreshed, nothing read).
+C797: no measurement beyond the unit tests (invented posts: a text of 300+ characters kept whole, links from the text,
+an attachment behind Facebook's redirect and a sub-attachment, Facebook's own address left out; a post of 6000
+characters kept to 5000, said so). Not measured: the owner's page through the Graph API (the attachments' fields asked).
+
+## M373 — The forge improves a plugin that exists (N175) (1 December 2026)
+
+Against frozen predictions (docs/local/PRED_N175.md, 2166359e). Unit tests on invented plugins with a scripted
+reasoner (`tests/test_forge_update.py`), and the recognition on the six latest real forge requests through the API
+(their needs and whys read, nothing written):
+
+| prediction | result |
+|---|---|
+| P1 the «docdates» and «fbposts» needs recognised as updates of documents.list_documents and facebook.list_posts | first run 1/2 ❌: the «fbposts» why quotes two tools (facebook list_posts and linkcheck check_link), not guessed; with the need deciding before the why 2/2 ✅ (retracted and fixed the same day) |
+| P2 a need naming no tool stays a new plugin | 1/1 ✅ (unit); on the real requests the two Home Assistant ones also stay new (their tools are named otherwise) |
+| P3 a reply changing another tool, the code outside the tool, or importing subprocess/socket refused | 4/4 ✅ (another tool, a constant, subprocess, socket; a reply that is not a tool any more refused too) |
+| P4 approve → server.py replaced and the old kept; revert → the old bytes back | byte-identical ✅; a stage changed after the proposal refused |
+| P5 the forge never applies an update by itself | ✅ by the code's shape (the job proposes before the «by herself» branch; apply only in the approval) |
+
+Also seen: two older forged plugins (backup_verify, backup_files) asked for the same need and would now be updates of
+backup.backup_status. And the Facebook plugin changed for C797 is not loaded until the owner signs («not signed and
+not forged»): the rule of 9 Nov, kept. Not measured: the reasoner's own replies on a real need (local or cloud), a real
+approval on the page.

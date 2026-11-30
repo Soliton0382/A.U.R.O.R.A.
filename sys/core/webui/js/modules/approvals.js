@@ -28,6 +28,11 @@ function preview(a) {
     const d = el("details");
     d.append(el("summary", "", t("appr.diff")), el("pre", "diff", p.diff || ""));
     box.append(d);
+  } else if (a.kind === "plugin_update") {          // N175: one tool of a plugin that exists, improved: the diff
+    box.append(el("div", "", `${p.plugin}.${p.tool}`), el("div", "", p.firma || ""), el("div", "muted", p["resta uguale"] || ""));
+    const d = el("details");
+    d.append(el("summary", "", t("appr.diff")), el("pre", "diff", p.diff || ""));
+    box.append(d);
   } else if (a.kind === "plugin_install") {         // a plugin the forge built: what it may do, and its code
     const m = p.manifest || {};
     box.append(el("div", "", `${t("appr.plugin_effects")}: ${Object.entries(m.effects || {}).map(([k, v]) => `${k} → ${v}`).join(", ") || "—"}`),

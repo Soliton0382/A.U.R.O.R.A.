@@ -218,7 +218,7 @@ def days(cfg: sys_config.Config, n: int = 14, user: str | None = None, viewer: s
 # ---- statistics of her proposals, per area --------------------------------------------------------------------------
 def area_of(item: dict, social_tools: set[str]) -> str:
     kind, title = item.get("kind", ""), item.get("title", "")
-    if kind in ("forge_cloud", "plugin_install"):
+    if kind in ("forge_cloud", "plugin_install", "plugin_update"):
         return "forge"
     if kind == "code_change":
         return "self_change"                          # C559: what is decided there is a change to her code

@@ -2,6 +2,15 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.75 — 2026-12-01
+
+4 publications since v0.3.71.
+
+- 2026-12-01 Forge: a need about a tool that exists improves that tool instead of a duplicate plugin (N175, M373, C798); Facebook posts read whole with their links (C797); Aurora Desktop's main list as «Cosa ho imparato» (C796)
+- 2026-11-30 Aurora Desktop: the empty space's right-button menu reopened with Esc first (C792f, M372, C792 closed); learnings renamed from «Cosa ho imparato»
+- 2026-11-30 Backup: the knowledge library taken once a week (C795, M371); a forged plugin's install approval labelled from its manifest (C794)
+- 2026-11-30 Documents: each listed document dated, a last-hours filter instead of a second forged plugin (C793)
+
 ## v0.3.74 — 2026-12-01
 
 3 publications since v0.3.71.

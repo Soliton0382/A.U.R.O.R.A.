@@ -1857,6 +1857,7 @@
  "appr.k.update": "Updates",
  "appr.k.forge_cloud": "Forge with the cloud",
  "appr.k.plugin_install": "Plugins to install",
+ "appr.k.plugin_update": "Plugins to improve",
  "md.media.voice": "🔊 Aurora's voice",
  "md.media.speech": "🎙️ Dictation and the speech of videos",
  "md.media_local.voice": "Local (Piper, if installed) — else off",

@@ -5,6 +5,8 @@ version still served, so the plugin does not break when a version is retired).""
 from __future__ import annotations
 
 import os
+import re
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from mcp.server.mcpserver import MCPServer
@@ -52,12 +54,54 @@ def page_info() -> str:
             f"website: {d.get('website') or '(empty)'}")
 
 
+POST_FIELDS = ("message,created_time,permalink_url,"
+               "attachments{url,unshimmed_url,subattachments{url,unshimmed_url}}")
+URL = re.compile(r"https?://[^\s<>\"')\]]+")
+POST_MAX = 5000                                         # a post's text kept whole up to this (the forge's fbposts, 1 Dec)
+
+
+def _unwrap(url: str) -> str:
+    """Facebook's redirect (l.facebook.com/l.php?u=…) to the address it hides."""
+    u = urlparse(url)
+    if u.hostname and u.hostname.endswith("facebook.com") and u.path == "/l.php":
+        return (parse_qs(u.query).get("u") or [url])[0]
+    return url
+
+
+def _external(url: str) -> bool:
+    h = (urlparse(url).hostname or "").lower()
+    return bool(h) and not any(h == d or h.endswith("." + d) for d in ("facebook.com", "fb.com", "fbcdn.net", "fb.me"))
+
+
+def post_links(post: dict) -> list[str]:
+    """The external links of a post: in its text and in its attachments (and theirs), redirects unwrapped, once each."""
+    found = [m.rstrip(".,;:!?") for m in URL.findall(post.get("message") or "")]
+    stack = list((post.get("attachments") or {}).get("data") or [])
+    while stack:
+        a = stack.pop(0)
+        found += [a[k] for k in ("unshimmed_url", "url") if a.get(k)]
+        stack += list((a.get("subattachments") or {}).get("data") or [])
+    out = []
+    for u in map(_unwrap, found):
+        if _external(u) and u not in out:
+            out.append(u)
+    return out
+
+
 @server.tool()
 def list_posts(limit: int = 10) -> str:
-    """The latest posts of the page."""
-    d = _call("GET", f"{PAGE}/posts", fields="message,created_time,permalink_url", limit=max(1, min(limit, 50)))
-    return "\n".join(f"[{p.get('created_time')}] {(p.get('message') or '')[:200]} {p.get('permalink_url', '')}"
-                     for p in d.get("data", [])) or "no posts"
+    """The latest posts of the page: the whole text of each (up to 5000 characters) and, under it, the external links
+    found in the text and in its attachments, Facebook's redirects unwrapped — ready for a link check."""
+    d = _call("GET", f"{PAGE}/posts", fields=POST_FIELDS, limit=max(1, min(limit, 50)))
+    rows = []
+    for p in d.get("data", []):
+        text = p.get("message") or ""
+        if len(text) > POST_MAX:
+            text = text[:POST_MAX] + f" … (+{len(text) - POST_MAX} characters)"
+        links = post_links(p)
+        rows.append(f"[{p.get('created_time')}] {text} {p.get('permalink_url', '')}"
+                    + (("\n  links: " + " ".join(links)) if links else ""))
+    return "\n".join(rows) or "no posts"
 
 
 @server.tool()

@@ -309,3 +309,26 @@ def test_a_draft_renamed_keeps_its_files_beside_and_a_name_taken_is_refused(home
     general = Path(__file__).resolve().parents[1] / "desk" / "library" / "linux" / "kcalc" / "calcola.json"
     with pytest.raises(PermissionError):
         store.rename_draft(general, "x")
+
+
+def test_the_main_window_lists_the_drafts_as_the_learned_page_and_follows_a_rename(home, switch, monkeypatch):
+    """The owner (1 Dec): the main page and «Cosa ho imparato» disagreed — the main list was built once, so a draft
+    renamed or taken away there stayed with its old name here, and «Prova sul banco» on it read a file gone."""
+    pytest.importorskip("PyQt6.QtWidgets")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+    from desk.app import aurora_desk, learned
+    app = QApplication.instance() or QApplication([])
+    d = draft.build(FX["C"], {"name": "kcalc", "exe": "/usr/bin/kcalc", "version": "4:25.12"}, network=False)
+    p = Path(store.save_draft(d["procedure"], "linux", "kcalc", "somma-1", {})["path"])
+    m = aurora_desk.Main()
+    assert [m.drafts.item(i).text() for i in range(m.drafts.count())] == ["kcalc — somma-1"]
+    monkeypatch.setattr(learned.Learned, "exec", lambda self: store.rename_draft(p, "Somma veloce"))
+    m.show_learned()
+    assert [m.drafts.item(i).text() for i in range(m.drafts.count())] == ["kcalc — Somma veloce"]
+    m.drafts.setCurrentRow(0)
+    store.remove_draft(Path(m.drafts.item(0).data(aurora_desk.Qt.ItemDataRole.UserRole)))
+    m.try_on_bench()                                      # gone meanwhile: the list follows, nothing read
+    assert m.drafts.count() == 0 and "non c'è più" in m.status.text()
+    m.close()
+    app.processEvents()

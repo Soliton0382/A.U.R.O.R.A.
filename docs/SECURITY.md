@@ -123,6 +123,8 @@ missing one is never recorded at a start (install again). An MCP server's readab
 folder. Left open, said: while a forged plugin is still running, a repository it made in a new folder exists until it
 ends — a call of the projects plugin on that very folder in those seconds would read it.
 
+Since N175 (1 Dec): the forge may also improve one tool of a plugin that exists. Only that function is rewritten (checked by code: the same tools, the other tools and the rest of the file unchanged, the manifest and settings untouched, no new import that runs programs or opens sockets, no new eval/exec/open), the copy starts in the cage with no public host, and nothing is applied without the owner's yes, whatever the forge's mode; the bytes approved are the bytes applied (digest), the old version kept to go back. An owner's signed plugin changed this way stays off until the owner signs again: a plugin is the owner's and signed, or Aurora's under its contract, never a third kind. The module is protected (agt_forge_update).
+
 A plugin Aurora writes herself (the forge, manifest «forged») is held by its cage at every start, whatever its
 manifest says: it writes at most in the projects' folder; it reads only its own settings (AURORA_<NAME>_…), never
 another plugin's secret or a sealed store's key; it never commands the house's devices by itself; it has no network of

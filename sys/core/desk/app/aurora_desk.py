@@ -169,14 +169,22 @@ class Main(QMainWindow):
     def show_learned(self) -> None:
         from desk.app import learned
         learned.Learned(self, CORE / "desk" / "library").exec()
+        self.refresh()                                  # renamed or taken away there: the same list here (owner, 1 Dec)
 
     def say(self, text: str) -> None:
         self.status.setText(text)
 
     def refresh(self) -> None:
         self.drafts.clear()
-        for f in store.list_drafts():
-            self.drafts.addItem(str(f.relative_to(store.DRAFTS)))
+        for f in store.list_drafts():                   # as «Cosa ho imparato» names them: program — name
+            try:
+                title = (json.loads(f.read_text(encoding="utf-8")).get("title") or {}).get("it") or ""
+            except (OSError, ValueError):
+                title = ""
+            from desk.app.learned import GENERIC_TITLE
+            it = QListWidgetItem(f"{f.parent.name} — {title if title and title != GENERIC_TITLE else f.stem}")
+            it.setData(Qt.ItemDataRole.UserRole, str(f))
+            self.drafts.addItem(it)
 
     # --- recording ------------------------------------------------------------------------------------------------
 
@@ -303,7 +311,11 @@ class Main(QMainWindow):
         if it is None:
             self.say("Scegli una bozza dall'elenco.")
             return
-        path = store.DRAFTS / it.text()
+        path = Path(it.data(Qt.ItemDataRole.UserRole))
+        if not path.exists():                           # renamed or taken away meanwhile
+            self.refresh()
+            self.say("Questa bozza non c'è più con quel nome: ho aggiornato l'elenco.")
+            return
         raw = path.read_text()
         proc = json.loads(raw)
         ex_file = path.with_name(path.stem + ".esempi.json")

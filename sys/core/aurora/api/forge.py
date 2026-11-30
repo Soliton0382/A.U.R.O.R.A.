@@ -7,7 +7,7 @@ import re
 import time
 
 from pathlib import Path
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from .core import auth, cfg, log, note, pipeline, plugin_host, start_run
 from .users import admin_only  # noqa: E402
@@ -45,9 +45,16 @@ def _forge_job(raw: dict, cloud: bool = False):
         agt_forge.update(cfg, req["id"], status="building", started=time.time(), attempts=req.get("attempts", 0) + 1)
         emit("forge.start", {"id": req["id"], "need": seen["need"], "cloud": cloud})
         host = plugin_host()
+        from aurora import agt_forge_update
+        tgt = agt_forge_update.target(host, req["need"], req.get("why", ""))   # N175: a tool there already
+        if tgt:
+            emit("forge.update", {"id": req["id"], "plugin": tgt[0], "tool": tgt[1]})
         if cloud:                                       # the owner allowed it for this request: masked samples only
             from aurora import mdl_router                 # the forge's cloud model, else the default, else Claude Code
-            res = agt_forge.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, masker=agt_forge.Masker(cfg))
+            res = (agt_forge_update.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, *tgt) if tgt else
+                   agt_forge.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, masker=agt_forge.Masker(cfg)))
+        elif tgt:
+            res = agt_forge_update.build(cfg, pipeline()._for("forge_write"), host, req, emit, *tgt)
         else:
             res = agt_forge.build(cfg, pipeline()._for("forge_write"), host, req, emit,     # as assigned (local by default)
                                   judge=pipeline()._for("forge_judge"))
@@ -71,6 +78,8 @@ def _forge_job(raw: dict, cloud: bool = False):
             note("forge", "forge.failed", {"id": req["id"], "text": _t(f"Non sono riuscita a costruire: {seen['need'][:120]}", f"I could not build: {seen['need'][:120]}")})
             return Answer(run_id, q, _t("Forgia non riuscita: ", "The forge did not manage: ") + "; ".join(res["errors"])[:1500], False, mode="agent")
         m = res["manifest"]
+        if tgt:                                         # N175: an update waits for the owner, whatever the mode
+            return _propose_update(req, seen, res, run_id, q)
         if agt_forge.installs_alone(m, cfg):            # read only or a project's tool, the forge «by herself» (C559)
             agt_forge.install(cfg, res["stage"])
             log.info("audit: forged plugin %s installed (%s)", m["name"],
@@ -97,6 +106,47 @@ def _forge_job(raw: dict, cloud: bool = False):
                     + " aspetta la tua approvazione.")
         return Answer(run_id, q, text, False, mode="agent")
     return job
+
+
+def _propose_update(req: dict, seen: dict, res: dict, run_id: str, q):
+    """N175: the improved tool as an approval: what changes (the diff), what stays (manifest, settings, the other
+    tools); applied only on the owner's yes."""
+    from aurora import agt_forge, agt_forge_label, agt_forge_update
+    from aurora.kno_answer import Answer
+    from aurora.sys_approvals import Approvals
+    plugin, tool = res["plugin"], res["tool"]
+    item = Approvals(cfg).request(
+        "plugin_update", agt_forge_label.install_effect(res["manifest"]),
+        _t(f"Migliorare «{plugin}.{tool}»?", f"Improve «{plugin}.{tool}»?"),
+        f"{seen['need']}\n\n" + _t("Motivo: ", "Why: ") + str(seen.get("why", "")),
+        {"plugin": plugin, "tool": tool, "diff": res["diff"],
+         "firma": (_t("plugin creato da Aurora: riparte subito", "a plugin Aurora made: it runs at once")
+                   if res["manifest"].get("forged") else
+                   _t("plugin tuo, firmato: dopo il sì resta spento finché non firmi (sudo aurora-root sign)",
+                      "your plugin, signed: after the yes it stays off until you sign (sudo aurora-root sign)")),
+         "resta uguale": _t("il manifest, le impostazioni e gli altri strumenti del plugin; la versione di ora resta "
+                            "salvata per tornare indietro", "the manifest, the settings and the plugin's other tools; "
+                            "the version of now stays saved to go back")},
+        {"request": req["id"], "stage": res["stage"], "plugin": plugin, "tool": tool,
+         "hash": agt_forge_update.digest(res["stage"])}, run_id)
+    agt_forge.update(cfg, req["id"], status="proposed", plugin=plugin, approval=item["id"])
+    note("forge", "approval.pending", {"id": item["id"], "kind": "plugin_update", "title": item["title"]})
+    return Answer(run_id, q, _t(f"Ho migliorato «{plugin}.{tool}» invece di costruire un plugin nuovo: aspetta la tua "
+                                "approvazione.", f"I improved «{plugin}.{tool}» instead of building a new plugin: it "
+                                "waits for your approval."), False, mode="agent")
+
+
+@router.post("/v1/aurora/forge/revert/{plugin}", dependencies=[Depends(admin_only)])
+def forge_revert(plugin: str) -> dict:
+    """N175: the version of a plugin before the forge's last update, back."""
+    from aurora import agt_forge_update
+    if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", plugin):
+        raise HTTPException(status_code=404, detail="unknown plugin")
+    back = agt_forge_update.revert(cfg, plugin)
+    if back is None:
+        raise HTTPException(status_code=404, detail="no version kept for this plugin")
+    log.info("audit: plugin %s put back to its version of %s", plugin, back.parent.name)
+    return {"plugin": plugin, "back_to": back.parent.name}
 
 
 @router.get("/v1/aurora/forge", dependencies=[Depends(admin_only)])
