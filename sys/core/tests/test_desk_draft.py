@@ -356,3 +356,38 @@ def test_c792f_the_empty_space_s_menu_clears_the_selection_first_an_item_s_menu_
         return [(s["do"], s.get("keys")) for s in steps]
     assert menu(".new_menu")[:2] == [("key", "Esc"), ("key", "Shift+F10")]
     assert menu(".DolphinNewFileMenu")[0] == ("key", "Shift+F10")
+
+
+
+def test_c808_launch_arguments_other_than_bare_flags_are_never_stored():
+    """C808 (audit 1 Dec): /proc/<pid>/cmdline may hold --password=…, a URL with a token, a home path."""
+    ev = json.loads((Path(__file__).parent / "data" / "desk_demo_dolphin.json").read_text(encoding="utf-8"))
+    prog = dict(DOLPHIN, args=["--new-window", "--password=segreto", "https://h.example/?token=abc", "-b", "/x/y"])
+    d = draft.build(ev, prog, network=False)
+    text = json.dumps(d)
+    assert "segreto" not in text and "token=abc" not in text and "/x/y" not in text
+    assert d["procedure"]["program"]["launch"]["args"] == ["--new-window", "{a1}", "{a2}", "-b", "{f1}"]
+    assert d["procedure"]["params"]["a1"] == {"kind": "text", "max": 400}
+
+
+def test_c809_a_password_field_focused_when_recording_starts_is_paused_and_warned(tmp_path):
+    """C809 (audit 1 Dec): no focus event comes for the field focused at the start; Qt would send its characters for
+    as long as it kept the focus. Invented names."""
+    pytest.importorskip("gi")
+    from types import SimpleNamespace
+    from desk.app import recorder
+    calls = []
+    warn = tmp_path / "qt.warn"
+    r = recorder.Recorder("unix:x", ":1.9", "/frame", str(warn))
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(recorder, "connect", lambda addr: SimpleNamespace(call_sync=lambda *a: calls.append(a[3]),
+                                                                    add_filter=lambda f: None))
+    monkey.setattr(recorder, "App", lambda conn, bus: SimpleNamespace(
+        children=lambda p: ["/frame"], toolkit=lambda: "Qt", focused=lambda top: "/pw",
+        info=lambda p: {"role": "password text", "name": "Password"}, top=lambda p: {"path": "/frame", "role": "frame"}))
+    try:
+        r.start()
+    finally:
+        monkey.undo()
+    assert "DeregisterEvent" in calls and calls.index("DeregisterEvent") > calls.index("RegisterEvent") and not r.text_on and r.counters["secret_at_start"] == 1
+    assert warn.read_text() == "1" and r.counters["warned"] == 1

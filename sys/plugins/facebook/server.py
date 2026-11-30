@@ -63,7 +63,8 @@ POST_MAX = 5000                                         # a post's text kept who
 def _unwrap(url: str) -> str:
     """Facebook's redirect (l.facebook.com/l.php?u=…) to the address it hides."""
     u = urlparse(url)
-    if u.hostname and u.hostname.endswith("facebook.com") and u.path == "/l.php":
+    h = (u.hostname or "").lower()
+    if (h == "facebook.com" or h.endswith(".facebook.com")) and u.path == "/l.php":     # C813: not evilfacebook.com
         return (parse_qs(u.query).get("u") or [url])[0]
     return url
 
@@ -139,10 +140,10 @@ def _picture(name: str):
     from pathlib import Path
     from aurora import sys_config
     cfg = sys_config.get()
-    if not name or "/" in name or "\\" in name or name.startswith("."):
+    if not name or "/" in name or "\\" in name or name.startswith(".") or any(c in name for c in "*?["):   # C813: no pattern
         raise ToolError("give the picture's file name only")
     for key in ("AURORA_IMAGE_DIR", "AURORA_UPLOADS_DIR", "AURORA_DOCUMENTS_DIR"):
-        # never the owner's papers (his documents and patents): they are not Aurora's to publish
+        # never the owner's papers (their documents and patents): they are not Aurora's to publish
         found = next((p for p in Path(cfg.path(key)).rglob(name) if p.is_file()
                       and "papers" not in p.relative_to(cfg.path(key)).parts), None)
         if found:
@@ -174,7 +175,7 @@ def _video(name: str) -> Path:
     from pathlib import Path
     from aurora import sys_config
     cfg = sys_config.get()
-    if not name or "/" in name or "\\" in name or name.startswith("."):
+    if not name or "/" in name or "\\" in name or name.startswith(".") or any(c in name for c in "*?["):   # C813: no pattern
         raise ToolError("give the video's file name only")
     for key in ("AURORA_IMAGE_DIR", "AURORA_UPLOADS_DIR"):
         found = next((p for p in Path(cfg.path(key)).rglob(name) if p.is_file() and p.suffix.lower() in (".mp4", ".mov")), None)

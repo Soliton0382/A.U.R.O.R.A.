@@ -130,7 +130,7 @@ def _propose_update(req: dict, seen: dict, res: dict, run_id: str, q):
                             "salvata per tornare indietro", "the manifest, the settings and the plugin's other tools; "
                             "the version of now stays saved to go back")},
         {"request": req["id"], "stage": res["stage"], "plugin": plugin, "tool": tool,
-         "hash": agt_forge_update.digest(res["stage"])}, run_id)
+         "hash": agt_forge_update.digest(res["stage"]), "base": res.get("base")}, run_id)
     agt_forge.update(cfg, req["id"], status="proposed", plugin=plugin, approval=item["id"])
     note("forge", "approval.pending", {"id": item["id"], "kind": "plugin_update", "title": item["title"]})
     return Answer(run_id, q, _t(f"Ho migliorato «{plugin}.{tool}» invece di costruire un plugin nuovo: aspetta la tua "

@@ -104,7 +104,11 @@ def official_alerts() -> list[str]:
     region = str(cfg["AURORA_WEATHER_REGION"]).strip().lower()
     if not region:
         return []
-    j = httpx.get(cfg["AURORA_WEATHER_WARNINGS_FEED"], timeout=30, headers=UA, follow_redirects=True).raise_for_status().json()
+    # C807 (audit 1 Dec): a user's own setting — public addresses only, the IP checked once and pinned, every redirect
+    # checked again (net_public), never this machine or the house
+    from aurora import net_public
+    j = net_public.request("GET", str(cfg["AURORA_WEATHER_WARNINGS_FEED"]), lan=False, headers=UA,
+                           timeout=30).raise_for_status().json()
     now, out = datetime.now().astimezone(), []
     for w in j.get("warnings", []):
         infos = w.get("alert", {}).get("info", [])

@@ -17,6 +17,7 @@ RUN_GAP_S = 0.35        # a whole-field replacement after this pause is the prog
 LONG_TEXT = 200         # bozza 8 §4: longer values become «ask each time», never an example
 NOISY = re.compile(r"(QMLTYPE_|_QML_\d)")
 GENERIC = re.compile(r"\.Q[A-Z]\w*$")                 # an id ending in a bare Qt class name
+PLAIN_FLAG = re.compile(r"^--?[A-Za-z][A-Za-z0-9-]{0,40}$")   # C808: kept as it is; any other argument a parameter
 KDE_MAIN_MENU = re.compile(r"\.mainToolBar\.QToolButton$")  # C791: KDE's «Apri menu» (bench: no action, F10 3/3)
 VIEW_MENU_ITEM = re.compile(r"\.new_menu$")   # C792f: KDE's «Crea» of the empty space's menu (an item's menu has its own)
 
@@ -234,8 +235,12 @@ def build(events: list, program: dict, loc: str = "it", network: bool = True, la
             name = f"f{len([x for x in args if x.startswith('{f')]) + 1}"
             params[name] = {"kind": "path"}
             args.append("{" + name + "}")
-        else:
+        elif PLAIN_FLAG.match(a):                         # C808: a bare flag (--new-window) is no one's data
             args.append(a)
+        else:                                            # C808: --password=…, a URL with a token: never stored
+            name = f"a{len([x for x in args if x.startswith('{a')]) + 1}"
+            params[name] = {"kind": "text", "max": 400}
+            args.append("{" + name + "}")
     for p in sorted({re.search(r"\{(\w+)\}", s.get("text", "")).group(1) for s in out_steps if s.get("text")}):
         params[p] = {"kind": "text", "max": 2000}
     for name, spec in (launch_params or {}).items():

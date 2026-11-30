@@ -256,6 +256,18 @@ class Recorder:
             self.conn.call_sync("org.a11y.atspi.Registry", "/org/a11y/atspi/registry", "org.a11y.atspi.Registry",
                                 "RegisterEvent", GLib.Variant("(sass)", (ev, [], self.app_bus)), None,
                                 Gio.DBusCallFlags.NONE, 3000, None)
+        if at_start:                                     # C809 (audit 1 Dec): a protected field focused at the start
+            first = self.app.info(at_start)              # sends no focus event: paused (and warned) here, not later
+            if first.get("role") in PASSWORD_ROLES or SECRET_NAME.search(first.get("name") or ""):
+                self._text_events(False)
+                self.counters["secret_at_start"] = 1
+                if self.is_qt and self.warn and not self.counters.get("warned"):
+                    try:
+                        with open(self.warn, "x") as fw:
+                            fw.write("1")
+                    except OSError:
+                        pass
+                    self.counters["warned"] = 1
         for rule in self.match_rules():
             self.conn.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",
                                 GLib.Variant("(s)", (rule,)), None, Gio.DBusCallFlags.NONE, 3000, None)

@@ -24,6 +24,12 @@ import sys
 import time
 from pathlib import Path
 
+# C805 (audit 1 Dec): as root, from Aurora's folder, refused before the package is imported (its files are writable by
+# the services' account); «check» too — the shim's launcher sets AURORA_ROOT_LAUNCHER and runs root's own copy
+if (getattr(os, "geteuid", lambda: 1)() == 0 and not os.environ.get("AURORA_ROOT_LAUNCHER")
+        and not Path(__file__).resolve().is_relative_to(Path("/usr/local/lib/aurora"))
+        and Path("/usr/local/sbin/aurora-root").exists()):
+    sys.exit("usa: sudo aurora-root sign|check (root non esegue il codice dalla cartella di Aurora)")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aurora import sys_config, sys_ethics  # noqa: E402
 

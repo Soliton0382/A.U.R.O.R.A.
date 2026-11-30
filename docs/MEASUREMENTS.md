@@ -6354,3 +6354,25 @@ phone (C7f–C7m), the latency (C7g).
 Same day, N154's week (interim, not the verdict): 20 science pages opened from the readings since 29 Nov, 12 name a
 paper (60 %, at P1's upper edge), 0 refused (P4: none of this machine or the LAN asked); P2 (papers imported) is read
 from the batches' state at the week's end.
+
+## M375 — The security audit of 1 December (C800–C818) (1 December 2026)
+
+Five AI reviewers, each given one part of the code and not my conclusions (read only): the forge and its approvals;
+the plugins' cage and host; Aurora Desktop and the verifier; the HTTP API; root's launcher, the units and the backup.
+Every finding below was checked by me on the code before it became a row of BUGS.
+
+| Part | Findings reported | Verified and fixed the same day | Left open |
+|---|---|---|---|
+| forge | 7 (2 high) | C800–C803, C814 | revert's integrity, peek's paths (C818) |
+| cage and host | 10 (1 high) | C810–C813 | C815 (the guarantee against a compromised account), C817, C818 |
+| Aurora Desktop and verifier | 2 medium v1, 3 for stage 2, 8 low | C808, C809 | store and bench guard (C818); stage 2 points to N157 |
+| API | 4 (none high; 542 routes, every one with a credential check) | C807 | C816, C818 |
+| root and backup | 5 (2 high) | C804, C805, C806 | C817 (set-aside keys), C818 |
+
+PRED_C800 (b1faf9d4, frozen before the fix): P1 12 attack replies refused 12/12 ✅ (all by `check`, none by the
+splice); P2 a helper rebinding a name refused ✅; P3 the copy not yet approved starts with no env, env_as, seal_keys,
+network or writable folder, and not at all with the cage off ✅; P4 a live file changed since the proposal is not
+overwritten ✅; P5 N175's seven tests still green ✅. Harm done: none found — the forge's log holds no update and
+there is no versions/ folder (no N175 update ever ran). For C804–C814 no prediction was frozen before: said here.
+Not measured: whether a real reasoner would write such payloads; whether any owner plugin today pairs network with
+secrets (it decided how real C800 was); the cost of the five reviews.

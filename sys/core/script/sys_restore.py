@@ -236,6 +236,25 @@ class _Trees:
             os.close(f)
 
 
+def covered(cfg, root: Path, rel: str) -> bool:
+    """C804 (audit 1 Dec): a file of a snapshot goes back only where the backup takes files from (its sources, its
+    folders, its two files) and never onto what the services may not write (.venv, install.sh, publish.sh): a snapshot
+    forged with the backup's key — the API holds it — could otherwise have root write the owner's Python."""
+    from aurora import sys_rootcmd
+    if not rel or rel.startswith("/") or any(x in ("", ".", "..") for x in rel.split("/")) or sys_rootcmd.owner_only(rel):
+        return False
+    if rel in sys_backup.FILES:
+        return True
+    bases = []
+    for k in sys_backup.SOURCES:
+        try:
+            bases.append(str(cfg.path(k).resolve().relative_to(root)))
+        except ValueError:                               # a source outside Aurora's root: its files come as external/
+            continue
+    bases += list(sys_backup.DIRS)
+    return any(rel.startswith(b.rstrip("/") + "/") for b in bases)
+
+
 def apply_parts(cfg, p: dict, parts: tuple[str, ...], users: tuple[str, ...] = ()) -> None:
     """Only some parts back; the rest of this installation is not touched. File by file: what a part holds here today
     goes aside, whole, so that a shard of today never stays next to a registry of the backup. Any failure puts all back
@@ -289,6 +308,9 @@ def apply_parts(cfg, p: dict, parts: tuple[str, ...], users: tuple[str, ...] = (
                 continue
             # the code wins: only the plugins Aurora built that are missing here
             if rel.startswith(plugins_rel + "/") and Path(rel).parts[len(Path(plugins_rel).parts)] in plugins_here:
+                continue
+            if not covered(cfg, root, rel):            # C804: only what the backup itself takes, never the owner's
+                print(f"    refused, not a path the backup keeps: {rel[:120]}")
                 continue
             move(src, root / rel)
         for (k, n), fn in sorted(sys_formats.MIGRATE.items()):

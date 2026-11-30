@@ -26,9 +26,20 @@ from pathlib import Path
 
 from . import sys_config, sys_log
 
-NEVER_IMPORT = {"subprocess", "socket", "ctypes", "multiprocessing", "pty", "signal", "importlib", "shutil", "pickle",
-                "marshal", "code", "codeop", "runpy", "sys", "builtins"}
-NEVER_CALL = ("eval", "exec", "compile", "__import__", "open", "getattr", "setattr", "globals", "vars")
+# C801 (audit 1 Dec): an allow list, not a deny list — what an update may newly import (pure data and text work)
+SAFE_IMPORTS = {"json", "re", "datetime", "time", "math", "statistics", "collections", "itertools", "functools", "html",
+                "textwrap", "string", "unicodedata", "hashlib", "base64", "urllib.parse", "dataclasses", "typing",
+                "decimal", "fractions", "difflib", "zoneinfo", "calendar", "enum", "uuid", "copy", "bisect", "heapq",
+                "operator", "email.utils"}
+# names and attributes new code may use only where the old tool already did (programs, files, the network, the
+# interpreter's own doors); every dunder is refused outright
+DANGER = {"os", "posix", "nt", "sys", "builtins", "eval", "exec", "compile", "open", "getattr", "setattr", "delattr",
+          "globals", "locals", "vars", "breakpoint", "input", "system", "popen", "fork", "forkpty", "urlopen",
+          "urlretrieve", "Request", "HTTPConnection", "HTTPSConnection", "socket", "create_connection", "subprocess",
+          "Popen", "ctypes", "importlib", "environ", "getenv", "putenv", "unlink", "remove", "rmdir", "rename",
+          "chmod", "chown", "write_text", "write_bytes", "mkdir", "makedirs", "symlink_to", "rmtree", "kill",
+          "io", "pathlib", "Path", "shutil", "tempfile", "pickle", "marshal", "signal", "asyncio", "threading"}
+DANGER_PREFIX = ("spawn", "exec", "popen", "fork")
 SYS_UPDATE = ("You are Aurora's forge. A tool of a plugin that exists does not do enough for a NEED. Rewrite THAT TOOL "
               "only, keeping its name, its @server.tool() decorator and its arguments (you may add arguments with "
               "defaults); you may add helper functions or constants with NEW names and imports from Python's standard "
@@ -69,8 +80,39 @@ def _mods(src: str) -> set[str]:
     return out
 
 
-def _calls(src: str) -> set[str]:
-    return {n.func.id for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+def _idents(node) -> set[str]:
+    """Every name and attribute a piece of code touches (and string keys of a subscript: __builtins__["ev"+"al"])."""
+    out = set()
+    for n in ast.walk(node):
+        if isinstance(n, ast.Name):
+            out.add(n.id)
+        elif isinstance(n, ast.Attribute):
+            out.add(n.attr)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            out |= {(a.asname or a.name).split(".")[0] for a in n.names}
+    return out
+
+
+def _bound(n) -> set[str]:
+    """The top-level names a statement binds."""
+    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return {n.name}
+    if isinstance(n, (ast.Import, ast.ImportFrom)):
+        return {(a.asname or a.name).split(".")[0] for a in n.names}
+    return {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
+
+
+def _literal(node) -> bool:
+    try:
+        ast.literal_eval(node)
+        return True
+    except (ValueError, TypeError, SyntaxError, RecursionError):
+        return False
+
+
+def _dangerous(names: set[str], allowed: set[str]) -> list[str]:
+    return sorted(x for x in names - allowed
+                  if x in DANGER or x.startswith(DANGER_PREFIX) or (x.startswith("__") and x.endswith("__")))
 
 
 def _start(n) -> int:
@@ -155,12 +197,36 @@ def check(old: str, new: str, tool: str) -> list[str]:
            if not (isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == tool)):
         errs.append("code outside the tool changed or went away: only new helpers and imports may be added")
     for m in sorted(_mods(new) - _mods(old)):
-        root = m.split(".")[0]
-        if root in NEVER_IMPORT or root not in sys.stdlib_module_names:
-            errs.append(f"import {m}: only the standard library, never what runs programs or opens sockets")
-    before = _calls(old)
-    if bad := sorted({c for c in _calls(new) if c in NEVER_CALL and c not in before}):
-        errs.append(f"{', '.join(bad)}(): not in an update")
+        if m not in SAFE_IMPORTS:
+            errs.append(f"import {m}: an update may add only {', '.join(sorted(SAFE_IMPORTS))}")
+    old_body = {ast.dump(n) for n in ast.parse(old).body}
+    added = [n for n in new_tree.body if ast.dump(n) not in old_body]
+    taken = _names(old) | {b for n in ast.parse(old).body if isinstance(n, (ast.Import, ast.ImportFrom)) for b in _bound(n)}
+    was = set().union(*[_idents(n) for n in ast.parse(old).body
+                        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == tool])
+    for n in added:
+        # C801: nothing new runs at import — a function, an import, or a constant; and a helper has no decorator
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if n.name == tool:
+                if [ast.dump(d) for d in n.decorator_list] != [ast.dump(d) for d in ot[tool].decorator_list]:
+                    errs.append(f"{tool}: its decorator must stay {', '.join(ast.unparse(d) for d in ot[tool].decorator_list)}")
+            elif n.decorator_list:
+                errs.append(f"{n.name}: a new helper takes no decorator")
+            if not all(_literal(d) for d in n.args.defaults + [d for d in n.args.kw_defaults if d is not None]):
+                errs.append(f"{n.name}: a default argument must be a plain value (it runs at import)")
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            pass
+        elif isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None and _literal(n.value):
+            pass
+        else:
+            errs.append(f"line {getattr(n, 'lineno', '?')}: only functions, imports and constants may be added at "
+                        "the top (nothing may run when the plugin starts)")
+        # C802: a new name never rebinds one the plugin has (the other tools would call the new code)
+        if clash := sorted((_bound(n) & taken) - {tool}):
+            errs.append(f"{', '.join(clash)}: a name the plugin has already — a new helper needs a new name")
+        # C801: programs, files, the network and the interpreter's doors only where the old tool already used them
+        if bad := _dangerous(_idents(n), was):
+            errs.append(f"{', '.join(bad)}: not in an update unless the tool used it already")
     if "server.run(" not in new:
         errs.append('server.py must still end with server.run("stdio")')
     return errs
@@ -176,10 +242,20 @@ def _stage_root(cfg: sys_config.Config) -> Path:
     return _dir(cfg) / "stage"
 
 
+def stage_manifest(manifest: dict) -> dict:
+    """C800 (audit 1 Dec): the copy not yet approved starts with none of the plugin's settings, sealed keys, network
+    or writable folders — an owner's plugin would have handed all of them to code the model wrote."""
+    sb = {k: v for k, v in (manifest.get("sandbox") or {}).items() if k not in ("write", "devices")}
+    return {**manifest, "hosts": [], "env": [], "env_as": {}, "seal_keys": [], "requires": [],
+            "sandbox": {**sb, "network": False}}
+
+
 def started(host, manifest: dict, stage: Path, want: set[str]) -> list[str]:
     """The updated copy starts in the cage (no public host) and lists the same tools."""
     from .plg_host import Plugin
-    p = Plugin(manifest["name"], stage, {**manifest, "hosts": []})
+    if not host.cfg["AURORA_PLUGIN_SANDBOX"]:
+        return ["the cage is off: code not yet approved is never started outside it"]
+    p = Plugin(manifest["name"], stage, stage_manifest(manifest))
 
     async def tools(session):
         return await session.list_tools()
@@ -232,6 +308,7 @@ def build(cfg: sys_config.Config, llm, host, req: dict, emit, plugin: str, tool:
                  "ok" if not errors else "; ".join(errors)[:300])
         if not errors:
             return {"ok": True, "stage": str(stage), "diff": diff(old, new, plugin), "errors": [],
+                    "base": hashlib.sha256(old.encode("utf-8")).hexdigest(),     # C803: the file the diff is of
                     "manifest": p.manifest, "plugin": plugin, "tool": tool}
     return {"ok": False, "stage": None, "diff": "", "errors": errors, "manifest": p.manifest, "plugin": plugin,
             "tool": tool}
@@ -252,17 +329,21 @@ def _put(dest: Path, data: bytes) -> None:
         f.truncate()
 
 
-def apply(cfg: sys_config.Config, stage: str, plugin: str, expect: str) -> Path:
-    """The approved update goes live: only server.py, the old one kept. `expect`: the digest the owner approved."""
-    if digest(stage) != expect:
+def apply(cfg: sys_config.Config, stage: str, plugin: str, expect: str, base: str | None) -> Path:
+    """The approved update goes live: only server.py, the old one kept. `expect`: the digest the owner approved;
+    `base`: the digest of the live file the diff was made from (C803: changed since → the diff is not what was seen)."""
+    data = (Path(stage) / "server.py").read_bytes()      # C803: read once — the bytes checked are the bytes written
+    if hashlib.sha256(data).hexdigest() != expect:
         raise PermissionError(f"the update of {plugin} changed after it was proposed: not applied (forge it again)")
     dest = cfg.path("AURORA_PLUGINS_DIR") / plugin / "server.py"
     if not dest.is_file():
         raise FileNotFoundError(f"plugin {plugin} is not there any more")
+    if not base or hashlib.sha256(dest.read_bytes()).hexdigest() != base:
+        raise PermissionError(f"{plugin}/server.py changed since the update was proposed: not applied (forge it again)")
     keep = versions(cfg, plugin) / time.strftime("%Y%m%d-%H%M%S")
     keep.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(dest, keep / "server.py")
-    _put(dest, (Path(stage) / "server.py").read_bytes())
+    _put(dest, data)
     st = Path(stage)
     shutil.rmtree(st.parent if st.parent.parent == _stage_root(cfg) else st, ignore_errors=True)
     return keep / "server.py"

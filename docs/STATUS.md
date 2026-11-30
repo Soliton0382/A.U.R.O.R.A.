@@ -1,6 +1,6 @@
 # Status — work in progress
 
-Updated at every validated change (last: 2026-11-27; audited against the code on 2026-10-28). Details: BUGS.md (issues, 1 open / 789 closed),
+Updated at every validated change (last: 2026-11-27; audited against the code on 2026-10-28). Details: BUGS.md (issues, 5 open / 804 closed),
 MANUAL_TESTS.md (what the owner checks by hand),
 TESTS.md (tests and live checks), MEASUREMENTS.md (numbers), MODULE_MAP.md (who does what),
 SECURITY.md (encryption, ethics, AI Act), COMPATIBILITY.md (tested stack), ECOSYSTEM.md (design and decisions).
@@ -189,9 +189,9 @@ SECURITY.md (encryption, ethics, AI Act), COMPATIBILITY.md (tested stack), ECOSY
 
 The partial and missing items, checked against the code: ROADMAP.md, first section. The owner's checks: MANUAL_TESTS.md.
 
-## Open bugs (0)
+## Open bugs (5)
 
-C406 (the alerts that learn) closed 23 Nov by the owner's decision at about 4 loud incidents a day against a target of 3 (M325); C526 closed. C463 and C520 (the tunnel on the owner's login) closed 9 Nov; C521-C523 found by the security
+C795 (the backup's weekly library, until a week of nights is read). C815–C818 from the security audit of 1 Dec (M375): the signed-plugin guarantee against a compromised service account, user addresses resolved again after their check, the status folder hidden by a list, and the low ones; fixed the same day C800–C814 (the forge's update checks, the restore's paths, root's refusal before any import, PROTECTED wider, the weather feed, Aurora Desktop's launch arguments and a password field focused at start, the plugins' compiled files, devices and cage). Earlier: C406 (the alerts that learn) closed 23 Nov by the owner's decision at about 4 loud incidents a day against a target of 3 (M325); C526 closed. C463 and C520 (the tunnel on the owner's login) closed 9 Nov; C521-C523 found by the security
 audit of 9 Nov and fixed (the tunnel installer's links, a forged UPS «FSD», a refused power-off). Closed 4-5 Nov: C499-C510 (first night after them, 5-6 Nov: 0 watcher stops, 0 camera passwords in the logs, backup ok, a forged read-only plugin with no private names; self-repair's sandbox, a camera's password in a log, a forged plugin's false zero; M287-M289). Closed 3 Nov: C480 (a routine's sealed files), C484 (closed by the owner, not seen again), C485 (the
 wildcard certificate's request). C390 (the reasoner's night crashes) closed on
 30 Oct after a week without one; C462 (the swap file) the same day. Details in BUGS.md.

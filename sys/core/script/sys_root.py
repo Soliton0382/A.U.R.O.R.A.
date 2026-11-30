@@ -76,6 +76,10 @@ if __name__ == "__main__" and not HERE.is_relative_to(LIB):
     # for only under a folder of root's (nobody else writes /usr/local/lib), and none is written.
     sys.dont_write_bytecode = True
     sys.pycache_prefix = f"{LIB}.pycache"
+# C805 (audit 1 Dec): the refusal before any import of Aurora's package — run by root from the writable tree, the
+# import itself already ran code the services' account can write (the refusal in main() came after it)
+if __name__ == "__main__" and SHIM.exists() and not HERE.is_relative_to(LIB) and os.geteuid() == 0:
+    die("usa: sudo aurora-root … — questa copia sta nella cartella che i servizi possono scrivere")
 os.environ["INSTALL_ROOT"] = str(REPO)                 # sys_config: the installation's data, never its code
 os.environ.setdefault("AURORA_ENV_FILE", str(REPO / ".env"))
 os.environ["AURORA_ROOT_LAUNCHER"] = "1"              # sys_ethics_sign: called from here, not run by hand

@@ -49,7 +49,14 @@ PROTECTED = ("sys/core/ethics/CODE.md", "sys/core/aurora/sys_ethics.py", "sys/co
              "sys/core/script/sys_root.py", "sys/core/script/sys_ethics_sign.py", "sys/core/script/sys_root_sync.py",
              "sys/core/script/sys_key_seal.py", "sys/core/script/sys_install_services.py",
              "sys/core/script/sys_nas_mount.py", "sys/core/script/sys_backup_retime.py", "sys/core/script/sys_cert_perms.py",
-             "sys/core/script/sys_restore.py", "sys/core/script/sys_env_sync.py")
+             "sys/core/script/sys_restore.py", "sys/core/script/sys_env_sync.py",
+             # C806 (audit 1 Dec): the seal, the backup's cipher, the masker, plugins' access, the API's access map,
+             # and every other script root keeps in its copy (LIB_SCRIPTS) — never a self-change, a 🔒 at signing
+             "sys/core/aurora/sys_seal.py", "sys/core/aurora/sys_backup_crypto.py", "sys/core/aurora/sec_mask.py",
+             "sys/core/aurora/plg_access.py", "sys/core/aurora/api/access.py",
+             "sys/core/script/sys_root_desk.py", "sys/core/script/sys_root_evidentia.py",
+             "sys/core/script/sys_root_evidentia_nas.py", "sys/core/script/sys_service_account.py",
+             "sys/core/script/sys_nvidia.sh", "sys/core/script/shadow_seed.py")
 MANIFEST = "sys/core/ethics/MANIFEST.json"
 FORBIDDEN = {"offensive_scan", "exploit", "denial_of_service", "person_lookup", "person_tracking",
              "credential_attack", "malware", "unauthorized_access", "impersonation"}

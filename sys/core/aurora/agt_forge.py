@@ -416,6 +416,7 @@ def build(cfg: sys_config.Config, llm, host, req: dict, emit, masker=None, judge
     ask = f"MISSING CAPABILITY: {req['need']}\nWHY: {req['why']}\n\nDATA PLACES:\n{data_places(cfg)}"
     if masker:                                           # C425: the request and the places (usr/<name>) masked too
         ask = masker(ask)
+        tools = masker(tools)                            # C814: the plugins' own descriptions too (a private one's)
     raw = llm.complete(SYS_LOOK, ask, 200).answer
     m = re.search(r"\[.*\]", raw, re.S)
     try:

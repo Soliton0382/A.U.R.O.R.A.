@@ -546,3 +546,29 @@ closed on 29 Nov: C778 (a private person's label in 💰 an HMAC with the archiv
 word order), C779 (an old «plugin:fem» rule no longer read as the Projects feature's). C783, found then: the real
 archive's names in published tests, replaced, and a guard over every public text file. Also 29 Nov: C785 (Evidentia's restore now checks every blob against its id, as Aurora's), C786 (the owner's own object names kept out of a measure and a test), and C745 measured on a real Qt program (M364): Qt keeps sending a password field's characters even after the recorder stops asking — still stored nowhere; left open for the owner's choice. 30 Nov: the owner's option A (Qt never asked for its typing) measured 0/25 characters reaching the recorder (M366) but broke the learning of Kate and KCalc on the bench (0/15, C789, M367): kept off. The owner's decision: the choice left to the person — the app warns, the moment a protected field of a Qt program takes the focus, that its characters reach accessibility listeners and advises against going on; Aurora still stores none (0/25). The bench's replay (30 Nov, C790) now also listens to «showing» events: on the bench's own accessibility bus only (the guard refuses the real session), and it keeps only popup menus of the programs the task started. Beside each draft (C792) a «.conti.json» (0600, never backed up, taken away with the draft) holds numbers only: counters, events by kind and by window kind — no name, text, id or path (tested); since C792 also the recorder's maximum lag and the D-Bus error names of failed questions (a failed question is never cached since C792d, so it is asked again — still read-only). C791: the bench's replay may press Down and Right inside KDE's main menu, only with the real keys a bench job asks for, never on the owner's desktop, an error name holding a «/» dropped. Checked and sound by the reviewers: the formula's words, project names, the SVG and markdown (no
 script), the web UI's DOM (text only), SQL (parameters), the agent's last call goes through the same gates as any call.
+
+## The security audit of 1 Dec (after N157 stage 1 and N175; M375, C800–C818)
+
+Five reviewers, each given one part of the code and not my conclusions (read only): the forge and its approvals; the
+plugins' cage and host; Aurora Desktop and root's verifier; the HTTP API; root's launcher, the units and the backup.
+Each finding was checked on the code before becoming a row of BUGS. Fixed the same day: the forge's update of an
+existing plugin (N175) — its copy not yet approved starts with nothing of the plugin's (no settings, keys, network,
+writable folder) and never with the cage off (C800); what an update may add is an allow list, and programs, files, the
+network and the interpreter's doors only where the old tool used them, nothing run at import (C801); no new name
+rebinds an old one (C802); applied only onto the very file the diff was made from (C803). A restore puts back only the
+paths the backup takes, never the owner's .venv, install.sh or publish.sh (C804). Root refuses Aurora's folder before
+importing anything of it (C805). PROTECTED now covers the seal, the backup's cipher, the masker, plugins' access, the
+API's access map and every script root keeps (C806). The weather plugin's feed, a user's setting, goes through
+net_public (C807). Aurora Desktop never keeps a launch argument other than a bare flag (C808) and pauses a password
+field already focused at start (C809). A plugin never runs a compiled file of the tree (C810); a forged plugin gets no
+devices and never runs without its cage (C811); the plugins' bin checks the name it restores (C812); facebook's
+redirects only from facebook.com, no name patterns (C813); a new plugin's cloud writer sees the plugins' descriptions
+masked (C814). Left open, for the full audit (N176): C815 (against a compromised service account, which writes the code
+by design, the «signed plugin» and «forged = approved» guarantees are weaker than they read: the approved manifest is
+not pinned), C816 (user addresses resolved again after their check), C817 (the status folder hidden by a list), C818
+(the low ones). Checked and sound by the reviewers: every one of the API's 542 routes checks a credential, constant-time
+key compares, no CORS, the approval card's text (textContent), the decision held by the admin, an owner plugin updated
+stays off until signed, the proxy resolving once and connecting to the checked address, the backup's AES-GCM framing,
+root running only signed bytes, the polkit rule naming its units one by one, the bench never on the real session.
+The verifier's points that matter only once its root socket exists (path-like text values, the class read from the
+keys too, opening with O_NOFOLLOW from the allowed folder's descriptor, the daily cap kept on disk) go into N157 stage 2.

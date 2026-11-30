@@ -204,7 +204,14 @@ class PluginHost:
                 self._refused(p.name, "unsigned", "plugin %s: not loaded, not signed and not forged", p.name)
                 out.append(p)
                 continue
-            _REFUSED.difference_update({(p.name, why) for why in ("ethics", "outside", "unsigned")})   # loaded again
+            from . import plg_sandbox
+            if plg_sandbox.forged(p.manifest) and not self.cfg["AURORA_PLUGIN_SANDBOX"]:
+                # C811 (audit 1 Dec): a forged plugin is unsigned — its every limit is the cage's; no cage, no start
+                p.error = "a plugin Aurora made runs only in its cage: AURORA_PLUGIN_SANDBOX is off"
+                self._refused(p.name, "uncaged", "plugin %s: not loaded, forged and the cage off", p.name)
+                out.append(p)
+                continue
+            _REFUSED.difference_update({(p.name, why) for why in ("ethics", "outside", "unsigned", "uncaged")})   # loaded again
             if with_tools and p.enabled and not p.missing:
                 try:
                     p.tools = self._tools(p, mf.stat().st_mtime)
@@ -234,7 +241,10 @@ class PluginHost:
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", ""),
                "AURORA_ENV_FILE": str(self.cfg.env_file), "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
                "AURORA_PLUGIN": p.name,                 # its config is its user's filtered one, taken as it is (U3)
-               "AURORA_PLUGIN_USER": _plugin_user(self.cfg)}   # R15: whose work (Evidentia's archive)
+               "AURORA_PLUGIN_USER": _plugin_user(self.cfg),   # R15: whose work (Evidentia's archive)
+               # C810 (audit 1 Dec): never a compiled file of the tree (its __pycache__ is the services' to write, and
+               # the signature covers the sources): compiled in memory, as the services themselves do
+               "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": "/nonexistent/aurora-pycache"}
         from . import plg_sandbox
         # a plugin Aurora wrote herself (9 Nov): its own settings only (AURORA_<NAME>_…), never another's value
         if plg_sandbox.forged(p.manifest):           # nor a key of Aurora's core or another plugin (audit 9 Nov)

@@ -52,3 +52,15 @@ def test_errors_never_carry_the_coordinates(cfg, monkeypatch):
     with pytest.raises(Exception) as e:
         boom()
     assert "latitude" not in str(e.value) and "?…" in str(e.value)
+
+
+def test_c807_a_user_s_warnings_feed_never_reaches_this_machine_or_the_house(cfg, monkeypatch):
+    """C807 (audit 1 Dec): the feed is a user's own setting; the plugin has the host's network."""
+    import pytest
+    mod = load(cfg, monkeypatch)
+    for url in ("http://127.0.0.1:9700/v1/aurora/x", "http://192.168.1.1/", "http://[::1]/", "file:///etc/passwd"):
+        monkeypatch.setitem(mod.cfg.values, "AURORA_WEATHER_REGION", "x")
+        monkeypatch.setitem(mod.cfg.values, "AURORA_WEATHER_WARNINGS_FEED", url)
+        with pytest.raises(Exception) as e:
+            mod.official_alerts()
+        assert "ConnectError" not in type(e.value).__name__ and "KeyError" not in type(e.value).__name__, (url, e.value)

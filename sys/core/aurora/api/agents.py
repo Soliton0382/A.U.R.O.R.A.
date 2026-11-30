@@ -474,7 +474,7 @@ def decide(approval_id: str, decision: str) -> dict:
             elif item["kind"] == "plugin_update":           # N175: an existing plugin's tool improved, approved
                 from aurora import agt_forge, agt_forge_update
                 a = item["action"]
-                kept = agt_forge_update.apply(cfg, a["stage"], a["plugin"], a["hash"])
+                kept = agt_forge_update.apply(cfg, a["stage"], a["plugin"], a["hash"], a.get("base"))
                 agt_forge.update(cfg, a["request"], status="installed", plugin=a["plugin"], installed=time.time())
                 log.info("audit: plugin %s updated by the forge (%s), the old version in %s", a["plugin"], a["tool"],
                          kept.parent.name)

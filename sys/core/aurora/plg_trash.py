@@ -80,7 +80,10 @@ def restore(cfg: sys_config.Config, item: str) -> dict:
         name = json.loads((src / ".deleted.json").read_text(encoding="utf-8"))["name"]
     except (OSError, ValueError, KeyError):
         raise TrashError(_t(f"nel cestino non c'è «{item}»", f"«{item}» is not in the bin")) from None
-    dest = cfg.path("AURORA_PLUGINS_DIR") / name
+    from . import plg_contract
+    dest = cfg.path("AURORA_PLUGINS_DIR") / str(name)
+    if not isinstance(name, str) or not plg_contract.NAME.fullmatch(name) or dest.parent != cfg.path("AURORA_PLUGINS_DIR"):
+        raise TrashError(_t("nome del plugin nel cestino non valido", "not a valid plugin name in the bin"))   # C812
     if dest.exists():
         raise TrashError(_t(f"esiste già un plugin «{name}»: eliminalo prima, o rinominalo", f"a plugin «{name}» exists already: delete it first, or rename it"))
     (src / ".deleted.json").unlink()

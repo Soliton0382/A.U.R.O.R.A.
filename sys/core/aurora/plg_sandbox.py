@@ -258,7 +258,7 @@ def _others_hidden(cfg: sys_config.Config) -> list[str]:
 def _devices(manifest: dict) -> bool:
     """The host's devices only for a plugin that says it needs them (a camera, the GPU, sound): the others get a
     minimal /dev, no shared /dev/shm (C420)."""
-    return bool(manifest.get("sandbox", {}).get("devices"))
+    return not forged(manifest) and bool(manifest.get("sandbox", {}).get("devices"))   # C811: never a forged one's
 
 
 def wrap(cmd: list[str], folder: Path, manifest: dict, filtered_env: Path, cfg: sys_config.Config) -> list[str]:
