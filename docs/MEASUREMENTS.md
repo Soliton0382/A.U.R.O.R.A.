@@ -6282,3 +6282,26 @@ it (the library taken once more, its clock starts) and the nights after (expecte
 Same day, C794: no measurement beyond the unit tests (invented manifests: read only without network → «read»; a
 writing tool or a writable folder → «write_local»; network, unknown effects or none → «external»). Read in the code
 before the change: the approval's effect is read only by the approvals page (card style and label), not by any rule.
+
+## M372 — The owner's right-button teaching after C792d, replayed on the bench (C792f) (1 December 2026)
+
+The owner's teaching dolphin-0112-1 (Dolphin, right button on the empty space: Crea → Cartella, then Crea → File di
+testo), its counts only (numbers, no content) against PRED_C792d (99b80ef6, frozen 30 Nov): received 998, kept 962,
+«?» 0 (P1 ≤ 5 % ✅), failed questions 0 and lag 45 ms (P3 ✅), the draft with Shift+F10, «Crea», «Cartella...»,
+the name, Enter, then the same for «File di testo...» (P2 ✅). Replayed on the N152 virtual bench (lib_run, real
+keys, invented names in a bench folder), against frozen predictions:
+
+| run | folder | text file | where it stopped |
+|---|---|---|---|
+| the draft as written, 5 runs (PRED_C792e 1fbcc9d0) | 5/5 ✅ | 0/5 ❌ | step 7, «Crea» not found: the folder just made was selected, Shift+F10 opened its menu (`DolphinContextMenu`: «Apri cartella con», «Crea» with another id) |
+| with Esc before each Shift+F10, 5 runs (PRED_C792f c08dc031) | 5/5 ✅ | 5/5 ✅ | — |
+
+PRED_C792e's P2 (text file ≥ 4/5) failed and is retracted: the owner's mouse click on the empty space becomes a key
+that acts on the selection. The draft now writes Esc first when the menu shown is the empty space's. Not measured: a
+right-button menu on an item (no Esc written: not replayed), other programs' empty-space menus (the rule knows KDE's
+«Crea» only), the owner's own draft redrafted (drafts are not rebuilt from events: a new teaching, or Esc added by hand).
+
+Same day, the owner's request to rename a learning: no measurement beyond the unit test (invented drafts: the name typed
+becomes the title and, as a slug, the file's and id's name; the bench trials follow; a name another draft has, or one with
+no letter, changes nothing; a general procedure refused) and the window opened off screen (the button there, the list
+by the names given). Not measured: a rename done by the owner in the app.

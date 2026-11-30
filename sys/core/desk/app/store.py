@@ -223,6 +223,35 @@ def learned(general_root: Path) -> list:
     return out
 
 
+def rename_draft(draft: Path, typed: str) -> dict:
+    """A draft given another name (the owner, 1 Dec): the name typed becomes its title, its slug the file's and the id's
+    name; the files beside it follow. Checked as a new save first: on any error nothing changes. Never a general one."""
+    draft = draft.resolve()
+    if DRAFTS.resolve() not in draft.parents:
+        raise PermissionError("only the person's drafts can be renamed")
+    typed = " ".join(typed.split())[:80]
+    name = slug(typed)
+    if not name or not NAME.match(name):
+        return {"path": None, "errors": ["un nome con almeno una lettera o una cifra"]}
+    os_, program = draft.parent.parent.name, draft.parent.name
+    new = draft_path(os_, program, name)
+    if new.resolve() != draft and new.exists():
+        return {"path": None, "errors": [f"c'è già un apprendimento chiamato «{name}»"]}
+    proc = json.loads(draft.read_text(encoding="utf-8"))
+    loc = next(iter(proc.get("title") or {"it": ""}))
+    proc["title"] = {loc: typed}
+    res = save_draft(proc, os_, program, name, {})
+    if res["errors"]:
+        return {"path": None, "errors": res["errors"]}
+    if new.resolve() != draft:
+        for s in SIDE:
+            f = draft.with_name(draft.stem + s)
+            if f.exists():
+                f.rename(new.with_name(name + s))
+        draft.unlink()                                   # its content lives on under the new name, just written
+    return {"path": str(new), "errors": []}
+
+
 def remove_draft(draft: Path) -> Path:
     """Move a draft (and the files beside it) to «tolte»; never a general procedure, never a deletion."""
     draft = draft.resolve()

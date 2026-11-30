@@ -342,3 +342,17 @@ def test_c745_a_qt_password_field_taking_the_focus_makes_the_app_warn_once(tmp_p
             assert not warn.exists()                                      # once per recording
     src = (Path(__file__).resolve().parents[1] / "desk" / "app" / "aurora_desk.py").read_text(encoding="utf-8")
     assert "ti sconsiglio" in src and "a tuo rischio" in src and '"--warn", str(self.warn)' in src
+
+
+def test_c792f_the_empty_space_s_menu_clears_the_selection_first_an_item_s_menu_does_not():
+    """C792f (1 Dec, bench 0/5 → 5/5): a folder just made stays selected, so Shift+F10 opened the folder's menu, not the
+    empty space's the owner had shown; Esc first clears the selection. An item's own menu keeps its selection."""
+    def menu(crea_id):
+        steps, flags = [], []
+        pm = {"top": None, "opener": {"context": True, "view": None}, "closed": 1.0,
+              "ancestors": [{"role": "menu item", "id": "QApplication.DolphinContextMenu" + crea_id, "name": "Crea"}],
+              "item": {"role": "menu item", "id": "QApplication.DolphinContextMenu.QAction", "name": "File di testo..."}}
+        draft._emit_menu(pm, steps, "it", flags, "scrive in locale")
+        return [(s["do"], s.get("keys")) for s in steps]
+    assert menu(".new_menu")[:2] == [("key", "Esc"), ("key", "Shift+F10")]
+    assert menu(".DolphinNewFileMenu")[0] == ("key", "Shift+F10")

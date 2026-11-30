@@ -5,7 +5,8 @@ niente»): every procedure Aurora Desktop knows, readable before anyone says it 
 
 - the general library (signed with the code) and the person's drafts (not approved), each with its steps in plain
   words, its values, the day it was saved and every bench trial with its outcome;
-- «Esporta» saves a copy where the person chooses; «Togli» moves a draft into «tolte» (it can be put back), never a
+- «Rinomina» gives a draft another name (its title, its file and the files beside it); «Esporta» saves a copy where
+  the person chooses; «Togli» moves a draft into «tolte» (it can be put back), never a
   general procedure, never a deletion;
 - the files stay on this computer (~/.local/state/aurora-desk): nothing is sent anywhere."""
 from __future__ import annotations
@@ -15,10 +16,11 @@ import shutil
 from pathlib import Path
 
 from PyQt6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QMessageBox,
-                             QPushButton, QSplitter, QTextBrowser, QVBoxLayout)
+                             QInputDialog, QPushButton, QSplitter, QTextBrowser, QVBoxLayout)
 
 from desk.app import explain, store
 
+GENERIC_TITLE = "Bozza da una dimostrazione"           # what draft.py writes: the list shows the name given instead
 KIND_IT = {"generale": "libreria generale (firmata col codice)", "bozza": "tua bozza (non approvata)"}
 
 
@@ -60,11 +62,13 @@ class Learned(QDialog):
         lay.addWidget(split)
         row = QHBoxLayout()
         self.export_btn, self.remove_btn, close = QPushButton("Esporta…"), QPushButton("Togli"), QPushButton("Chiudi")
-        for b in (self.export_btn, self.remove_btn, close):
+        self.rename_btn = QPushButton("Rinomina…")
+        for b in (self.rename_btn, self.export_btn, self.remove_btn, close):
             row.addWidget(b)
         lay.addLayout(row)
         self.export_btn.clicked.connect(self.export)
         self.remove_btn.clicked.connect(self.remove)
+        self.rename_btn.clicked.connect(self.rename)
         close.clicked.connect(self.accept)
         self.list.currentItemChanged.connect(self.show_one)
         self.reload()
@@ -73,7 +77,8 @@ class Learned(QDialog):
         self.list.clear()
         self.entries = store.learned(self.general_root)
         for e in self.entries:
-            it = QListWidgetItem(f"{e['program']} — {e['title']}\n   {KIND_IT[e['kind']]}; {summary(e)}")
+            shown = e["path"].stem if e["kind"] == "bozza" and e["title"] == GENERIC_TITLE else e["title"]
+            it = QListWidgetItem(f"{e['program']} — {shown}\n   {KIND_IT[e['kind']]}; {summary(e)}")
             self.list.addItem(it)
         if self.entries:
             self.list.setCurrentRow(0)
@@ -81,6 +86,7 @@ class Learned(QDialog):
             self.text.setHtml("<p>Non ho ancora imparato niente. Premi «Mostrami» e fammi vedere come si fa.</p>")
             self.export_btn.setEnabled(False)
             self.remove_btn.setEnabled(False)
+            self.rename_btn.setEnabled(False)
 
     def current(self) -> dict | None:
         r = self.list.currentRow()
@@ -91,6 +97,7 @@ class Learned(QDialog):
         if e:
             self.text.setHtml(detail_html(e))
             self.remove_btn.setEnabled(e["kind"] == "bozza")
+            self.rename_btn.setEnabled(e["kind"] == "bozza")
             self.export_btn.setEnabled(True)
 
     def export(self) -> None:
@@ -110,3 +117,16 @@ class Learned(QDialog):
                                 "da dove la puoi rimettere.") == QMessageBox.StandardButton.Yes:
             store.remove_draft(e["path"])
             self.reload()
+
+    def rename(self) -> None:
+        e = self.current()
+        if not e or e["kind"] != "bozza":
+            return
+        typed, ok = QInputDialog.getText(self, "Rinomina", "Nuovo nome:", text=e["path"].stem)
+        if not ok or not typed.strip():
+            return
+        res = store.rename_draft(e["path"], typed)
+        if res["errors"]:
+            QMessageBox.warning(self, "Rinomina", "Non l'ho rinominata: " + "; ".join(res["errors"]))
+            return
+        self.reload()

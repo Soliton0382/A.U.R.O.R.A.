@@ -18,6 +18,7 @@ LONG_TEXT = 200         # bozza 8 §4: longer values become «ask each time», n
 NOISY = re.compile(r"(QMLTYPE_|_QML_\d)")
 GENERIC = re.compile(r"\.Q[A-Z]\w*$")                 # an id ending in a bare Qt class name
 KDE_MAIN_MENU = re.compile(r"\.mainToolBar\.QToolButton$")  # C791: KDE's «Apri menu» (bench: no action, F10 3/3)
+VIEW_MENU_ITEM = re.compile(r"\.new_menu$")   # C792f: KDE's «Crea» of the empty space's menu (an item's menu has its own)
 
 
 def id_end(full: str) -> str:
@@ -259,6 +260,10 @@ def _emit_menu(pm: dict, steps: list, loc: str, flags: list, cls_write: str) -> 
         if pm["opener"].get("view") is not None:          # the focus put there first, then the key
             step["target"], f0 = target(pm["opener"]["view"], loc)
             flags.extend(f0)
+        if any(VIEW_MENU_ITEM.search(a.get("id") or "") for a in pm.get("ancestors", []) + [pm["item"]]):
+            # C792f: the empty space's menu; Shift+F10 opens the selected item's (a folder just made stays selected)
+            steps.append({k: v for k, v in step.items() if k != "keys"} | {
+                "keys": "Esc", "_flag": "tolgo la selezione con Esc: il menu che mi hai mostrato è quello dello spazio vuoto"})
         steps.append({**step,
                       "_flag": "menu contestuale (tasto destro): lo apro con Shift+F10 dove è il fuoco — "
                                "su uno spazio vuoto, non su un elemento selezionato"})

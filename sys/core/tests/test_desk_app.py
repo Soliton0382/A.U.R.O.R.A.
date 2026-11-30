@@ -289,3 +289,23 @@ def test_web_permissions_use_the_new_signal_and_notifications_reach_the_desktop(
     p = Perm("http://127.0.0.1:9700/", P.PermissionType.Geolocation)
     web.Page._permission_new(page, p)
     assert p.said == "deny"                                   # not in the list: denied
+
+
+def test_a_draft_renamed_keeps_its_files_beside_and_a_name_taken_is_refused(home):
+    """The owner (1 Dec): «sarebbe carino poter rinominare gli apprendimenti». The name typed becomes the title, its
+    slug the file's; the side files follow; another draft's name or a name with no letter changes nothing."""
+    d = draft.build(FX["C"], {"name": "kcalc", "exe": "/usr/bin/kcalc", "version": "4:25.12"}, network=False)
+    p = Path(store.save_draft(d["procedure"], "linux", "kcalc", "somma-1", {})["path"])
+    store.record_trial(p, True, [{"ok": True}])
+    other = Path(store.save_draft(d["procedure"], "linux", "kcalc", "altra", {})["path"])
+    res = store.rename_draft(p, "Somma di due numeri")
+    new = Path(res["path"])
+    assert res["errors"] == [] and new.name == "somma-di-due-numeri.json" and not p.exists()
+    proc = json.loads(new.read_text())
+    assert proc["title"] == {"it": "Somma di due numeri"} and proc["id"] == "per:linux/kcalc/somma-di-due-numeri"
+    assert new.with_name("somma-di-due-numeri.prove.json").exists()
+    assert store.rename_draft(new, "altra")["errors"] and new.exists() and other.exists()
+    assert store.rename_draft(new, "!!!")["errors"] and new.exists()
+    general = Path(__file__).resolve().parents[1] / "desk" / "library" / "linux" / "kcalc" / "calcola.json"
+    with pytest.raises(PermissionError):
+        store.rename_draft(general, "x")
