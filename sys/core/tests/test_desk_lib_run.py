@@ -66,3 +66,35 @@ def test_c790_only_popups_of_the_task_are_kept(monkeypatch):
     assert t.popups == {}
     t._on_showing(Ev(Node("popup menu", "QApplication.QMenu", pid=7, path="/z"), 1))
     assert list(t.popups) == [(7, "/z")]
+
+
+def test_c791_a_submenu_of_kde_s_main_menu_is_opened_by_keys_counting_only_enabled_items(monkeypatch):
+    """C791 (30 Nov, bench): Dolphin fills «Crea»'s submenu only when really shown; ShowMenu left it empty (0/3),
+    Down to the item and Right opened it (3/3; D1 Dolphin 5/5). Qt skips disabled items and separators."""
+    from gi.repository import Atspi
+    monkeypatch.setattr(a11y, "apps", lambda: [])
+    on = {Atspi.StateType.ENABLED, Atspi.StateType.VISIBLE}
+
+    class St:
+        def __init__(self, s):
+            self.s = s
+
+        def contains(self, x):
+            return x in self.s
+    taps = []
+    monkeypatch.setitem(lib_run.KEYS, "kb", type("Kb", (), {"tap": lambda self, *k: taps.append(k)})())
+    monkeypatch.setattr(lib_run.time, "sleep", lambda s: None)
+    kids = [Node("menu item", "a.undo", "Annulla"), Node("separator"), Node("menu item", "a.find", "Filtro"),
+            Node("menu item", "QApplication.Main#1.QMenuBar.file.file.new_menu", "Crea")]
+    states = [set(), on, on, on]
+    for n, s in zip(kids, states):
+        n.get_state_set = (lambda s=s: St(s))
+    menu = Node("popup menu", "QApplication.QMenu", "Prog", kids)
+    rec = {}
+    lib_run.act(kids[3], {"do": "open_menu"}, {}, rec, menu)
+    assert taps == [("Down",), ("Down",), ("Right",)] and rec["via"].startswith("keys")
+    taps.clear()                                                          # another popup: its own action, no keys
+    other = Node("popup menu", "QApplication.ContextMenu", "Prog", kids)
+    monkeypatch.setattr(lib_run.a11y, "do_action", lambda n, names: "ShowMenu")
+    lib_run.act(kids[3], {"do": "open_menu"}, {}, rec, other)
+    assert taps == [] and rec["via"] == "ShowMenu"

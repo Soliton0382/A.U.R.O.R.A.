@@ -17,6 +17,7 @@ RUN_GAP_S = 0.35        # a whole-field replacement after this pause is the prog
 LONG_TEXT = 200         # bozza 8 §4: longer values become «ask each time», never an example
 NOISY = re.compile(r"(QMLTYPE_|_QML_\d)")
 GENERIC = re.compile(r"\.Q[A-Z]\w*$")                 # an id ending in a bare Qt class name
+KDE_MAIN_MENU = re.compile(r"\.mainToolBar\.QToolButton$")  # C791: KDE's «Apri menu» (bench: no action, F10 3/3)
 
 
 def id_end(full: str) -> str:
@@ -153,7 +154,8 @@ def build(events: list, program: dict, loc: str = "it", network: bool = True, la
                                                                    "table cell"):
                 last_view = ev                           # C789: where a context menu is opened from
             continue
-        if ev["role"] in ("button menu", "push button menu") and kind == "Object:PropertyChange":
+        if (ev["role"] in ("button menu", "push button menu") or (ev["role"] == "button" and KDE_MAIN_MENU.search(
+                ev.get("id") or ""))) and kind == "Object:PropertyChange":   # C791: KDE's «Apri menu» is a plain button
             if ev.get("top_role") != "popup menu":       # C789: Dolphin's «Altro» lives inside its context menu
                 last_button = ev
             continue
@@ -260,7 +262,10 @@ def _emit_menu(pm: dict, steps: list, loc: str, flags: list, cls_write: str) -> 
         steps.append({**step,
                       "_flag": "menu contestuale (tasto destro): lo apro con Shift+F10 dove è il fuoco — "
                                "su uno spazio vuoto, non su un elemento selezionato"})
-    elif pm.get("opener") is not None:                   # a menu button (Dolphin's «Apri menu», opened by F10)
+    elif KDE_MAIN_MENU.search((pm.get("opener") or {}).get("id") or ""):   # C791: no action on it, F10 opens it
+        steps.append({"do": "key", "keys": "F10", "class": cls_write, "_t": pm["closed"],
+                      "_flag": "menu «Apri menu» della barra degli strumenti: lo apro con F10, il tasto di KDE"})
+    elif pm.get("opener") is not None:                   # a menu button (opened by its ShowMenu action)
         op, f1 = target(pm["opener"], loc)
         flags.extend(f1)
         steps.append({"do": "open_menu", "target": op, "class": "legge", "_t": pm["closed"]})

@@ -22,6 +22,7 @@ from desk.bench import a11y, bench as benchmod, guard  # noqa: E402
 LOCALES = {"it": "it_IT.UTF-8", "en": "C.UTF-8"}
 KEYS = {}              # input by real keys (portal + libei, ei_input.py) when a job asks for it: {"kb": Keyboard}
 SETTLE = 0.25          # s after each action: the program handles it asynchronously (KCalc read 12+3 without it)
+KDE_MAIN_MENU = "QApplication.QMenu"   # C791: KDE's main menu (F10), a popup with no parent widget
 CONTEXT_KEYS = ("Shift+F10", "Menu")   # the keys that open a right-button menu (draft.py writes Shift+F10)
 VIEW_ROLES = ("list", "table", "tree", "tree table", "layered pane")
 
@@ -106,6 +107,7 @@ class Task:
         # is never listed under its application's root, not even by GetChildren on D-Bus (measured, 0/5): it is
         # announced only by its «showing» event. Those popups are kept here and walked as roots of their own.
         self.popups = {}
+        self.found_in = None     # C791: the announced popup the last item found hangs right under
         self._listener = None
         try:
             if not listen:
@@ -161,8 +163,9 @@ class Task:
             # QAction shared with the menu bar (Dolphin's «Crea» in the right-button menu) takes its SHOWING state
             # from the menu bar's copy (measured, C790)
             shown = id(app) in popups
-            for _, n in a11y.walk(app, limit=20000):
+            for d, n in a11y.walk(app, limit=20000):
                 if matches(n, t, loc, params) and (shown or showing(n) or t.get("offscreen_ok")):
+                    self.found_in = app if shown and d == 1 else None    # C791: the item's own announced popup
                     return n
         return None
 
@@ -204,9 +207,39 @@ def _press(node, do: str) -> str:
     return got
 
 
-def act(node, step: dict, params: dict, rec: dict) -> None:
+def _keys_to_submenu(node, menu) -> bool:
+    """C791: an item of KDE's main menu (F10) whose submenu Qt fills only when really shown (Dolphin's «Crea»):
+    ShowMenu leaves it empty (bench 0/3, and Right after it 0/3); Down to the item, then Right, opens it (3/3).
+    Qt skips disabled items, so only the enabled, visible ones before it are counted."""
+    from gi.repository import Atspi
+    if not KEYS.get("kb") or menu is None or ident(menu) != KDE_MAIN_MENU or _safe(node.get_role_name) != "menu item":
+        return False
+    # the item's own index is its menu-bar copy's (a shared QAction): it is found among the menu's children instead
+    me, k = (ident(node), _safe(node.get_name)), 0
+    for c in range(_safe(menu.get_child_count, 0)):
+        ch = _safe(lambda: menu.get_child_at_index(c), None)
+        if ch is None:
+            continue
+        if (ident(ch), _safe(ch.get_name)) == me:
+            break
+        st = _safe(ch.get_state_set, None)
+        if st is not None and _safe(ch.get_role_name) == "menu item" and st.contains(Atspi.StateType.ENABLED) \
+                and st.contains(Atspi.StateType.VISIBLE):
+            k += 1
+    else:
+        return False
+    for _ in range(k + 1):
+        KEYS["kb"].tap("Down")
+        time.sleep(0.1)
+    KEYS["kb"].tap("Right")
+    return True
+
+
+def act(node, step: dict, params: dict, rec: dict, menu=None) -> None:
     do = step["do"]
-    if do in ("press", "open_menu"):
+    if do == "open_menu" and _keys_to_submenu(node, menu):
+        rec["via"] = "keys (Down, Right)"
+    elif do in ("press", "open_menu"):
         try:
             got = _press(node, do)
         except Exception as e:                          # noqa: BLE001
@@ -331,7 +364,7 @@ def run_one(b, proc: dict, params: dict, loc: str, work: Path) -> dict:
                     node = task.wait(st["target"], loc, params, tmo)
                     if node is None:
                         raise RuntimeError("target not found")
-                act(node, st, params, rec)
+                act(node, st, params, rec, getattr(task, "found_in", None))
                 if st["do"] in ("press", "open_menu", "type", "key"):
                     time.sleep(SETTLE)
                 ex = st.get("expect") or {}

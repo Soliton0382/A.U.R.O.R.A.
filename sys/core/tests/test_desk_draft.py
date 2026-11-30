@@ -111,12 +111,25 @@ def test_dolphin_menu_button_submenu_dialog_and_enter():
     d = draft.build(ev, DOLPHIN, network=False)
     st = [(s["do"], s.get("target", {}).get("name", {}).get("it") or s.get("target", {}).get("id_end", "")
            or s.get("keys")) for s in d["procedure"]["steps"]]
-    assert st[0] == ("open_menu", "Apri menu")               # the menu button touched right before the popup
+    assert st[0] == ("key", "F10")                          # C791: KDE's «Apri menu» has no action; F10 opens it
+    assert any("F10" in f for f in d["flags"])
     assert st[1] == ("open_menu", "Crea") and d["procedure"]["steps"][1]["target"]["id_end"] == ".new_menu"
     assert st[2] == ("press", "Cartella...")
     assert st[3][0] == "type" and d["examples"] == {"p1": "Ricette"}     # not the dialog's own «Nuova cartella»
     assert st[4] == ("key", "Enter") and any("dialogo chiuso" in f for f in d["flags"])
     assert d["procedure"]["program"]["launch"]["args"] == ["--new-window", "{f1}"]
+
+
+def test_c791_kde_main_menu_button_reported_as_a_plain_button_opens_by_f10():
+    """C791 (30 Nov, bench): Qt reports Dolphin's «Apri menu» as a plain «button» with no action (grab_focus refused,
+    Space/Enter 0/3, F10 3/3). Its name change right before the popup makes it the opener; the draft writes F10."""
+    ev = json.loads((Path(__file__).parent / "data" / "desk_demo_dolphin.json").read_text(encoding="utf-8"))
+    ev = [dict(e, role="button") if e.get("role") == "button menu" else e for e in ev]
+    st = draft.build(ev, DOLPHIN, network=False)["procedure"]["steps"]
+    assert (st[0]["do"], st[0].get("keys")) == ("key", "F10") and "target" not in st[0]
+    assert st[1]["do"] == "open_menu" and st[1]["target"]["id_end"] == ".new_menu"
+    cl = library_check.CLASSES
+    assert cl.index(st[0]["class"]) >= cl.index(library_check.computed_class(st[0], False))   # not refused by the check
 
 
 def test_a_protected_field_leaves_only_a_note():

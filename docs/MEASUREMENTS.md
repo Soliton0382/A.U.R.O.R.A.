@@ -6233,3 +6233,20 @@ Not measured: whether the owner's «?» come from the lag (the new lag counter w
 | kept by window kind | frame 113, popup menu 89, dialog 140 |
 
 One error and 615 «?» with a 40 ms lag: the lag hypothesis (C792b) is retracted; a failed question was cached and hid every event below that object. Fixed: failures are never cached (unit test; it fails with the old line). Not measured: the owner's next teaching with the fix (P1 «?» ≤ 5 % of received, P2 a press on «Crea» or its submenu), why the draft pressed «Apri cartella con».
+
+## M370 — Dolphin's main menu (F10) replayed on the bench (C791) (30 November 2026)
+
+Bench, Dolphin in Italian, a fresh window each trial; frozen predictions 654660e6…, d6fac851…, edc6abfb….
+
+| run | measured | frozen prediction |
+|---|---|---|
+| the «Apri menu» button | no AT-SPI action 9/9; FOCUSABLE yet grab_focus refused 6/6 | no action ✅; not focusable ❌ |
+| focus then Space / focus then Enter / F10 | the popup `QApplication.QMenu` 0/3 / 0/3 / 3/3 | 0/3 ✅, 0/3 ✅, 3/3 ✅ |
+| the recorder: the button's name change before the popup | role «button» (not «button menu»), 2 ms before, 1/1 (an earlier run) | < 0.2 s 3/3 (only 1 run) |
+| D1 Dolphin with the draft writing F10 | F10 5/5, «Crea» by ShowMenu then «Cartella...» not found 5/5: replay 0/5 | 5/5 ❌ |
+| «Crea»'s submenu: ShowMenu / Press / selection then Right or Enter / ShowMenu then Right / Down then Right | empty 1/1, 1/1, selection refused 2/2, empty 0/3, opened with «Cartella...» and «File di testo...» 3/3 | (exploration) |
+| D1 Dolphin with Down and Right for that menu's submenus | folder made 5/5, every step ok | 5/5 ✅ |
+| D1 Kate (menu, shortcut) and KCalc | 15/15 | unchanged ✅ |
+
+Not measured: a submenu further down KDE's main menu (only «Crea», the first item, was tried), the right-button replay of C790 after this change (its popup is not `QApplication.QMenu`, so the keys are not used there; not rerun), the owner's own desktop.
+
