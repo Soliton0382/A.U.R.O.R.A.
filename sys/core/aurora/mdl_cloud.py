@@ -127,6 +127,8 @@ class ClaudeCodeLLM:
     name = "claude_code"
     context_tokens = 200_000
     shell_login = False
+    max_usd = None                                         # N149: a caller's --max-budget-usd (None: none)
+    last_cost = None                                       # the last call's total_cost_usd, as the CLI said it
 
     def __init__(self, cfg: sys_config.Config | None = None, model: str | None = None, shell_login: bool = False):
         self.cfg = cfg or sys_config.get()
@@ -165,11 +167,14 @@ class ClaudeCodeLLM:
         # act on the owner's account. The text is the only channel: Aurora's tools go through her own CALL format.
         cmd = [self.bin, "-p", "--model", self.model, "--no-session-persistence", "--tools", "",
                "--setting-sources", "", "--strict-mcp-config", "--system-prompt", system]
+        if self.max_usd is not None:
+            cmd += ["--max-budget-usd", str(self.max_usd)]
         return cmd + (["--output-format", "stream-json", "--include-partial-messages", "--verbose"] if stream
                       else ["--output-format", "json"])
 
     def _account(self, d: dict, seconds: float) -> None:
         u = d.get("usage", {})
+        self.last_cost = d.get("total_cost_usd")
         self.log.info("claude_code %s: in %s (+cache %s/%s) out %s, cost %.4f USD, %.1f s", self.model,
                       u.get("input_tokens"), u.get("cache_read_input_tokens"), u.get("cache_creation_input_tokens"),
                       u.get("output_tokens"), d.get("total_cost_usd") or 0, seconds)

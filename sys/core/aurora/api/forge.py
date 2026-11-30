@@ -49,11 +49,13 @@ def _forge_job(raw: dict, cloud: bool = False):
         tgt = agt_forge_update.target(host, req["need"], req.get("why", ""))   # N175: a tool there already
         if tgt:
             emit("forge.update", {"id": req["id"], "plugin": tgt[0], "tool": tgt[1]})
+        writer = "local"                                # N149: who wrote it, for the reviewer's independence
         if cloud:                                       # the owner allowed it for this request: masked samples only
             from aurora import mdl_router                 # the forge's cloud model, else the default, else Claude Code
-            res = (agt_forge_update.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, *tgt,
-                                          masker=agt_forge.Masker(cfg)) if tgt else
-                   agt_forge.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, masker=agt_forge.Masker(cfg)))
+            cc = mdl_router.forge_cloud(cfg)
+            writer = f"{getattr(cc, 'name', 'cloud')} {getattr(cc, 'model', '')}".strip()
+            res = (agt_forge_update.build(cfg, cc, host, req, emit, *tgt, masker=agt_forge.Masker(cfg)) if tgt else
+                   agt_forge.build(cfg, cc, host, req, emit, masker=agt_forge.Masker(cfg)))
         elif tgt:
             res = agt_forge_update.build(cfg, pipeline()._for("forge_write"), host, req, emit, *tgt)
         else:
@@ -80,16 +82,27 @@ def _forge_job(raw: dict, cloud: bool = False):
             note("forge", "forge.failed", {"id": req["id"], "text": _t(f"Non sono riuscita a costruire: {seen['need'][:120]}", f"I could not build: {seen['need'][:120]}")})
             return Answer(run_id, q, _t("Forgia non riuscita: ", "The forge did not manage: ") + "; ".join(res["errors"])[:1500], False, mode="agent")
         m = res["manifest"]
+        from aurora import agt_review
         if tgt:                                         # N175: an update waits for the owner, whatever the mode
-            return _propose_update(req, seen, res, run_id, q)
-        if agt_forge.installs_alone(m, cfg):            # read only or a project's tool, the forge «by herself» (C559)
-            agt_forge.install(cfg, res["stage"])
+            emit("forge.review", {"id": req["id"]})
+            return _propose_update(req, seen, res, run_id, q, _review("plugin_update", req, seen, res, writer))
+        emit("forge.review", {"id": req["id"]})
+        rv = _review("plugin_install", req, seen, res, writer)
+        # N149: «by herself» only when the review ran and found nothing, certain points included; else she asks
+        alone = agt_forge.installs_alone(m, cfg) and rv["clean"]
+        if alone:                                       # read only or a project's tool, the forge «by herself» (C559)
+            agt_forge.install(cfg, res["stage"], expect=rv["sha256"])     # the bytes reviewed, no others
+            agt_review.outcome(cfg, rv["id"], "installed_alone", "aurora")
             log.info("audit: forged plugin %s installed (%s)", m["name"],
                      "read only, no network" if agt_forge.read_only(m) else "a project's tool: projects folder, local model")
             from aurora import sys_autonomy
             sys_autonomy.log(cfg, "forge", f"plugin {m['name']} built and installed (read only): {seen['need'][:150]}")
             _forge_done(req["id"], m["name"])
-            text = (f"Plugin «{m['name']}» costruito, provato nella gabbia e acceso ("
+            # said in the chat, always (owner, 1 Dec: «auto (ma lo dice almeno in chat) e cmq tutto deve essere tracciato»)
+            note("forge", "forge.alone", {"id": req["id"], "plugin": m["name"], "review": rv["id"],
+                                          "text": _t(f"Ho installato da sola «{m['name']}»: nessun punto trovato da un revisore IA ({rv['model']}); traccia {rv['id']} in Approvazioni › Revisioni.",
+                                                     f"I installed «{m['name']}» by myself: no point found by an AI reviewer ({rv['model']}); trace {rv['id']} in Approvals › Reviews.")})
+            text = (f"Plugin «{m['name']}» costruito, provato nella gabbia, rivisto e acceso ("
                     + ("sola lettura, senza rete)." if agt_forge.read_only(m) else "scrive solo nei progetti, rete solo verso il modello locale)."))
         else:
             from aurora import agt_forge_label
@@ -97,23 +110,47 @@ def _forge_job(raw: dict, cloud: bool = False):
             code = (Path(res["stage"]) / "server.py").read_text(encoding="utf-8")
             item = Approvals(cfg).request("plugin_install", agt_forge_label.install_effect(m), f"Installare il plugin «{m['name']}»?",
                                           f"{seen['need']}\n\nMotivo: {seen.get('why', '')}",
-                                          {"cosa potrà fare": "\n".join(agt_forge.powers(m, "it")),   # plainly, first (9 Nov)
+                                          {"revisione": agt_review.card(rv, sys_lang_of()),     # N149: first, unfolded
+                                           "cosa potrà fare": "\n".join(agt_forge.powers(m, "it")),   # plainly, first (9 Nov)
                                            "manifest": m, "server.py": code},      # whole: what is installed (C573)
                                           {"request": req["id"], "stage": res["stage"], "name": m["name"],
-                                           "hash": agt_forge.digest(res["stage"])}, run_id)   # C540: what is approved
+                                           "hash": rv["sha256"], "review": rv["id"]}, run_id)   # C540: what is approved = what was reviewed
             agt_forge.update(cfg, req["id"], status="proposed", plugin=m["name"], approval=item["id"])
             note("forge", "approval.pending", {"id": item["id"], "kind": "plugin_install", "title": item["title"]})
-            text = (f"Plugin «{m['name']}» costruito e provato: " + ("la forgia è su «chiede», quindi" if agt_forge.installs_alone(m)
-                                                                     else "scrive, invia o usa la rete, quindi")
+            text = (f"Plugin «{m['name']}» costruito e provato: "
+                    + ("la revisione ha trovato punti o non è stata eseguita, quindi" if agt_forge.installs_alone(m, cfg)
+                       else "la forgia è su «chiede», quindi" if agt_forge.installs_alone(m)
+                       else "scrive, invia o usa la rete, quindi")
                     + " aspetta la tua approvazione.")
         return Answer(run_id, q, text, False, mode="agent")
     return job
 
 
-def _propose_update(req: dict, seen: dict, res: dict, run_id: str, q):
+def sys_lang_of() -> str:
+    return _t("it", "en")
+
+
+def _review(kind: str, req: dict, seen: dict, res: dict, writer: str) -> dict:
+    """N149: the reviewer on the approval's object (the stage's files; for an update the diff first). Never raises:
+    a review that could not run says why, and counts as points found."""
+    from aurora import agt_forge, agt_forge_update, agt_review
+    sha = agt_forge_update.digest(res["stage"]) if kind == "plugin_update" else agt_forge.digest(res["stage"])
+    try:
+        files = agt_review.stage_files(res["stage"])
+        if kind == "plugin_update":
+            files = {"diff": str(res.get("diff") or ""), **files}
+        return agt_review.review(cfg, kind, sha, files, res["manifest"], seen["need"], writer, req["id"],
+                                 int(req.get("attempts") or 0))
+    except Exception as e:                              # noqa: BLE001 — the forge goes on, the owner decides
+        log.exception("review of %s", req["id"])
+        return {"id": "", "sha256": sha, "status": "not_run", "why": f"{type(e).__name__}: {str(e)[:160]}",
+                "clean": False, "model": "", "precheck": [], "points": []}
+
+
+def _propose_update(req: dict, seen: dict, res: dict, run_id: str, q, rv: dict):
     """N175: the improved tool as an approval: what changes (the diff), what stays (manifest, settings, the other
     tools); applied only on the owner's yes."""
-    from aurora import agt_forge, agt_forge_label, agt_forge_update
+    from aurora import agt_forge, agt_forge_label, agt_forge_update, agt_review
     from aurora.kno_answer import Answer
     from aurora.sys_approvals import Approvals
     plugin, tool = res["plugin"], res["tool"]
@@ -121,7 +158,7 @@ def _propose_update(req: dict, seen: dict, res: dict, run_id: str, q):
         "plugin_update", agt_forge_label.install_effect(res["manifest"]),
         _t(f"Migliorare «{plugin}.{tool}»?", f"Improve «{plugin}.{tool}»?"),
         f"{seen['need']}\n\n" + _t("Motivo: ", "Why: ") + str(seen.get("why", "")),
-        {"plugin": plugin, "tool": tool, "diff": res["diff"],
+        {"revisione": agt_review.card(rv, sys_lang_of()), "plugin": plugin, "tool": tool, "diff": res["diff"],
          "firma": (_t("plugin creato da Aurora: riparte subito", "a plugin Aurora made: it runs at once")
                    if res["manifest"].get("forged") else
                    _t("plugin tuo, firmato: dopo il sì resta spento finché non firmi (sudo aurora-root sign)",
@@ -130,7 +167,7 @@ def _propose_update(req: dict, seen: dict, res: dict, run_id: str, q):
                             "salvata per tornare indietro", "the manifest, the settings and the plugin's other tools; "
                             "the version of now stays saved to go back")},
         {"request": req["id"], "stage": res["stage"], "plugin": plugin, "tool": tool,
-         "hash": agt_forge_update.digest(res["stage"]), "base": res.get("base")}, run_id)
+         "hash": rv["sha256"], "base": res.get("base"), "review": rv.get("id", "")}, run_id)
     agt_forge.update(cfg, req["id"], status="proposed", plugin=plugin, approval=item["id"])
     note("forge", "approval.pending", {"id": item["id"], "kind": "plugin_update", "title": item["title"]})
     return Answer(run_id, q, _t(f"Ho migliorato «{plugin}.{tool}» invece di costruire un plugin nuovo: aspetta la tua "
@@ -149,6 +186,20 @@ def forge_revert(plugin: str) -> dict:
         raise HTTPException(status_code=404, detail="no version kept for this plugin")
     log.info("audit: plugin %s put back to its version of %s", plugin, back.parent.name)
     return {"plugin": plugin, "back_to": back.parent.name}
+
+
+@router.get("/v1/aurora/reviews", dependencies=[Depends(admin_only)])
+def reviews_list() -> dict:
+    """N149: the reviews of the forge's code, newest first, each with what came of it; the chain checked."""
+    from aurora import agt_review
+    ok, n = agt_review.verify(cfg)
+    es = agt_review.entries(cfg)
+    after = {e["review"]: e["outcome"] for e in es if e.get("type") == "outcome"}
+    out = [{"id": e["id"], "kind": e["kind"], "model": e.get("model"), "status": e.get("status"),
+            "found": len(e.get("precheck") or []) + len(e.get("points") or []), "created": e.get("created", 0),
+            "outcome": after.get(e["id"], ""), "card": agt_review.card(e, sys_lang_of())}
+           for e in es if e.get("type") == "review"]
+    return {"chain_ok": ok, "lines": n, "reviews": list(reversed(out))}
 
 
 @router.get("/v1/aurora/forge", dependencies=[Depends(admin_only)])

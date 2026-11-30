@@ -145,6 +145,8 @@ def convert(spec: dict, raw: str) -> Any:
             raise ValueError("must stay inside AURORA_ROOT (no «..»)")
         # only the two escapes a one-line .env value needs; unicode_escape would break accents
         return raw.replace("\\n", "\n").replace("\\t", "\t") if kind == "str" else raw
+    if kind in ("int", "float") and raw == "" and spec.get("blank"):
+        return None                                      # «blank» (N149): empty means none, e.g. no ceiling
     if kind == "int":
         value = int(raw)
     elif kind == "float":

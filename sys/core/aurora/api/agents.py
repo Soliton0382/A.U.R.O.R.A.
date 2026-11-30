@@ -417,6 +417,17 @@ def approvals_stats() -> dict:
 MACHINE_KINDS = ("code_change", "plugin_install", "plugin_update", "forge_cloud", "update")   # what changes the machine for everyone
 
 
+def _reviewed(item: dict, what: str) -> None:
+    """N149: what the owner decided after a review, in the review log (everything traced, owner 1 Dec)."""
+    rid = (item.get("action") or {}).get("review")
+    if rid:
+        from aurora import agt_review
+        try:
+            agt_review.outcome(cfg, rid, what)
+        except OSError:
+            log.exception("review log")
+
+
 @router.post("/v1/aurora/approvals/{approval_id}/{decision}", dependencies=[Depends(auth)])
 def decide(approval_id: str, decision: str) -> dict:
     from aurora.sys_approvals import Approvals
@@ -441,10 +452,12 @@ def decide(approval_id: str, decision: str) -> dict:
                 agt_forge.update(cfg, item["action"]["request"], status="declined", decided=time.time())
             except StopIteration:
                 pass
+        _reviewed(item, "rejected")
         note("owner", "approval.rejected", {"id": approval_id, "title": item["title"]})
         return {"id": approval_id, "status": "rejected"}
     if store.claim(approval_id, status="approved", decided=now) is None:         # C736: one tap runs it, not two
         raise HTTPException(status_code=409, detail="already decided")
+    _reviewed(item, "approved")
 
     def job(q, emit, run_id):
         emit("approval.execute", {"id": approval_id, "kind": item["kind"], "title": item["title"]})

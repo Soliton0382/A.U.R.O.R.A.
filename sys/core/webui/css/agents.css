@@ -439,6 +439,7 @@ dialog.welcome p { margin: 0; }
 .appr-more summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 .appr-more .preview { margin-top: .3rem; }
 .appr-why { margin: .3rem 0; }
+.appr-review { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; margin: .3rem 0; padding: .4rem .5rem; border-left: 3px solid var(--warn, #c90); background: var(--bg2, transparent); }   /* N149 */
 .chat-approvals { display: flex; flex-direction: column; gap: .4rem; margin: 0 0 .5rem; max-height: 40vh; overflow-y: auto; }
 .appr-card.appr-small { margin: 0; padding: .55rem .7rem; border-left: 3px solid var(--accent); }
 .appr-card.appr-small .appr-head { font-size: .95rem; }

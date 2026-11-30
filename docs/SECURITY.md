@@ -572,3 +572,21 @@ stays off until signed, the proxy resolving once and connecting to the checked a
 root running only signed bytes, the polkit rule naming its units one by one, the bench never on the real session.
 The verifier's points that matter only once its root socket exists (path-like text values, the class read from the
 keys too, opening with O_NOFOLLOW from the allowed folder's descriptor, the daily cap kept on disk) go into N157 stage 2.
+
+## The reviewer of the forge's code (N149 stage 1, M376)
+
+Before the owner is asked about a plugin the forge wrote (plugin_install) or a tool it improved (plugin_update), two
+readers go through the final object only — the stage's files, the diff, the manifest and the need as data, never the
+writer's reason. First agt_review's precheck, local and free: shell and code execution, dynamic imports, sockets,
+writes or network the manifest does not allow, the interpreter's dunders, bidirectional and invisible characters
+(Trojan Source), the .env's secrets; each hit a «certain» point with its line. Then an AI reviewer (AURORA_REVIEW_MODEL,
+another family than a local writer; the card says when it is the same) with no tools at all: the code always masked
+(only the .env's secrets and the owner's values become placeholders, identifiers stay), between random delimiters,
+every line datamarked; its JSON is parsed by code — a closed verdict, and a point whose quote is not on the line it
+names is discarded and counted. The review is bound to the sha256 the owner approves; it never goes back to the writer
+and never approves anything. Only the forge's «auto» reads it, the prudent way: a plugin is installed alone only when
+the review ran and found nothing, certain points included, and that is said in the chat whatever the Notifications
+page says. A review not run (ceiling, cloud down, an answer out of the closed set) counts as points found. Every review
+and what came of it (installed alone, approved, rejected) is a line of status/review/reviews.jsonl, append-only and
+chained with SHA-256, checked in Approvals › Reviews. Ceilings AURORA_REVIEW_MAX_USD and _DAY; empty means none.
+Code changes (code_change) are stage 2.

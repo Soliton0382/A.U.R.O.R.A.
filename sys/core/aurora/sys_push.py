@@ -65,6 +65,8 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "weather.daily": ("weather", "routines", {"it": "☀️ Il meteo di oggi", "en": "☀️ Today's weather"}),
     "weather.alert": ("weather", "routines", {"it": "⛈️ Allerta meteo", "en": "⛈️ Weather alert"}),
     "forge.installed": ("plugin", "plugins", {"it": "🔨 Aurora si è costruita un plugin", "en": "🔨 Aurora built herself a plugin"}),
+    "forge.alone": ("plugin", "plugins", {"it": "🔨 Aurora ha installato da sola un plugin, rivisto",
+                                          "en": "🔨 Aurora installed a reviewed plugin by herself"}),
     "forge.failed": ("plugin", "plugins", {"it": "🔨 Una capacità non è riuscita", "en": "🔨 A capability could not be built"}),
     "tunnel.done": ("plugin", "plugins", {"it": "🌐 Accesso da fuori casa (Cloudflare)", "en": "🌐 Access from away (Cloudflare)"}),
     "tunnel.failed": ("plugin", "plugins", {"it": "🌐 Accesso Cloudflare: qualcosa non è riuscito", "en": "🌐 Cloudflare access: something failed"}),
@@ -261,6 +263,10 @@ def user_lang(cfg: sys_config.Config) -> str:
     return sys_lang.reader(cfg)
 
 
+# said in the chat whatever the Notifications page says (N149, owner 1 Dec: «auto, ma lo dice almeno in chat»)
+ALWAYS_CHAT = frozenset({"forge.alone"})
+
+
 def message(event: str, payload: dict, cfg: sys_config.Config, channel: str = "push") -> dict | None:
     """The notification for an activity event on a channel, or None when the owner did not ask for it."""
     if event not in TEXTS:
@@ -268,7 +274,7 @@ def message(event: str, payload: dict, cfg: sys_config.Config, channel: str = "p
     kind, view, titles = TEXTS[event]
     if channel == "chat" and (view == "chat" or kind == "test"):     # said in the chat by its own bubble already
         return None
-    if kind != "test" and kind not in prefs(cfg)[channel]:
+    if kind != "test" and kind not in prefs(cfg)[channel] and not (channel == "chat" and event in ALWAYS_CHAT):
         return None
     lang = user_lang(cfg)
     body = str(payload.get("text") or payload.get("title") or "").strip()

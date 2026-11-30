@@ -2,6 +2,18 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.78 — 2026-12-01
+
+7 publications since v0.3.71.
+
+- 2026-12-01 N149 stage 1 (M376): the forge's code reviewed before the owner's yes: a local AST precheck and an AI reviewer with no tools on the masked code, quotes checked by code, auto installs alone only when nothing was found and says so in the chat, every review in a chained log (Approvals > Reviews), review ceilings with empty = none
+- 2026-11-30 Security audit of 1 Dec (M375): the forge's update checks (C800-C803), the restore's paths (C804), root's refusal before any import (C805), PROTECTED wider (C806), the weather feed (C807), Aurora Desktop's launch arguments and password at start (C808, C809), the plugins' cage (C810-C813), forge masking (C814); N149 bozza 2; N176 planned
+- 2026-11-30 N157 stage 1: root's verifier of a desktop request (M374, C7a-C7e 12/12); the forge's update to the cloud masked (C799); N149 bozza 1 reviewed
+- 2026-11-30 Forge: a need about a tool that exists improves that tool instead of a duplicate plugin (N175, M373, C798); Facebook posts read whole with their links (C797); Aurora Desktop's main list as «Cosa ho imparato» (C796)
+- 2026-11-30 Aurora Desktop: the empty space's right-button menu reopened with Esc first (C792f, M372, C792 closed); learnings renamed from «Cosa ho imparato»
+- 2026-11-30 Backup: the knowledge library taken once a week (C795, M371); a forged plugin's install approval labelled from its manifest (C794)
+- 2026-11-30 Documents: each listed document dated, a last-hours filter instead of a second forged plugin (C793)
+
 ## v0.3.77 — 2026-12-01
 
 6 publications since v0.3.71.

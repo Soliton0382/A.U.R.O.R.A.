@@ -1367,8 +1367,53 @@
    "category": "autonomy",
    "recommended": "ask",
    "evidence": "owner",
-   "en": "The plugins Aurora builds for herself (the forge). ask: every plugin she builds, a read-only one too, waits for your approval before it is installed. auto: a read-only plugin without network, or a project's tool, is installed and switched on by itself after its tests in the cage (always logged); any other still waits. Changes to her own code have their own setting (AURORA_SELF_CHANGE_MODE).",
-   "it": "I plugin che Aurora si costruisce (la forgia). ask: ogni plugin che costruisce, anche di sola lettura, aspetta la tua approvazione prima di essere installato. auto: un plugin di sola lettura senza rete, o uno strumento di progetto, viene installato e acceso da solo dopo i test nella gabbia (sempre registrato); ogni altro aspetta comunque. Le modifiche al suo codice hanno la loro impostazione (AURORA_SELF_CHANGE_MODE).",
+   "en": "The plugins Aurora builds for herself (the forge). ask: every plugin she builds, a read-only one too, waits for your approval before it is installed. auto: a read-only plugin without network, or a project's tool, is installed and switched on by itself after its tests in the cage only when the AI reviewer (N149) ran and found nothing, and she says so in the chat (always logged); any other still waits. Changes to her own code have their own setting (AURORA_SELF_CHANGE_MODE).",
+   "it": "I plugin che Aurora si costruisce (la forgia). ask: ogni plugin che costruisce, anche di sola lettura, aspetta la tua approvazione prima di essere installato. auto: un plugin di sola lettura senza rete, o uno strumento di progetto, viene installato e acceso da solo dopo i test nella gabbia solo se il revisore IA (N149) è stato eseguito e non ha trovato niente, e lo dice in chat (sempre registrato); ogni altro aspetta comunque. Le modifiche al suo codice hanno la loro impostazione (AURORA_SELF_CHANGE_MODE).",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_REVIEW_MODEL",
+   "type": "str",
+   "category": "autonomy",
+   "recommended": "sonnet",
+   "optional": true,
+   "evidence": "owner (N149)",
+   "en": "The model of the AI reviewer that reads the code the forge wrote before your yes (a Claude CLI alias: opus, sonnet, haiku, or a full id). It always sees the code masked (the .env's secrets and your values as placeholders). When the forge's writer was Claude too, the card says it is the same kind of model.",
+   "it": "Il modello del revisore IA che legge il codice scritto dalla forgia prima del tuo sì (un alias della CLI di Claude: opus, sonnet, haiku, o un id completo). Vede sempre il codice mascherato (i segreti del .env e i tuoi valori come segnaposto). Quando anche chi ha scritto era Claude, la carta dice che è lo stesso tipo di modello.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_REVIEW_MAX_USD",
+   "type": "float",
+   "min": 0.01,
+   "max": 50,
+   "blank": true,
+   "category": "autonomy",
+   "recommended": "0.3",
+   "optional": true,
+   "evidence": "owner (N149): «modificabile o non applicabile»; provisional until R6",
+   "en": "Most one review of the forge's code may spend on the Claude CLI (its --max-budget-usd). Empty: no ceiling. Over it, the review counts as not run and the forge asks you.",
+   "it": "Spesa massima di una revisione del codice della forgia sulla CLI di Claude (--max-budget-usd). Vuoto: nessun tetto. Superato, la revisione conta come non eseguita e la forgia ti chiede.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_REVIEW_MAX_USD_DAY",
+   "type": "float",
+   "min": 0.01,
+   "max": 500,
+   "blank": true,
+   "category": "autonomy",
+   "recommended": "2",
+   "optional": true,
+   "evidence": "owner (N149): «modificabile o non applicabile»; provisional until R6",
+   "en": "Most the reviews of the forge's code may spend in a day. Empty: no ceiling. Reached, the next reviews are not run, and the forge asks you.",
+   "it": "Spesa massima delle revisioni del codice della forgia in un giorno. Vuoto: nessun tetto. Raggiunta, le revisioni successive non vengono eseguite e la forgia ti chiede.",
    "services": [
     "aurora-api"
    ]

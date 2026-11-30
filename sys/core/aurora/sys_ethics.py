@@ -44,6 +44,7 @@ PROTECTED = ("sys/core/ethics/CODE.md", "sys/core/aurora/sys_ethics.py", "sys/co
              "sys/core/aurora/plg_netproxy.py", "sys/core/aurora/plg_modelnet.py", "sys/core/aurora/plg_contract.py",
              "sys/core/aurora/agt_forge.py", "sys/core/aurora/sys_tests.py",
              "sys/core/aurora/agt_forge_update.py",          # N175: it rewrites a plugin's tool
+             "sys/core/aurora/agt_review.py",                # N149: the reviewer «auto» trusts
              "sys/core/desk/verifier.py",                    # N157: root's check before the desktop
              "sys/core/aurora/sec_chat.py",                  # level A in what she says (N136)
              "sys/core/script/sys_root.py", "sys/core/script/sys_ethics_sign.py", "sys/core/script/sys_root_sync.py",

@@ -58,7 +58,10 @@ export const isPost = (a, social) => social.has((a.action || a.preview || {}).pl
 export function approvalCard(a, refresh, small = false) {
   const c = el("div", `appr-card ${a.effect}${small ? " appr-small" : ""}`);
   c.append(el("div", "appr-head", `${a.icon || (a.kind === "code_change" ? "🧬" : "📤")} ${a.title}`),
-    el("div", "muted", `${clock(a.created)} · ${t(`appr.effect.${a.effect}`)}`), el("p", "appr-why", a.purpose || ""), preview(a));
+    el("div", "muted", `${clock(a.created)} · ${t(`appr.effect.${a.effect}`)}`), el("p", "appr-why", a.purpose || ""));
+  // N149: the AI reviewer's points, unfolded, before the code; its words as text, never HTML
+  if ((a.preview || {}).revisione) c.append(el("pre", "appr-review", a.preview.revisione));
+  c.append(preview(a));
   const row = el("div", "appr-actions");
   const yes = el("button", "approve big", `✔ ${t("appr.approve")}`), no = el("button", "reject big", `✘ ${t("appr.reject")}`);
   const out = el("span", "muted");
@@ -73,6 +76,23 @@ export function approvalCard(a, refresh, small = false) {
   row.append(yes, no, out);
   c.append(row);
   return c;
+}
+
+// N149: every review of the forge's code and what came of it, from the chained log (status/review/reviews.jsonl)
+async function reviewLog(box) {
+  let d;
+  try { d = await call("/v1/aurora/reviews"); } catch { box.replaceChildren(el("p", "muted", t("appr.none"))); return; }
+  const head = el("p", "muted", d.chain_ok ? t("appr.rev.chain_ok", { n: d.lines }) : t("appr.rev.chain_broken", { n: d.lines }));
+  if (!d.reviews.length) { box.replaceChildren(head, el("p", "muted", t("appr.none"))); return; }
+  box.replaceChildren(head, ...d.reviews.slice(0, 60).map((v) => {
+    const row = el("div", "ev");
+    row.append(el("span", "ic", v.status !== "done" ? "⚠️" : (v.found ? "🔎" : "·")),
+      el("span", "", `${clock(new Date(v.created * 1000).toISOString())} · ${v.kind} · ${v.model} · ${v.found} · ${v.outcome || "—"}`));
+    const det = el("details");
+    det.append(el("summary", "", v.id), el("pre", "", v.card));
+    row.lastChild.append(det);
+    return row;
+  }));
 }
 
 // each kind's requests, decisions and the time the owner took
@@ -116,16 +136,18 @@ export default {
     root.classList.add("page");
     root.innerHTML = `<h2 data-i18n="appr.title"></h2><p class="muted" data-i18n="appr.hint"></p>
       <div class="appr-elsewhere"></div>
-      <div class="prj-tabs appr-tabs">${["wait", "log", "stats"].map((x, i) => `<button type="button" class="cat-chip${i ? "" : " on"}" data-tab="${x}"></button>`).join("")}</div>
+      <div class="prj-tabs appr-tabs">${["wait", "log", "stats", "reviews"].map((x, i) => `<button type="button" class="cat-chip${i ? "" : " on"}" data-tab="${x}"></button>`).join("")}</div>
       <div class="appr-tab" data-tab="wait"><div class="pending"></div></div>
       <div class="appr-tab" data-tab="log" hidden><div class="history"></div></div>
-      <div class="appr-tab" data-tab="stats" hidden><div class="appr-stats"></div></div>`;
+      <div class="appr-tab" data-tab="stats" hidden><div class="appr-stats"></div></div>
+      <div class="appr-tab" data-tab="reviews" hidden><div class="appr-reviews"></div></div>`;
     root.querySelector("h2").after(autonomySlot("repairs"));   // how free Aurora is, here (owner, 2026-10-08)
     apply(root);
     this.pending = root.querySelector(".pending");
     this.history = root.querySelector(".history");
     this.elsewhere = root.querySelector(".appr-elsewhere");
     this.stats = root.querySelector(".appr-stats");
+    this.reviews = root.querySelector(".appr-reviews");
     this.tabs = root.querySelectorAll(".appr-tabs button");
     this.tabs.forEach((b) => b.addEventListener("click", () => {
       this.tabs.forEach((x) => x.classList.toggle("on", x === b));
@@ -158,7 +180,9 @@ export default {
     badge(everything.filter((a) => a.status === "pending").length);
     this.pending.replaceChildren(...(pending.length ? pending.map((a) => approvalCard(a, () => this.enter())) : [el("p", "muted", t("appr.none"))]));
     const done = everything.filter((a) => a.status !== "pending");
-    const [w, l, s] = this.tabs;
+    const [w, l, s, r] = this.tabs;
+    r.textContent = `🔎 ${t("appr.tab.reviews")}`;
+    reviewLog(this.reviews);
     w.textContent = `⏳ ${t("appr.tab.wait")}${pending.length ? ` (${pending.length})` : ""}`;
     l.textContent = `📜 ${t("appr.tab.log")}`;
     s.textContent = `📊 ${t("appr.tab.stats")}`;
