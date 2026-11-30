@@ -549,6 +549,7 @@ Learns from a demonstration, never acts on the owner's desktop (design bozza 7�
 |---|---|---|
 | `desk/library/<os>/<program>/<name>.json` | one procedure each: program and versions, network declared, parameters, steps with anchors (role, stable id or its end, name per language) and a class; only `.json` | read by the bench runners; aurora-desk later |
 | `desk/library_check.py` | `check(path, root, ns)` with ns gen or per (per: allows the version «sconosciuta»); the closed format: unknown fields invalid, fields that would widen Aurora's reach invalid (V1-h), a step's class never lower than the computed one (delete/overwrite verbs → irreversibile, send/share → esce, with a network every action → esce), the id from its folder | `tests/test_desk_library.py`; by hand |
+| `desk/verifier.py` | desk | N157 stage 1 (🔐 protected, root, system Python): the verifier — a procedure of the general library byte-identical to the owner's signed code list, valid, of class «legge» or «scrive in locale», every value checked (max, chars, no leading «-», no control character, no look-alike letters, paths under the allowed folders, never hidden, ~/.config, autostart, .desktop or through a link); the owner's signed trust list with its daily cap; else a summary R signed by the verifier (ECDSA P-256, nonce, 120 s, a number; one open per procedure) and the phone's signature of sha256(R) valid once; summary_ok is what the phone checks; an append-only root log without values in clear; no key sent, no socket yet |
 
 ### Windows bench: `sys/core/desk/bench_win/` (N152, M331)
 

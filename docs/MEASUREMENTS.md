@@ -6330,3 +6330,27 @@ Also seen: two older forged plugins (backup_verify, backup_files) asked for the 
 backup.backup_status. And the Facebook plugin changed for C797 is not loaded until the owner signs («not signed and
 not forged»): the rule of 9 Nov, kept. Not measured: the reasoner's own replies on a real need (local or cloud), a real
 approval on the page.
+
+## M374 — N157 stage 1: the verifier against its frozen cases (C7a–C7e) (1 December 2026)
+
+Predictions frozen before the code (docs/local/PRED_N157_C7.md, a9ec6586). `tests/test_desk_verifier.py`: the general
+library's real procedures (KCalc, Kate) copied to a temp folder, the phone simulated by an EC P-256 key of its own,
+invented values and folders; run with the venv and with the system Python root uses (12 passed both).
+
+| # | case | predicted | measured |
+|---|---|---|---|
+| C7a | uid not aurora's, a value outside its characters, longer than its max, a procedure not in the library, its bytes changed, a step of class «esce» | refused | 6/6 ✅ |
+| C7b | R altered, σ of another key, a number seen again (the phone's check), ρ of another R, ρ of another key, expired, ρ reused | refused | 7/7 ✅ |
+| C7c | a second R for the same procedure | the first cancelled | ✅ |
+| C7d | the trust list: its daily cap, its own tighter limit, a wrong signature, an entry with another sha256 | approval asked beyond the cap and in the three other cases | 4/4 ✅ |
+| C7e | «-x», a new line, a tab, Cyrillic in a Latin word, full-width letters; ~/.config, autostart, .desktop, a hidden file, outside the allowed folder, through a link, «..», a relative path | refused | 13/13 ✅ |
+| C7-ok | KCalc «2+3» with the phone's yes | run once | ✅ (a second answer refused) |
+
+The root log: one line a request, mode 0600, no value in clear. A difference from bozza 2 §3, said: «chars» is not
+required of every text value (Kate's text has none); without it only printable characters pass, so a text of
+several lines cannot be written in this version. Not measured: the root socket and SO_PEERCRED (not written yet), the
+phone (C7f–C7m), the latency (C7g).
+
+Same day, N154's week (interim, not the verdict): 20 science pages opened from the readings since 29 Nov, 12 name a
+paper (60 %, at P1's upper edge), 0 refused (P4: none of this machine or the LAN asked); P2 (papers imported) is read
+from the batches' state at the week's end.

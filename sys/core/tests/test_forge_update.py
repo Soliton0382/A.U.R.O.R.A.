@@ -155,3 +155,15 @@ def test_p1b_the_need_decides_before_the_why_that_quotes_other_tools(plugins):
                     "rilevato dopo il run: leggi i post con pages list_posts e controlla i link con checker check_link"
                     ) == ("pages", "list_posts")
     assert U.target(host, "list_posts and check_link should both do more", "pages, checker") is None
+
+
+def test_c799_the_cloud_writer_sees_the_request_and_the_tool_masked(plugins, monkeypatch):
+    cfg, host, root = plugins
+    monkeypatch.setattr(U, "started", lambda host, manifest, stage, want: [])
+    llm = Said("```python\n" + GOOD + "```")
+    U.build(cfg, llm, host, {"id": "abc124", "need": "list_notes for 10.1.2.3", "why": "notes list_notes"},
+            lambda e, d: None, "notes", "list_notes", masker=lambda s: s.replace("10.1.2.3", "<ip_1>"))
+    assert "10.1.2.3" not in llm.asked[0] and "<ip_1>" in llm.asked[0]
+    src = (Path(U.__file__).resolve().parent / "api" / "forge.py").read_text()
+    cloud = src[src.index("if cloud:"):src.index("elif tgt:")]
+    assert "agt_forge_update.build(" in cloud and "masker=agt_forge.Masker(cfg)" in cloud

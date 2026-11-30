@@ -50,7 +50,7 @@ def test_signs_what_changed_then_copies_only_the_signed_bytes(repo):
     assert R.sign(snap, yes=True)
     assert not any(R.drift(R.snapshot())[k] for k in ("changed", "added", "removed"))
     from aurora import sys_ethics as E                                # the package (its protected files and x.py) and
-    want = {f for f in E.PROTECTED if f.startswith("sys/core/aurora/")} | {"sys/core/aurora/x.py"} | {
+    want = {f for f in E.PROTECTED if f.startswith(("sys/core/aurora/", "sys/core/desk/"))} | {"sys/core/aurora/x.py"} | {
         f"sys/core/script/{n}" for n in R.LIB_SCRIPTS if f"sys/core/script/{n}" in R.snapshot()}
     assert R.sync_lib(R.snapshot()) == len(want)                       # the scripts root runs, nothing else
     assert not (R.LIB / "install.sh").exists() and not (R.LIB / "sys/deploy").exists()

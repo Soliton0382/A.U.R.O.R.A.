@@ -190,7 +190,7 @@ def started(host, manifest: dict, stage: Path, want: set[str]) -> list[str]:
     return [] if listed == want else [f"the updated plugin lists {sorted(listed)}, it had {sorted(want)}"]
 
 
-def build(cfg: sys_config.Config, llm, host, req: dict, emit, plugin: str, tool: str) -> dict:
+def build(cfg: sys_config.Config, llm, host, req: dict, emit, plugin: str, tool: str, masker=None) -> dict:
     """Write, check and start the updated copy (up to 3 attempts); {"ok", "stage", "diff", "errors", "manifest"}."""
     from . import agt_forge
     log = sys_log.get_logger("forge")
@@ -205,6 +205,8 @@ def build(cfg: sys_config.Config, llm, host, req: dict, emit, plugin: str, tool:
                f"NAMES AND IMPORTS ALREADY IN THE PLUGIN: {', '.join(sorted(_names(old) | _mods(old)))}\n\n"
                f"THE TOOL NOW:\n```python\n{tool_source(old, tool)}```"
                + ("\n\nYOUR LAST ATTEMPT WAS REFUSED:\n" + "\n".join(errors) if errors else ""))
+        if masker:                                       # C799: the cloud sees the request and the tool only masked
+            ask = masker(ask)
         reply = llm.complete(SYS_UPDATE, ask, 3500).answer
         m = re.search(r"```python\s*(.*?)```", reply, re.S)
         new = ""

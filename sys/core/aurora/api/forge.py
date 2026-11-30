@@ -51,7 +51,8 @@ def _forge_job(raw: dict, cloud: bool = False):
             emit("forge.update", {"id": req["id"], "plugin": tgt[0], "tool": tgt[1]})
         if cloud:                                       # the owner allowed it for this request: masked samples only
             from aurora import mdl_router                 # the forge's cloud model, else the default, else Claude Code
-            res = (agt_forge_update.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, *tgt) if tgt else
+            res = (agt_forge_update.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, *tgt,
+                                          masker=agt_forge.Masker(cfg)) if tgt else
                    agt_forge.build(cfg, mdl_router.forge_cloud(cfg), host, req, emit, masker=agt_forge.Masker(cfg)))
         elif tgt:
             res = agt_forge_update.build(cfg, pipeline()._for("forge_write"), host, req, emit, *tgt)
@@ -69,6 +70,7 @@ def _forge_job(raw: dict, cloud: bool = False):
                                           "request and these samples, masked (IPs, emails, tokens, device names, "
                                           "your personal data). The plugin would still run only here, in the cage."),
                                           {"need": seen["need"], "campioni mascherati": sample[:4000],
+                                           **({"codice che uscirebbe": _t(f"anche lo strumento «{tgt[0]}.{tgt[1]}», mascherato (C799)", f"the tool «{tgt[0]}.{tgt[1]}» too, masked (C799)")} if tgt else {}),
                                            "errori locali": res["errors"][:3]}, {"request": req["id"]}, run_id)
             agt_forge.update(cfg, req["id"], status="awaiting_cloud", errors=res["errors"][:5], approval=item["id"])
             note("forge", "approval.pending", {"id": item["id"], "kind": "forge_cloud", "title": item["title"]})
