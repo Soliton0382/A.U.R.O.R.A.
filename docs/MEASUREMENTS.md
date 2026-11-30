@@ -6250,3 +6250,4 @@ Bench, Dolphin in Italian, a fresh window each trial; frozen predictions 654660e
 
 Not measured: a submenu further down KDE's main menu (only «Crea», the first item, was tried), the right-button replay of C790 after this change (its popup is not `QApplication.QMenu`, so the keys are not used there; not rerun), the owner's own desktop.
 
+Same day, C793: no measurement beyond the unit test (`tests/test_plugins_documents_list.py`, invented files); the forge's proposal it replaces was read through the approvals API, its code never run.

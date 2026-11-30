@@ -37,25 +37,32 @@ def create_odt(title: str, markdown: str) -> str:
 
 
 @server.tool()
-def list_documents(limit: int = 100, contains: str = "") -> str:
+def list_documents(limit: int = 100, contains: str = "", hours: float = 0) -> str:
     """The documents of the Documents page (PDF and editable .odt) (AURORA_DOCUMENTS_DIR, its folders included: the routines file their
-    reports in folders of their own): how many in all and per folder, then the newest first; `contains` filters on
-    the path."""
+    reports in folders of their own): how many in all and per folder, then the newest first, each with its date (when
+    the file was last written); `contains` filters on the path, `hours` > 0 keeps only those written in the last hours."""
     d = cfg.path("AURORA_DOCUMENTS_DIR")
     files = [f for f in d.rglob("*") if f.suffix in (".pdf", ".odt") and f.is_file()] if d.is_dir() else []
     if contains:
         files = [f for f in files if contains.lower() in str(f.relative_to(d)).lower()]
+    if hours and hours > 0:                              # a routine's «the last 24 hours» (forge request, 30 Nov)
+        since = datetime.now().timestamp() - hours * 3600
+        files = [f for f in files if f.stat().st_mtime >= since]
     if not files:
-        return "no documents" + (f" with «{contains}»" if contains else "")
+        return "no documents" + (f" with «{contains}»" if contains else "") + (
+            f" written in the last {hours:g} hours" if hours and hours > 0 else "")
     per: dict[str, int] = {}
     for f in files:
         rel = f.relative_to(d)
         top = rel.parts[0] if len(rel.parts) > 1 else "(main folder)"
         per[top] = per.get(top, 0) + 1
     files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
-    head = [f"{len(files)} documents in all" + (f" with «{contains}»" if contains else "") + ": "
+    head = [f"{len(files)} documents in all" + (f" with «{contains}»" if contains else "")
+            + (f" written in the last {hours:g} hours" if hours and hours > 0 else "") + ": "
             + ", ".join(f"{k} {v}" for k, v in sorted(per.items(), key=lambda kv: -kv[1]))]
-    return "\n".join(head + [f"{f.relative_to(d)} ({f.stat().st_size // 1024} KB)" for f in files[:max(1, min(limit, 500))]])
+    return "\n".join(head + [f"{f.relative_to(d)} ({f.stat().st_size // 1024} KB, "
+                             f"{datetime.fromtimestamp(f.stat().st_mtime):%Y-%m-%d %H:%M})"
+                             for f in files[:max(1, min(limit, 500))]])
 
 
 @server.tool()

@@ -614,7 +614,7 @@ Public since 27 Nov (owner: «evidentia pubblica dentro aurora… per i reparti 
 |---|---|---|---|
 | `evidentia/` | the MCP client of the Evidentia add-on: runs root's copy of its MCP server, no network, memory off; its tools read the archive through the socket | the chat's agent, Evidentia's chat |
 | `self` | tool | read code/logs (read); sandbox create/replace/write, run tests (write_local) | — |
-| `documents` | tool | create_pdf (write_local), list_documents (read) | — |
+| `documents` | tool | create_pdf (write_local), list_documents (read; each document with its date, `hours` keeps the last ones: C793) | — |
 | `projects` | tool | projects in usr/projects: scaffold (GitHub licence and .gitignore templates, README with AI disclosure), files (write_local); no git on existing projects and no token (C674: list and tree read the folder without git; commits and the package from prj_package); project_install (write_local): the project's own Python environment (<project>/.venv, Aurora's libraries seen through a .pth, not copied), wheels only, versions in requirements-aurora.txt; run_in_project runs with it | — |
 | `netintel` | tool | public network data about an IP: RDAP registry, reverse DNS, AbuseIPDB reputation (read); refuses local addresses | AbuseIPDB key (optional) |
 | `web` | tool | read a public page as text, search (read); refuses local and private addresses | Brave key for search |
