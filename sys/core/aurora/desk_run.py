@@ -9,6 +9,7 @@ instruction (review 4.7). For now the owner's only (N177 will route each user's 
 """
 from __future__ import annotations
 
+import re
 import time
 
 from . import desk_post, sys_config, sys_context, sys_line
@@ -18,7 +19,8 @@ WAIT_APPROVAL_S, WAIT_RUN_S, EVERY_S = 180, 600, 2.0
 TOOL = {"name": NAME, "description": (
     "Do one of the procedures Aurora learned (see desktop_skills for their ids and values) on the owner's desktop — "
     "for now the virtual desktop shown in a window of his screen. The owner must approve it on his phone with the "
-    "fingerprint: say so, and that the result will come in the chat. Only when he asks for it to be done."),
+    "fingerprint: say so, and that the result will come in the chat. Use it when he wants it done by the program on his "
+    "computer (to see it, or because only the program can); for a plain answer the direct tools are better."),
     "input_schema": {"type": "object", "required": ["id", "values"], "properties": {
         "id": {"type": "string", "description": "the procedure's id, e.g. gen:linux/kcalc/calcola"},
         "values": {"type": "object", "description": "its values by name, e.g. {\"espressione\": \"6*7\"}"}}}}
@@ -35,6 +37,16 @@ def offered(cfg: sys_config.Config, goal: str) -> list[dict]:
     if sys_context.anonymous_now() or not _owner(cfg) or not desk_catalog.WANTS.search(goal or ""):
         return []
     return [TOOL]
+
+
+ON_DESK = re.compile(r"\b(?:calcolatrice|kcalc|kate|dolphin|konsole)\b|\b(?:sul|nel|col) (?:pc|computer|desktop)\b|"
+                     r"aurora desktop|desktop virtuale|con (?:il|lo|la|l') ?(?:programma|app)\b", re.I)
+
+
+def asked(cfg: sys_config.Config, question: str) -> bool:
+    """C829: the message asks a program of the desktop to do it («con la calcolatrice»): the tools' agent, never the
+    short computation path, which would answer with a Python program of its own."""
+    return bool(ON_DESK.search(question or "")) and bool(offered(cfg, question))
 
 
 def quoted(read: str) -> str:
@@ -61,17 +73,17 @@ def watch(number: int, title: str, ask=desk_post.ask, say=_say, clock=time.monot
             break
         waited = clock() - start
         if last.get("status") != "ok" and waited > WAIT_APPROVAL_S:
-            say(f"🖥️ {title}: nessuna approvazione dal telefono entro {WAIT_APPROVAL_S // 60} minuti, non l'ho fatto.")
+            say(f"{title}: nessuna approvazione dal telefono entro {WAIT_APPROVAL_S // 60} minuti, non l'ho fatto.")
             return "unapproved"
         if waited > WAIT_APPROVAL_S + WAIT_RUN_S:
-            say(f"🖥️ {title}: l'esecuzione non ha finito in tempo, l'ho lasciata.")
+            say(f"{title}: l'esecuzione non ha finito in tempo, l'ho lasciata.")
             return "timeout"
         sleep(EVERY_S)
     if st == "done":
         got = f": ho letto {quoted(last['read'])}" if last.get("read") else ""
-        say(f"🖥️ {title}: fatto{got}.")
+        say(f"{title}: fatto{got}.")
     else:
-        say(f"🖥️ {title}: mi sono fermata — {quoted(last.get('why') or 'senza motivo detto')}.")
+        say(f"{title}: mi sono fermata — {quoted(last.get('why') or 'senza motivo detto')}.")
     return st
 
 

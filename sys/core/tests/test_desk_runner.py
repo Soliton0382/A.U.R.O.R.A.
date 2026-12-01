@@ -115,3 +115,54 @@ def test_c828_the_verifier_is_stopped_before_its_new_socket_starts():
     stop = src.index('"stop", "aurora-desk-verifier.service"')
     assert stop < src.index('"enable", "--now", "aurora-desk-runner.socket"')
     assert '"try-restart", "aurora-desk-verifier.service"], check=False)\n    return [str(prefix' not in src
+
+
+@pytest.mark.parametrize("q,want", [
+    ("quanto fa 6 per 7 con la calcolatrice?", True),
+    ("fammi 12*3 con kcalc", True),
+    ("calcola 6*7 sul pc", True),
+    ("quanto fa 6 per 7?", False),
+    ("scrivimi un programma python che somma due numeri", False),
+])
+def test_c829_a_sum_asked_of_the_calculator_goes_to_the_desktop_not_to_python(q, want, monkeypatch):
+    from aurora import desk_run
+    monkeypatch.setattr(desk_run, "offered", lambda cfg, goal: [desk_run.TOOL])
+    assert desk_run.asked(None, q) is want
+
+
+def test_c829_the_router_asks_the_desktop_before_the_computation_and_says_it_acts():
+    src = (Path(__file__).resolve().parents[1] / "aurora" / "api" / "core_route.py").read_text(encoding="utf-8")
+    assert "not desk_run.asked(cfg, question) and kno_compute.wants" in src
+    assert "desk_run.asked(cfg, question) or wants_tools(" in src
+    assert "she does not act on the desktop yet" not in src
+
+
+def test_c830_the_window_may_draw_on_a_non_nvidia_render_node_only(tmp_path):
+    from desk.bench import guard
+    for name, driver in (("renderD128", "nvidia"), ("renderD129", "amdgpu")):
+        (tmp_path / "drivers" / driver).mkdir(parents=True, exist_ok=True)
+        (tmp_path / name / "device").mkdir(parents=True)
+        (tmp_path / name / "device" / "driver").symlink_to(tmp_path / "drivers" / driver)
+    assert guard.shared_render_node("/dev/dri/renderD129", tmp_path)
+    assert not guard.shared_render_node("/dev/dri/renderD128", tmp_path)          # the model's GPU
+    assert not guard.shared_render_node("/dev/dri/card1", tmp_path)               # the screen itself
+    assert not guard.shared_render_node("/dev/nvidia0", tmp_path)
+    src = (Path(R.__file__).parent / "bench" / "bench.py").read_text(encoding="utf-8")
+    assert "p == kwin.pid and guard.shared_render_node(f)" in src
+
+
+def test_c830_a_bench_refusal_is_said_with_its_reason(tmp_path):
+    (tmp_path / "lib_run.log").write_text("noise\ndesk.bench.guard.BenchRefused: bench processes hold GPU devices: x\n")
+    assert R._refused(tmp_path / "lib_run.log") == "the bench refused: bench processes hold GPU devices: x"
+    assert R._refused(tmp_path / "missing.log") == ""
+
+
+def test_c829_the_choice_stays_the_model_s_and_compute_is_untouched():
+    from aurora import desk_run, kno_compute
+    assert "desk_run" not in kno_compute.TOOL["description"]                 # the owner: Aurora chooses, not a rule
+    assert "the direct tools are better" in desk_run.TOOL["description"]
+
+
+def test_c831_waiting_for_the_phone_is_a_true_claim_after_desk_run():
+    from aurora.agt_loop_report import AgentReport as M
+    assert "desk_run" in M.CLAIMS["proposal"][1]

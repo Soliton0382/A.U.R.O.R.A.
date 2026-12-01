@@ -250,6 +250,9 @@ class Bench:
         if held:
             raise guard.BenchRefused(f"/dev/input held by bench processes: {held}")
         gpu = guard.gpu_holders(pids, self.unreadable)
+        kwin = self.started.get("kwin")
+        if kwin is not None and os.environ.get("N152_WINDOWED", "").startswith("/run/user/"):   # C830: the window's
+            gpu = [(p, f) for p, f in gpu if not (p == kwin.pid and guard.shared_render_node(f))]   # drawing only
         if gpu:
             raise guard.BenchRefused(f"bench processes hold GPU devices: {sorted(set(gpu))[:6]}")
         sysbus = guard.system_bus_clients(pids)

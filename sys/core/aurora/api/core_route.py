@@ -49,8 +49,8 @@ def connected_services() -> list[str]:
                 "calculator, a simulation, a small game or app)",
                 "- phone: on the owner's phone (the Aurora app): an alarm or a timer, open a web page, an app or a web "
                 "search, the navigation to a place, a call or a message prepared (N68)",
-                "- desktop: what Aurora learned to do in the computer's programs (Kate, KCalc…), step by step; she "
-                "explains, she does not act on the desktop yet (N157)"]
+                "- desktop: what Aurora learned to do in the computer's programs (Kate, KCalc…): she explains it, and does "
+                "it when asked (\"con la calcolatrice\", \"sul pc\"), approved on the owner's phone (N157)"]
     return built_in + [f"- {p.name}: {(p.manifest.get('description') or {}).get('en', '')[:200]}"
                        for p in plugin_host().plugins(with_tools=False) if p.available and p.name not in ROUTER_SKIP
                        and p.manifest.get("chat") is not False]       # an MCP server kept out of the chat (10 Nov)
@@ -367,11 +367,12 @@ def answer_or_acquire(question: str, emit, run_id: str, **kw):
     # a request about a connected service (GitHub, e-mail, the house...) goes to the agent, before anything else:
     # also right after an abstention, where "check my repositories" is not a "yes, search arXiv"
     from aurora import kno_compute                    # 🧮 a computation: the short path, before the tools' agent (N158)
+    from aurora import desk_run                       # C829: «con la calcolatrice» asks the desktop, not a program
     if (not kw.get("attached") and kno_compute.enabled(cfg) and kno_compute.offered(cfg, question)
-            and kno_compute.wants(p._for("route"), question)):
+            and not desk_run.asked(cfg, question) and kno_compute.wants(p._for("route"), question)):
         emit("route", {"mode": "compute"})
         return _compute(question, question, False, emit, run_id, remember)
-    if not kw.get("attached") and wants_tools(question, recent, emit):     # a connected service, not the vault
+    if not kw.get("attached") and (desk_run.asked(cfg, question) or wants_tools(question, recent, emit)):   # a service
         emit("route", {"mode": "tools"})
         context = "\n".join(f"{'Owner' if t.extra.get('role') == 'user' else 'Aurora'}: {clip(t.text, 500)}" for t in recent[-4:])
         if remember:                                  # C544: what the person told her, as the answers have (kno_about)

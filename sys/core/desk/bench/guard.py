@@ -121,6 +121,18 @@ def gpu_holders(pids, unreadable: list = None) -> list:
     return out
 
 
+def shared_render_node(path: str, drm: Path = Path("/sys/class/drm")) -> bool:
+    """C830: a render node (/dev/dri/renderD*, drawing only: no screen, no mode setting) of a GPU that is not an NVIDIA
+    one (those hold Aurora's model). The windowed KWin (N157 4a) draws its window through it, as any program does."""
+    name = path.rsplit("/", 1)[-1]
+    if not path.startswith("/dev/dri/renderD") or not name[len("renderD"):].isdigit():
+        return False
+    try:
+        return (drm / name / "device" / "driver").resolve().name != "nvidia"
+    except OSError:
+        return False
+
+
 def nvidia_pids() -> list:
     """PIDs that nvidia-smi lists as using an NVIDIA GPU (compute or graphics); [] if nvidia-smi is absent."""
     try:

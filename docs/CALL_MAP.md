@@ -122,7 +122,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `agt_logguard` | `agt_loop`, `api.agents`, `kno_rem` | 2 |
 | `agt_loop` | `api.agents`, `api.routines` | 17 |
 | `agt_loop_make` | `agt_loop` | 2 |
-| `agt_loop_report` | `agt_loop` | 1 |
+| `agt_loop_report` | `agt_loop` | 2 |
 | `agt_phone` | `agt_loop`, `sys_call`, `sys_call_ahead` | 2 |
 | `agt_react` | `api.agents` | 1 |
 | `agt_review` | `api.agents`, `api.forge` | 1 |
@@ -235,7 +235,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `chat_commands` | `api.core_route`, `api.runs` | 1 |
 | `desk_catalog` | `agt_loop`, `desk_run` | 1 |
 | `desk_post` | `api.desk`, `desk_run` | 1 |
-| `desk_run` | `agt_loop` | 1 |
+| `desk_run` | `agt_loop`, `api.core_route` | 1 |
 | `doc_artifact` | `agt_loop_make`, `api.preview`, `api.projects` | 3 |
 | `doc_odt` | `api.documents`, `sys/plugins/documents/server.py` | 1 |
 | `doc_pdf` | `api.documents`, `api.synapses`, `doc_odt`, `sys/plugins/documents/server.py`, `sys_routines`, `sys_uploads` | 4 |
@@ -269,7 +269,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `kno_attach` | `api.core_route`, `api.runs`, `kno_answer`, `kno_video` | 4 |
 | `kno_cited` | `script/svc_harvester.py` | 1 |
 | `kno_cites` | `kno_split`, `script/bench_domains.py` | 3 |
-| `kno_compute` | `agt_loop`, `api.core_route` | 1 |
+| `kno_compute` | `agt_loop`, `api.core_route` | 2 |
 | `kno_deduce` | `api.rem`, `api.synapses`, `kno_memory_seal` | 1 |
 | `kno_dedup` | `api.knowledge`, `kno_ingest`, `kno_vault_audit`, `script/vault_realign.py` | 2 |
 | `kno_diary` | `kno_memory_seal`, `kno_rem`, `sys/plugins/diary/server.py` | 2 |

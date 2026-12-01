@@ -26,7 +26,7 @@ class AgentReport:
         "tests": (re.compile(r"(?i)test (?:passano|superati|verdi)|ho eseguito i test|tests? pass"),
                   ("run_tests", "run_in_project")),
         "proposal": (re.compile(r"(?i)ho proposto|proposta inviata|in attesa (?:della tua )?approvazione|i proposed"),
-                     ("propose_change",)),
+                     ("propose_change", "desk_run")),     # C831: desk_run asks the phone's approval too
     }
     DONE = re.compile(r"(?i)\b(?:ho|è stat[oa]|sono stat[ie]) (?:pubblicat|caricat|inviat|postat|condivis)|"
                       r"\bi (?:posted|published|sent|uploaded)")

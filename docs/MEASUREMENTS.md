@@ -6574,3 +6574,18 @@ record carry their type; the runner refuses r and done, the phone refuses anythi
 (10+10 through the whole round), E4 (the brake: for now closing the window), E5, W1 (whether the owner saw the window,
 Meta+Esc, the clipboard), E6, E7 — they need the units installed (`sudo aurora-root install desk`).
 
+
+## M386 — N157 stage 4a: the first run asked from the chat, end to end (2 December 2026)
+
+The owner's own tries from the chat, on this machine, after `install desk` and the 0.5.8 app on the phone:
+
+| Try | What happened | Bug |
+|---|---|---|
+| «quanto fa 6 per 7 con la calcolatrice?» | the chat's computation path answered with Python before the tools were looked at | C829 |
+| the same, after the fix | desk_run chosen, approved on the phone with the fingerprint, delivered by root; the window opened and the bench refused (KWin held the integrated GPU's render node) | C830 |
+| the owner's job run again windowed from the fixed code | 4 steps told (press, press_each, press, read), read «42» | — |
+| «Quanto fa 89 per 678 con la calcolatrice?» | the agent chose compute (Python): her choice, kept (the owner: the chat stays dynamic, direct tools where they are better) | — |
+| «Apri la calcolatrice sul PC e fai 6 per 7» | desktop_skills, then desk_run; approved on the phone; KCalc in a window; «kcalc/calcola: fatto: ho letto «42».» in the chat, as its own card; 29.4 s for the agent's part | C831 (a false warning in the report, the icon twice) |
+
+Not measured: the time from the phone's yes to the chat's card, the thumbnails (not built), the progress bar in the chat
+(not built), the real desktop (stage 4b).

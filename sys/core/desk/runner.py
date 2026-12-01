@@ -102,6 +102,8 @@ def run(rec: dict, raw: bytes, tell, display: str, work: Path) -> dict:
     else:
         _forward(progress, seen, rec["number"], tell)
         out = _result(work)
+        if out["state"] == "stopped" and "left no result" in out["why"]:
+            out["why"] = _refused(work / "lib_run.log") or out["why"]       # C830: the bench's own reason
     tell({"number": rec["number"], **out})
     return out
 
@@ -114,6 +116,16 @@ def _forward(progress: Path, seen: int, number: int, tell) -> int:
         except ValueError:
             pass
     return len(lines)
+
+
+def _refused(log: Path) -> str:
+    """The bench's refusal, the last line naming one (its guard's words, e.g. «bench processes hold GPU devices»)."""
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    found = [ln.split("BenchRefused:", 1)[1].strip() for ln in lines if "BenchRefused:" in ln]
+    return f"the bench refused: {found[-1]}"[:200] if found else ""
 
 
 def _result(work: Path) -> dict:

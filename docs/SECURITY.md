@@ -603,6 +603,9 @@ sha256 and the target. For now the target is the virtual desktop, drawn in a win
 procedure writes only in ~/.local/state/aurora-desk/virtual, never the real Documenti (root's check_path). The
 verifier answers in threads under one lock (50 parallel answers with the same ρ deliver once). What the runner
 reports reaches Aurora through root, bounded and filtered; what a procedure read is said in the chat as quoted data.
+In the window the bench's guard still refuses every GPU device to its processes but one: KWin may hold the render
+node of a GPU that is not an NVIDIA one (drawing only, no screen, no mode setting: C830); the screen's own device and
+the GPUs of Aurora's model stay refused.
 Not yet: the real desktop, the brake by Meta+Esc (closing the window stops it), the keymap for accents, the
 screenshots, the progress bar in the chat.
 
