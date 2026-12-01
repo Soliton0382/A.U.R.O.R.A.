@@ -6589,3 +6589,16 @@ The owner's own tries from the chat, on this machine, after `install desk` and t
 
 Not measured: the time from the phone's yes to the chat's card, the thumbnails (not built), the progress bar in the chat
 (not built), the real desktop (stage 4b).
+
+## M387 — N157: the chat's bar of a desktop run, first look (2 December 2026)
+
+Against docs/local/PRED_N157_BAR.md (135fc26d, frozen before). The owner's run «Apri la calcolatrice sul PC e fai 686
+per 7975»: the bar was seen (P1/P2 in part: the owner's word, not timed); the result card read «5470850»; the agent's
+part 44.1 s. The owner then asked for no chat message before the result («se passa per il desktop non serve che
+risponda con una chat prima del risultato»; «basta un messaggio prima breve, il risultato dopo e poi la risposta data da Aurora»): one short card when the
+phone is asked, desk_run waits for the end and hands the model what the program showed, the result card, then her
+answer with it.
+The owner's next run, «Apri la calcolatrice sul PC e fai 123 per 456», in that order: the short card «ti ho chiesto
+l'approvazione sul telefono», the result card «56088», then her answer «il display mostra 56088»; one tool call; 46.4 s
+from the question to her answer, the phone's yes included (the owner: «flusso più lineare e meno confusionario»).
+Not measured: P1's 3 s, P3's hiding time, P4 on a non-admin page, P6's idle cost, P7.

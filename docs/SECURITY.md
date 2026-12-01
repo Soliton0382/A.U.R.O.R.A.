@@ -606,8 +606,10 @@ reports reaches Aurora through root, bounded and filtered; what a procedure read
 In the window the bench's guard still refuses every GPU device to its processes but one: KWin may hold the render
 node of a GPU that is not an NVIDIA one (drawing only, no screen, no mode setting: C830); the screen's own device and
 the GPUs of Aurora's model stay refused.
+The chat's bar (GET /v1/aurora/desk/now, admin only) shows only the procedure's id and root's filtered step fields
+(step, of, name, state): never what the program's screen showed.
 Not yet: the real desktop, the brake by Meta+Esc (closing the window stops it), the keymap for accents, the
-screenshots, the progress bar in the chat.
+screenshots.
 
 ## The phone's approval key (N157 stage 3, M383–M384)
 

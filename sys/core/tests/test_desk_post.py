@@ -130,7 +130,7 @@ def test_q5_a_revoked_phone_certificate_is_said(tmp_path):
 
 def test_the_routes_are_the_admin_s_and_the_texts_always_in_the_chat():
     src = (Path(__file__).resolve().parents[1] / "aurora" / "api" / "desk.py").read_text(encoding="utf-8")
-    assert src.count("@router.post(") == 3 and src.count("dependencies=[Depends(admin_only)]") == 4   # + GET status (4a)
+    assert src.count("@router.post(") == 3 and src.count("dependencies=[Depends(admin_only)]") == 5   # + GET status (4a), GET now (bar)
     from aurora import sys_push
     assert {"desk.roots_changed", "desk.phone_revoked"} <= sys_push.ALWAYS_CHAT
     assert all(e in sys_push.TEXTS for e in ("desk.roots_changed", "desk.phone_revoked"))

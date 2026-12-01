@@ -11,6 +11,7 @@ import { chatApprovals } from "./approvals.js";
 import { viewLink } from "../viewer.js";
 import * as voice from "../voice.js";
 import { dietBubbles, dietCards } from "../diet.js";
+import { deskBar } from "./desk_bar.js";
 import { calendarBubbles } from "../calendar_alerts.js";
 import { dreamOf, madeOf, makeRecorder, morningOf, preRoll, shrink, toldOf } from "./chat_media.js";
 import { thinkMode } from "./chat_think.js";
@@ -517,6 +518,7 @@ export default {
     };
     videoTick();
     setInterval(videoTick, 15000);
+    deskBar(messages);                               // 🖥️ a run on the desktop (N157 4a)
   },
 
   async enter() {

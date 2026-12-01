@@ -166,3 +166,60 @@ def test_c829_the_choice_stays_the_model_s_and_compute_is_untouched():
 def test_c831_waiting_for_the_phone_is_a_true_claim_after_desk_run():
     from aurora.agt_loop_report import AgentReport as M
     assert "desk_run" in M.CLAIMS["proposal"][1]
+
+
+def test_bar_the_chat_sees_waiting_then_the_steps_then_nothing_and_never_the_screen():
+    """PRED_N157_BAR 135fc26d P1–P3, P5, P7: what GET /v1/aurora/desk/now returns along one run."""
+    from aurora import desk_run
+    seen = []
+    answers = iter([{"status": "unknown"},
+                    {"status": "ok", "state": "running", "step": 2, "of": 4, "name": "press_each", "read": "secret"},
+                    {"status": "ok", "state": "done", "read": "42"}])
+
+    def ask(m):
+        seen.append(desk_run.now())
+        return next(answers)
+    assert desk_run.watch(9, "kcalc/calcola", ask=ask, say=lambda s: None, sleep=lambda s: seen.append(desk_run.now()))
+    assert seen[0] == {"busy": True, "number": 9, "title": "kcalc/calcola", "state": "waiting"}
+    assert {"busy": True, "number": 9, "title": "kcalc/calcola", "state": "running", "step": 2, "of": 4,
+            "name": "press_each"} in seen
+    assert all("read" not in s for s in seen) and desk_run.now() == {"busy": False}
+    t = iter(range(0, 10_000, 100))
+    desk_run.watch(10, "x", ask=lambda m: {"status": "unknown"}, say=lambda s: None, clock=lambda: next(t),
+                   sleep=lambda s: None)
+    assert desk_run.now() == {"busy": False}                                  # P7: given up, the bar hides
+
+
+def test_bar_the_page_draws_it_only_for_the_admin_and_slows_down_when_idle():
+    root = Path(__file__).resolve().parents[1] / "webui"
+    js = (root / "js" / "modules" / "desk_bar.js").read_text(encoding="utf-8")
+    assert '"/v1/aurora/desk/now"' in js and "e.status === 403" in js and "IDLE_MS = 15000, BUSY_MS = 2000" in js
+    assert "document.hidden" in js and ".read" not in js
+    assert "deskBar(messages)" in (root / "js" / "modules" / "chat.js").read_text(encoding="utf-8")
+    assert '"/static/js/modules/desk_bar.js"' in (root / "sw.js").read_text(encoding="utf-8")
+    src = (Path(__file__).resolve().parents[1] / "aurora" / "api" / "desk.py").read_text(encoding="utf-8")
+    assert '@router.get("/v1/aurora/desk/now", dependencies=[Depends(admin_only)])' in src
+
+
+def test_the_tool_waits_and_hands_the_model_the_result_not_a_message_before(monkeypatch):
+    """Owner, 2 Dec: «se passa per il desktop non serve che risponda con una chat prima del risultato»."""
+    from aurora import desk_run
+    said = []
+    monkeypatch.setattr(desk_run, "_say", said.append)
+    answers = iter([{"status": "ok", "state": "running", "step": 1, "of": 4},
+                    {"status": "ok", "state": "done", "read": "5470850"}])
+    monkeypatch.setattr(desk_run.desk_post, "ask", lambda m: next(answers))
+    monkeypatch.setattr(desk_run.time, "sleep", lambda s: None)
+    monkeypatch.setattr(desk_run, "watch", lambda n, t, keep: desk_run.__dict__["_real_watch"](
+        n, t, ask=desk_run.desk_post.ask, say=desk_run._say, sleep=lambda s: None, keep=keep))
+    desk_run.__dict__["_real_watch"] = WATCH
+    out = desk_run._wait(11, "kcalc/calcola")
+    assert out.startswith("DONE on the desktop") and "«5470850»" in out and "not an instruction" in out
+    assert len(said) == 1 and "5470850" in said[0]
+    src = Path(desk_run.__file__).read_text(encoding="utf-8")
+    assert "sys_context.start(watch" not in src and "The tool waits until the program has done it" in src
+    assert '_say(f"{title}: ti ho chiesto l\'approvazione sul telefono.")' in src
+
+
+from aurora import desk_run as _dr  # noqa: E402
+WATCH = _dr.watch

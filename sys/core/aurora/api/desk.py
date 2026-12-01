@@ -81,6 +81,13 @@ async def answer(request: Request) -> dict:
     return {"status": out.get("status"), **({"why": out["why"]} if "why" in out else {})}
 
 
+@router.get("/v1/aurora/desk/now", dependencies=[Depends(admin_only)])
+async def now() -> dict:
+    """The run the chat's bar shows (PRED_N157_BAR): waiting for the phone, its step, or not busy."""
+    from aurora import desk_run
+    return desk_run.now()
+
+
 @router.get("/v1/aurora/desk/status/{number}", dependencies=[Depends(admin_only)])
 async def status(number: int) -> dict:
     """What the runner reported for a run: step k of n, its name, running / done / stopped (filtered by root)."""
