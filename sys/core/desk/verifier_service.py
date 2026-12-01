@@ -37,8 +37,17 @@ LOGS = Path("/var/log/aurora-desk")
 
 
 def peer_uid(conn: socket.socket) -> int:
-    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    return struct.unpack("3i", creds)[1]
+    """The asking process's uid, the kernel's word. Linux: SO_PEERCRED. macOS: LOCAL_PEERCRED (struct xucred, version 0;
+    C824: SO_PEERCRED is not there, every test failed on the Mac port). Anywhere else OSError: nobody is served."""
+    if hasattr(socket, "SO_PEERCRED"):
+        creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        return struct.unpack("3i", creds)[1]
+    if sys.platform == "darwin":
+        creds = conn.getsockopt(0, getattr(socket, "LOCAL_PEERCRED", 1), 76)   # SOL_LOCAL; sizeof(struct xucred)
+        version, uid = struct.unpack("Ii", creds[:8])
+        if version == 0:
+            return uid
+    raise OSError("this system does not say who is on the other end of the socket")
 
 
 def read_line(conn: socket.socket, deadline: float | None = None) -> bytes | None:

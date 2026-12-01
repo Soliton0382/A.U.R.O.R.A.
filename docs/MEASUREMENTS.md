@@ -6473,3 +6473,14 @@ frozen before these three: said here. Measured after the fix: the owner's
 signer is the published APK's (certificate SHA-256 ddd4944a…eaf21: the phone takes it as an update). Not measured: the
 verifier accepting aurora's own request after the next sign
 (no caller of aurora's uses it yet).
+
+## M380 — The Mac port's suite hung on the verifier's tests (C824) (1 December 2026)
+
+Seen on GitHub: the Ports workflow's Mac job cancelled at its 90-minute limit in 0.3.79 and 0.3.80; its last lines stop in
+`test_desk_verifier_t2.py` after 10 failures. Cause, reproduced here: with the socket buffers set to 4 KB (the Mac's are
+small), the published malformed-line test does not finish (killed at 30 s); with the sender in a thread, all 9 cases pass
+in that setting. The 10 failures: SO_PEERCRED missing on macOS. The suite step's duration on the Mac, from the three
+releases before: 1059, 1060, 1027 s; its ceiling now 35 min. No prediction frozen: a fix of a broken job, said here.
+Not measured: LOCAL_PEERCRED on a real Mac (the next Ports run says it), and what else in the Mac suite sits after 34 %
+(it never got there in these two runs).
+

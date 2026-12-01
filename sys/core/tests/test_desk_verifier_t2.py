@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import socket
+import threading
 import sys
 from pathlib import Path
 
@@ -44,10 +45,19 @@ def world(tmp_path):
     return make, key, phone, now, lib, home, docs, tmp_path
 
 
+def _send(a, payload: bytes) -> None:
+    try:
+        a.sendall(payload)
+    except OSError:                                      # the verifier stopped reading past MAX_LINE: expected
+        pass
+
+
 def _ask(v, payload: bytes) -> dict:
     a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
-    a.sendall(payload)
+    sender = threading.Thread(target=_send, args=(a, payload), daemon=True)   # C824: the Mac's socket buffer holds
+    sender.start()                                                              # ~8 KB, a 64 KB sendall before reading hung
     S.handle(v, b)
+    sender.join(5)
     out = a.recv(1 << 20)
     a.close()
     return json.loads(out)
@@ -64,6 +74,20 @@ def test_s1_the_kernel_says_who_asks_and_another_uid_is_refused(world):
     assert f'"uid": {ME}' in v.log_path.read_text()
     ok = _ask(make(uid=ME), line)
     assert ok["status"] == "approve" and json.loads(ok["r"])["values"] == {"espressione": "2+3"} and bytes.fromhex(ok["sig"])
+
+
+def test_c824_no_kernel_word_on_who_asks_nobody_is_served(world, monkeypatch):
+    make, *_ = world
+    monkeypatch.delattr(socket, "SO_PEERCRED", raising=False)
+    monkeypatch.setattr(S.sys, "platform", "sunos5")
+    a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    a.sendall(json.dumps({"op": "request", "id": "gen:linux/kcalc/calcola", "values": {"espressione": "1"}}).encode() + b"\n")
+    S.handle(make(), b)                                  # closed without an answer: fail closed
+    try:
+        assert a.recv(4096) == b""
+    except ConnectionResetError:                         # closed with the line unread: also no answer
+        pass
+    a.close()
 
 
 def test_s1_a_uid_written_in_the_message_counts_for_nothing(world):

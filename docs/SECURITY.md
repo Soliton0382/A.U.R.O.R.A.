@@ -594,7 +594,7 @@ Code changes (code_change) are stage 2.
 ## The desktop verifier's socket (N157 stage 2, M377)
 
 Aurora (the account aurora) asks root's verifier to run a procedure on the owner's desktop only through
-/run/aurora-desk/verifier.sock, held by systemd (0660 root:aurora); the kernel says who asks (SO_PEERCRED), and any
+/run/aurora-desk/verifier.sock, held by systemd (0660 root:aurora); the kernel says who asks (SO_PEERCRED; on a system that cannot say, nobody is served: C824), and any
 other uid is refused before a byte is read. The service runs from root's signed copy with no network, a read-only
 system, only CAP_DAC_READ_SEARCH, 256 MB and 16 tasks at most; one JSON line within one 5 s deadline; ids strictly
 under the signed library and 256 KB at most; its log rate- and size-capped. The procedure's bytes are never handed back

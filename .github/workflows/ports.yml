@@ -69,6 +69,7 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: The whole Linux suite on the built tree (information for phase 3)
         continue-on-error: true
+        timeout-minutes: 35         # C824: ~1060 s measured on the Mac; a test that hangs costs this step, not the job
         env:
           PYTHONUNBUFFERED: "1"       # a crash must not take the lines before it (v0.2.0's Mac: SIGABRT, nothing printed)
           PYTHONFAULTHANDLER: "1"     # the Python stack of a native crash
