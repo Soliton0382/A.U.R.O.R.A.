@@ -27,6 +27,7 @@ import java.security.spec.ECGenParameterSpec;
 final class DeskKeys {
     static final String ALIAS = "aurora-desk";
     static final String INSTALL = "desk_install", VERIFIER = "desk_verifier", LAST = "desk_last", PAIRED = "desk_paired";
+    static final String CONFIRMED = "desk_confirmed";       // the installation root said it trusts (news from Aurora)
 
     private DeskKeys() {}
 

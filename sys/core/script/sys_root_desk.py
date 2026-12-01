@@ -386,7 +386,10 @@ def phone(write, repo: Path, prefix: Path = Path("/"), fetch=_fetch_status, ask=
         print("desk phone: first `sudo aurora-root app build` (the app's signer is read there)", file=sys.stderr)
         return 1
     try:
-        sent = json.loads(_read_small(repo / "status" / "desk" / "phone.json"))
+        # C826: Aurora's status folder is AURORA_STATUS_DIR, «sys/status» as recommended (root read «status»)
+        spool = next((p for p in (repo / "sys" / "status" / "desk" / "phone.json", repo / "status" / "desk" / "phone.json")
+                      if p.is_file() or p.is_symlink()), repo / "sys" / "status" / "desk" / "phone.json")
+        sent = json.loads(_read_small(spool))
         chain = [b64.b64decode(c, validate=True) for c in sent["chain"]][:attest.MAX_CHAIN + 1]
         install = str(sent["install"])
     except (OSError, ValueError, KeyError, TypeError) as e:

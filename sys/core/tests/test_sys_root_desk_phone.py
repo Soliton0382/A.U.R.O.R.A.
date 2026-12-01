@@ -43,8 +43,8 @@ def world(tmp_path):
     keys = {k: ec.generate_private_key(ec.SECP256R1()) for k in ("root", "mid", "leaf", "other")}
     der, root = F.chain(keys, F.key_description(chal=attest.challenge("abc123", vspki)))
     repo = tmp_path / "repo"
-    (repo / "status" / "desk").mkdir(parents=True)
-    (repo / "status" / "desk" / "phone.json").write_text(json.dumps(
+    (repo / "sys" / "status" / "desk").mkdir(parents=True)
+    (repo / "sys" / "status" / "desk" / "phone.json").write_text(json.dumps(
         {"install": "abc123", "chain": [base64.b64encode(c).decode() for c in der]}))
     roots = tmp_path / "roots.json"
     roots.write_text(json.dumps({"roots": [root.public_bytes(serialization.Encoding.PEM).decode()]}))
@@ -76,14 +76,14 @@ def test_without_google_s_revocation_list_nothing_is_trusted(world):
 
 def test_another_pairing_s_phone_is_refused(world):
     tmp, repo, roots = world
-    f = repo / "status" / "desk" / "phone.json"
+    f = repo / "sys" / "status" / "desk" / "phone.json"
     f.write_text(json.dumps({**json.loads(f.read_text()), "install": "zzz999"}))
     assert _phone(world)[0] == 1
 
 
 def test_a_link_left_by_aurora_is_never_followed(world, tmp_path):
     tmp, repo, roots = world
-    f = repo / "status" / "desk" / "phone.json"
+    f = repo / "sys" / "status" / "desk" / "phone.json"
     (tmp_path / "elsewhere.json").write_text(f.read_text())
     f.unlink()
     f.symlink_to(tmp_path / "elsewhere.json")

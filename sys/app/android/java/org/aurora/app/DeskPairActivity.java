@@ -25,6 +25,40 @@ import org.json.JSONObject;
 public class DeskPairActivity extends Activity {
     static final String PAYLOAD = "payload";
     private LinearLayout box;
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener news = (prefs, key) -> {
+        if (DeskKeys.CONFIRMED.equals(key)) runOnUiThread(this::status);    // root said yes while the owner waited here
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        DeskKeys.prefs(this).registerOnSharedPreferenceChangeListener(news);
+    }
+
+    @Override
+    protected void onPause() {
+        DeskKeys.prefs(this).unregisterOnSharedPreferenceChangeListener(news);
+        super.onPause();
+    }
+
+    /** Where the pairing stands: waiting for `desk phone` in the terminal, or done. */
+    private void status() {
+        box.removeAllViews();
+        android.content.SharedPreferences p = DeskKeys.prefs(this);
+        String install = p.getString(DeskKeys.INSTALL, null);
+        if (install == null) {
+            say(getString(R.string.desk_not_paired));
+            return;
+        }
+        boolean done = install.equals(p.getString(DeskKeys.CONFIRMED, ""));
+        say(getString(done ? R.string.desk_paired_done : R.string.desk_paired_waiting));
+        try {
+            byte[] phone = DeskKeys.publicDer();
+            if (phone != null) big(DeskCrypto.fingerprint(phone));
+        } catch (Exception e) {
+            say(getString(R.string.desk_key_gone));
+        }
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -37,6 +71,10 @@ public class DeskPairActivity extends Activity {
         box.setPadding(48, 64, 48, 48);
         scroll.addView(box);
         setContentView(scroll);
+        if (getIntent().getStringExtra(PAYLOAD) == null) {    // opened by «paired» news, or again later: the state
+            status();
+            return;
+        }
         String install;
         byte[] spki;
         try {

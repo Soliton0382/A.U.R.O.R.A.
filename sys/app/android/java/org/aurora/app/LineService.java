@@ -155,6 +155,13 @@ public class LineService extends Service {
                  getString(R.string.desk_pair_title), "desk_pair");
             return;
         }
+        if ("desk_paired".equals(kind)) {                            // root trusts the key: the pairing screen updates
+            String install = e.optString("install");
+            if (!install.equals(DeskKeys.prefs(this).getString(DeskKeys.INSTALL, ""))) return;   // not this phone's
+            DeskKeys.prefs(this).edit().putString(DeskKeys.CONFIRMED, install).apply();
+            desk(new Intent(this, DeskPairActivity.class), getString(R.string.desk_paired_title), "desk_pair");
+            return;
+        }
         if ("desk_approve".equals(kind)) {
             desk(new Intent(this, DeskApproveActivity.class).putExtra(DeskApproveActivity.R_BYTES, e.optString("r"))
                      .putExtra(DeskApproveActivity.SIG, e.optString("sig")),

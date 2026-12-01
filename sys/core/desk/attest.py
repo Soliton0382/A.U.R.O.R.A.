@@ -35,8 +35,9 @@ class Bad(ValueError):
     """Not a DER this reader accepts."""
 
 
-def tlv(b: bytes, i: int) -> tuple[int, bool, int, int, int]:
-    """(class, constructed, tag number, value start, value end) of the element at i."""
+def tlv(b: bytes, i: int) -> tuple[int, bool, int, int, int, int]:
+    """(class, constructed, tag number, value start, value end, header start) of the element at i."""
+    at = i
     if i + 2 > len(b):
         raise Bad("short")
     first = b[i]
@@ -66,7 +67,7 @@ def tlv(b: bytes, i: int) -> tuple[int, bool, int, int, int]:
         i += k
     if i + n > len(b):
         raise Bad("value past the end")
-    return cls, cons, tag, i, i + n
+    return cls, cons, tag, i, i + n, at
 
 
 def items(b: bytes, start: int, end: int) -> list[tuple[int, bool, int, int, int]]:
@@ -153,6 +154,70 @@ def roots_of(text: str) -> list[x509.Certificate]:
     return out
 
 
+def _oid(b: bytes) -> str:
+    first, rest, n, out = b[0], b[1:], 0, []
+    out += [str(min(first // 40, 2)), str(first - 40 * min(first // 40, 2))]
+    for c in rest:
+        n = (n << 7) | (c & 0x7F)
+        if not c & 0x80:
+            out.append(str(n))
+            n = 0
+    return ".".join(out)
+
+
+class Raw:
+    """A certificate read by this module's DER reader, for the leaf StrongBox writes with an extension's «critical
+    FALSE» spelled out (DER says a default is left out; `cryptography` refuses it — the owner's phone, 2 Dec, C827).
+    Only what the check needs; its signature verified on the very bytes signed."""
+
+    def __init__(self, der: bytes):
+        top = tlv(der, 0)
+        if top[4] != len(der):
+            raise Bad("bytes after the certificate")
+        tbs_e, alg_e, sig_e = items(der, top[3], top[4])[:3]
+        self.tbs = der[tbs_e[5]:tbs_e[4]]
+        self.sig_oid = _oid(der[items(der, alg_e[3], alg_e[4])[0][3]:items(der, alg_e[3], alg_e[4])[0][4]])
+        bits = der[sig_e[3]:sig_e[4]]
+        if not bits or bits[0] != 0:
+            raise Bad("signature bits")
+        self.signature = bits[1:]
+        f = items(der, tbs_e[3], tbs_e[4])
+        k = 1 if f[0][0] == 2 and f[0][2] == 0 else 0  # [0] version present
+        self.serial_number = int.from_bytes(der[f[k][3]:f[k][4]], "big", signed=True)
+        spki_e = f[k + 5]
+        self.spki = der[spki_e[5]:spki_e[4]]
+        self.extensions: dict[str, bytes] = {}
+        for e in f[k + 6:]:
+            if e[0] == 2 and e[2] == 3:
+                seq = items(der, e[3], e[4])[0]
+                for ext in items(der, seq[3], seq[4]):
+                    parts = items(der, ext[3], ext[4])
+                    self.extensions[_oid(der[parts[0][3]:parts[0][4]])] = der[parts[-1][3]:parts[-1][4]]
+
+    def public_key(self):
+        return serialization.load_der_public_key(self.spki)
+
+
+SIG_HASH = {"1.2.840.10045.4.3.2": "SHA256", "1.2.840.10045.4.3.3": "SHA384", "1.2.840.10045.4.3.4": "SHA512",
+            "1.2.840.113549.1.1.11": "SHA256", "1.2.840.113549.1.1.12": "SHA384", "1.2.840.113549.1.1.13": "SHA512"}
+
+
+def _raw_issued_by(leaf: "Raw", issuer: x509.Certificate) -> None:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+    name = SIG_HASH.get(leaf.sig_oid)
+    if name is None:
+        raise Bad(f"signature algorithm {leaf.sig_oid}")
+    h = getattr(hashes, name)()
+    key = issuer.public_key()
+    if isinstance(key, ec.EllipticCurvePublicKey) and leaf.sig_oid.startswith("1.2.840.10045"):
+        key.verify(leaf.signature, leaf.tbs, ec.ECDSA(h))
+    elif isinstance(key, rsa.RSAPublicKey) and leaf.sig_oid.startswith("1.2.840.113549"):
+        key.verify(leaf.signature, leaf.tbs, padding.PKCS1v15(), h)
+    else:
+        raise Bad("key and signature algorithm do not match")
+
+
 def check(chain_der: list[bytes], roots: list[x509.Certificate], status: dict, want_challenge: bytes,
           signer_digest: str, now: datetime | None = None) -> tuple[dict, list[str]]:
     """(what the key is, the problems): trusted only when the problems are none."""
@@ -161,15 +226,31 @@ def check(chain_der: list[bytes], roots: list[x509.Certificate], status: dict, w
     if not 1 <= len(chain_der) <= MAX_CHAIN:
         return {}, ["the chain has no certificate or too many"]
     try:
-        chain = [x509.load_der_x509_certificate(c) for c in chain_der]
+        chain = [x509.load_der_x509_certificate(c) for c in chain_der[1:]]
     except ValueError:
         return {}, ["a certificate of the chain does not read"]
+    try:
+        leaf_x: x509.Certificate | None = x509.load_der_x509_certificate(chain_der[0])
+        leaf = Raw(chain_der[0])
+    except ValueError:                                   # C827: StrongBox's leaf, «critical FALSE» spelled out
+        leaf_x = None
+        try:
+            leaf = Raw(chain_der[0])
+        except (Bad, IndexError, ValueError):
+            return {}, ["the phone's key certificate does not read"]
+    if chain:
+        try:
+            _raw_issued_by(leaf, chain[0])
+        except Exception:                               # noqa: BLE001 — InvalidSignature, Bad: one answer
+            problems.append("the chain breaks at the phone's key")
     for lower, upper in zip(chain, chain[1:]):
         try:
             lower.verify_directly_issued_by(upper)
         except (ValueError, TypeError, Exception):      # noqa: BLE001 — InvalidSignature and friends: one answer
             problems.append(f"the chain breaks at {lower.subject.rfc4514_string()[:80]}")
             break
+    if not chain:
+        return {"spki": leaf.spki}, problems + ["the chain has only the phone's key"]
     top = chain[-1]
     anchored = any(spki(top) == spki(r) for r in roots)
     if not anchored:
@@ -182,21 +263,24 @@ def check(chain_der: list[bytes], roots: list[x509.Certificate], status: dict, w
                 pass
     if not anchored:
         problems.append("the chain does not reach one of Google's attestation roots")
-    for c in chain[1:]:                                  # the leaf's dates are the key's, not a CA's
+    for c in chain:                                      # the leaf's dates are the key's, not a CA's
         if not c.not_valid_before_utc <= now <= c.not_valid_after_utc:
             problems.append(f"{c.subject.rfc4514_string()[:80]} is out of its dates")
     entries = (status or {}).get("entries", {})
-    for c in chain:
+    for c in [leaf, *chain]:
         if format(c.serial_number, "x") in entries:
             problems.append(f"certificate {format(c.serial_number, 'x')} is in Google's revocation list "
                             f"({entries[format(c.serial_number, 'x')].get('reason', '?')})")
-    leaf = chain[0]
-    facts = {"spki": spki(leaf)}
-    if not isinstance(leaf.public_key(), ec.EllipticCurvePublicKey) or leaf.public_key().curve.name != "secp256r1":
+    facts = {"spki": leaf.spki, "strict_der": leaf_x is not None}
+    try:
+        pub = leaf.public_key()
+    except ValueError:
+        pub = None
+    if not isinstance(pub, ec.EllipticCurvePublicKey) or pub.curve.name != "secp256r1":
         problems.append("the phone's key is not P-256")
     try:
-        d = description(leaf.extensions.get_extension_for_oid(OID).value.value)
-    except (x509.ExtensionNotFound, Bad, IndexError, UnicodeError):
+        d = description(leaf.extensions[OID.dotted_string])
+    except (KeyError, Bad, IndexError, UnicodeError):
         return facts, problems + ["the key's attestation does not read"]
     facts.update(level=LEVELS.get(d["level"], "?"), packages=d["packages"])
     if d["level"] not in (1, 2) or d["keymint_level"] not in (1, 2):

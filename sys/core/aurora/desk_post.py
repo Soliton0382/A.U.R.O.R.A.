@@ -82,6 +82,22 @@ def offer(status_dir: Path, hello: dict, post) -> bool:
     return True
 
 
+def confirm(status_dir: Path, hello: dict, post) -> bool:
+    """Once root trusted the phone's key (`desk phone`), a «desk_paired» event, once per installation: the phone stops
+    waiting on its pairing screen (owner, 2 Dec). Only news — the trust itself is root's, Aurora cannot make it."""
+    if hello.get("status") != "ok" or not hello.get("install") or not hello.get("paired"):
+        return False
+    f = folder(status_dir) / "confirmed.json"
+    try:
+        if json.loads(f.read_text(encoding="utf-8")).get("install") == hello["install"]:
+            return False
+    except (OSError, ValueError):
+        pass
+    post({"kind": "desk_paired", "install": hello["install"], "title": "Aurora", "body": "desk paired"})
+    _write(f, json.dumps({"install": hello["install"], "at": round(time.time())}).encode())
+    return True
+
+
 def save_phone(status_dir: Path, install: str, chain: list) -> Path:
     """The phone's chain, checked for shape only (root checks the rest); ValueError when it is not one."""
     if not isinstance(install, str) or not 1 <= len(install) <= 64 or not install.isalnum():

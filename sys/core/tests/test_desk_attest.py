@@ -164,3 +164,39 @@ def test_q3_the_signer_read_from_the_published_apk():
 def test_the_new_file_is_protected():
     from aurora import sys_ethics
     assert "sys/core/desk/attest.py" in sys_ethics.PROTECTED
+
+
+def _strongbox_style(leaf_der: bytes, mid_key) -> bytes:
+    """C827: the same leaf with its attestation extension's «critical FALSE» spelled out (as StrongBox writes it),
+    signed again by the intermediate — `cryptography` refuses to read it, attest.Raw reads it."""
+    top = attest.tlv(leaf_der, 0)
+    tbs_e, alg_e, _ = attest.items(leaf_der, top[3], top[4])[:3]
+    parts = []
+    for e in attest.items(leaf_der, tbs_e[3], tbs_e[4]):
+        raw = leaf_der[e[5]:e[4]]
+        if e[0] == 2 and e[2] == 3:
+            seq = attest.items(leaf_der, e[3], e[4])[0]
+            exts = []
+            for x in attest.items(leaf_der, seq[3], seq[4]):
+                inner = attest.items(leaf_der, x[3], x[4])
+                chunks = [leaf_der[i[5]:i[4]] for i in inner]
+                if attest._oid(leaf_der[inner[0][3]:inner[0][4]]) == attest.OID.dotted_string:
+                    chunks.insert(1, b"\x01\x01\x00")                      # BOOLEAN FALSE, the default, written out
+                exts.append(_seq(*chunks))
+            raw = _ctx(3, _seq(*exts))
+        parts.append(raw)
+    tbs = _seq(*parts)
+    sig = mid_key.sign(tbs, ec.ECDSA(hashes.SHA256()))
+    return _seq(tbs, leaf_der[alg_e[5]:alg_e[4]], _t(0x03, b"\x00" + sig))
+
+
+def test_c827_strongbox_s_leaf_reads_and_its_signature_is_still_checked(keys):
+    der, root = chain(keys)
+    odd = _strongbox_style(der[0], keys["mid"])
+    with pytest.raises(ValueError):
+        x509.load_der_x509_certificate(odd)                                 # what stopped the owner's pairing
+    facts, problems = attest.check([odd, der[1]], [root], {"entries": {}}, b"c" * 32, SIGNER, NOW)
+    assert problems == [] and facts["strict_der"] is False
+    forged = _strongbox_style(der[0], keys["other"])                        # the same bytes, signed by a stranger
+    _, problems = attest.check([forged, der[1]], [root], {"entries": {}}, b"c" * 32, SIGNER, NOW)
+    assert "the chain breaks at the phone's key" in problems

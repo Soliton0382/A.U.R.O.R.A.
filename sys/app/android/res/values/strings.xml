@@ -13,6 +13,9 @@
     <string name="desk_pair_failed">Appaiamento non riuscito: %1$s</string>
     <string name="desk_pair_bad">Dati di appaiamento non validi: ignorati.</string>
     <string name="desk_old_android">Le approvazioni del desktop richiedono Android 11 o più recente.</string>
+    <string name="desk_paired_title">✅ Telefono appaiato con il PC</string>
+    <string name="desk_paired_done">✅ Appaiato: il PC (root) ha controllato la chiave del telefono e la usa da ora. Quando Aurora vorrà agire sul desktop ti arriverà una notifica da approvare. Impronta del telefono:</string>
+    <string name="desk_paired_waiting">In attesa del PC: nel terminale «sudo aurora-root desk phone», poi confronta questa impronta del telefono con quella che mostra. Questa schermata si aggiorna da sola.</string>
     <string name="desk_approve_title">Aurora vuole agire sul PC</string>
     <string name="desk_not_paired">Il telefono non è appaiato con il PC.</string>
     <string name="desk_bad_signature">la firma del verificatore non torna</string>

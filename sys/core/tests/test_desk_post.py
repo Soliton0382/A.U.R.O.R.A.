@@ -134,3 +134,24 @@ def test_the_routes_are_the_admin_s_and_the_texts_always_in_the_chat():
     from aurora import sys_push
     assert {"desk.roots_changed", "desk.phone_revoked"} <= sys_push.ALWAYS_CHAT
     assert all(e in sys_push.TEXTS for e in ("desk.roots_changed", "desk.phone_revoked"))
+
+
+def test_once_root_trusts_the_phone_it_is_told_once(tmp_path):
+    posted = []
+    hello = {"status": "ok", "install": "abc123", "pub": "x", "paired": False}
+    assert desk_post.confirm(tmp_path, hello, posted.append) is False            # not yet: `desk phone` not done
+    hello["paired"] = True
+    assert desk_post.confirm(tmp_path, hello, posted.append) is True
+    assert desk_post.confirm(tmp_path, hello, posted.append) is False            # once per installation
+    assert posted == [{"kind": "desk_paired", "install": "abc123", "title": "Aurora", "body": "desk paired"}]
+    src = (Path(__file__).resolve().parents[1] / "aurora" / "api" / "desk.py").read_text(encoding="utf-8")
+    assert "desk_post.confirm(_status(), hello" in src
+
+
+def test_the_app_updates_its_pairing_screen_when_told():
+    app = Path(__file__).resolve().parents[2] / "app" / "android" / "java" / "org" / "aurora" / "app"
+    line = (app / "LineService.java").read_text(encoding="utf-8")
+    i = line.index('"desk_paired".equals(kind)')
+    assert "DeskKeys.INSTALL" in line[i:i + 400] and "DeskKeys.CONFIRMED" in line[i:i + 500]   # only this phone's
+    pair = (app / "DeskPairActivity.java").read_text(encoding="utf-8")
+    assert "registerOnSharedPreferenceChangeListener(news)" in pair and "unregisterOnSharedPreferenceChangeListener(news)" in pair

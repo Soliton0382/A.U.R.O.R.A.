@@ -1,5 +1,10 @@
 # Aurora's Android app — changelog
 
+## 0.5.7 - 2026-12-02
+
+- The pairing screen updates by itself once root trusts the phone's key (`desk phone`): a notification «Telefono
+  appaiato» and the screen shows it; opened again later, it says where the pairing stands.
+
 ## 0.5.6 - 2026-12-02
 
 - N157, the desktop's approvals (Android 11+): pairing with root's desktop verifier (its fingerprint compared with

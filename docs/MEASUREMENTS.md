@@ -6543,4 +6543,14 @@ invalid ones write nothing: **yes** (2/2 as predicted, plus a revoked phone cert
 only with the owner's yes, refused without the revocation list, refused for another pairing and through a link. Q6 a
 real phone's attestation: **not measured** (the owner's build, install and pairing). Not measured either: the pairing
 offer and an approval on the real line; Google changing its roots for real.
+Q6 in part, the owner's phone (2 Dec): the offer reached it, the owner compared the fingerprint, the phone's chain came
+back 18 s later (5 certificates). Read here (public certificates; the chain is not copied anywhere public): the key in
+**StrongBox**, KeyMint 300, auth fingerprint or PIN at every use (type 3, timeout 0), bootloader locked and boot
+verified, org.aurora.app signed ddd4944a…, the chain up to «Key Attestation CA1», nothing revoked — every point held
+except the challenge, which needs the verifier's key (root's) and was left to `desk phone`. Two faults of mine on the
+way: C826 (root read the wrong status folder) and C827 (StrongBox's leaf unread).
+After `desk phone` (the owner, 2 Dec): paired; the phone stayed on its code screen — the owner asked it to update by
+itself. App 0.5.7: once the verifier says «paired», Aurora tells the phone once («desk_paired», only this phone's
+installation counts) and the screen shows it (2 tests). Not measured on the phone yet (it needs 0.5.7 installed first:
+the API is restarted after, so the news reaches the app that knows it).
 

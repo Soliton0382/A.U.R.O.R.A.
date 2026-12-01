@@ -43,6 +43,8 @@ def tick() -> None:
         hello = desk_post.ask({"op": "hello"}, timeout=3)
         if desk_post.offer(_status(), hello, lambda ev: sys_line.post(ev, cfg)):
             log.info("audit: desk: the verifier's public key offered to the owner's phone (install %s)", hello["install"])
+        if desk_post.confirm(_status(), hello, lambda ev: sys_line.post(ev, cfg)):
+            log.info("audit: desk: root trusts the phone's key: the phone told (install %s)", hello["install"])
     except OSError:
         pass                                             # no verifier on this machine (or not yet installed)
     if desk_post.due(_status()) and not any(t.name == "desk-attest" for t in threading.enumerate()):
