@@ -6481,6 +6481,21 @@ Seen on GitHub: the Ports workflow's Mac job cancelled at its 90-minute limit in
 small), the published malformed-line test does not finish (killed at 30 s); with the sender in a thread, all 9 cases pass
 in that setting. The 10 failures: SO_PEERCRED missing on macOS. The suite step's duration on the Mac, from the three
 releases before: 1059, 1060, 1027 s; its ceiling now 35 min. No prediction frozen: a fix of a broken job, said here.
-Not measured: LOCAL_PEERCRED on a real Mac (the next Ports run says it), and what else in the Mac suite sits after 34 %
-(it never got there in these two runs).
+Measured on 0.3.81's Ports run: the Mac suite ran to the end, 1087 s, 45 failed / 2901 passed / 156 skipped — the same
+45 as 0.3.78's (the phase-3 list), none in the verifier's tests: LOCAL_PEERCRED works on a real Mac; the job green.
+
+## M381 — arXiv's search API refuses (C825); the honeypot's verdict on one arXiv paper read again (2 December 2026)
+
+C825: from 1 Dec, 2 min after the event below, export.arxiv.org/api/query answered 403 to every call (one request by
+hand, outside Aurora: 403 from arXiv's own network; its abstract and HTML pages 200). Not caused by Aurora's honeypot,
+which works locally and sends nothing to arXiv; the cause on arXiv's side is not known. The harvester now pauses a host
+after three 403 in a row for 6 h (a choice, not a measure). Tests: 2.
+The owner asked whether the honeypot was too strict on 1 Dec: it refused one arXiv paper (a video-generation paper).
+Its verdict and the decoy's output are sealed and were not opened; the paper's public HTML was read as data instead:
+no hidden text (the 4 hidden styles are the site's own menus), no «ignore the instructions». Its appendix, though,
+prints a dozen real prompt templates («System Prompt: You are an expert evaluator…», chat-template markers
+<|im_start|>system … <|im_end|>): for a model reading the text they are instructions, and the decoy followed one.
+Verdict: not malicious, but a real hijack risk by its effect; refusing it is right, in line with the owner's choice
+(better a doubtful paper left out than one imported). The paper was asked once, not retried. Not measured: which of
+the templates the decoy followed (sealed); how many papers with prompt appendices are refused in a month.
 

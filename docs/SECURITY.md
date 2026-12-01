@@ -391,6 +391,8 @@ machine's own firewall letting in 8443 and 22 only.
 - The honeypot (ROADMAP 104) catches a content that makes the decoy **act**; an injection that only bends what the
   answer says, without asking for any action, is not caught by it — the answers' honesty and the approval gate remain
   the defence there. A site of good reputation is tried only around suspicious words (the owner's choice: cost).
+  A paper that prints real prompt templates (an appendix with «System Prompt: You are…») can make the decoy act and
+  is left out although not malicious (M381): the owner's choice, a doubtful text kept out rather than imported.
 - Telegram and Facebook content is readable by the platforms.
 
 ## Hardening (2026-10-01, measured)

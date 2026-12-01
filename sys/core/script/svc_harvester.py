@@ -50,6 +50,11 @@ RETRY_STATUS = (429, 503)
 # 11 min, longer than that; a host that still refuses is skipped for COOL_S
 BACKOFF_S = (60, 180, 420)
 COOL_S = 1800
+# C825: from 1 Dec arXiv's search API answered 403 to every call (its pages still 200), one error every 3 s per domain.
+# A host that refuses FORBIDDEN_AFTER times in a row is paused for FORBIDDEN_COOL_S (a choice: a block of this kind
+# usually lasts hours; not measured); one answer that is not 403 starts the count again
+FORBIDDEN_AFTER = 3
+FORBIDDEN_COOL_S = 6 * 3600
 _stop = False
 
 
@@ -167,6 +172,9 @@ class Harvester:
             raise httpx.HTTPError("the harvester is stopping")   # list ignored SIGTERM for 90 s and was killed)
         host = httpx.URL(url).host
         if time.time() < self._cool.get(host, 0.0):
+            if self.__dict__.get("_forbidden", {}).get(host, 0) >= FORBIDDEN_AFTER:
+                raise httpx.HTTPError(f"{host} refuses us (403): source paused until "
+                                      f"{time.strftime('%d %b %H:%M', time.localtime(self._cool[host]))}")
             raise httpx.HTTPError(f"{host} asked us to slow down: left alone until "
                                   f"{time.strftime('%H:%M', time.localtime(self._cool[host]))}")
         gap = cfg["AURORA_ARXIV_DELAY_S"] if "arxiv.org" in host else cfg["AURORA_HARVEST_DELAY_S"]
@@ -180,6 +188,7 @@ class Harvester:
             for pause in (*BACKOFF_S, None):
                 r = self._fetch(host, url, params)
                 if r.status_code not in RETRY_STATUS:
+                    self._count_forbidden(host, r.status_code)
                     return r.raise_for_status()
                 if pause is None or _stop:
                     self._cool[host] = time.time() + COOL_S
@@ -189,6 +198,21 @@ class Harvester:
                 self._pause(pause)
         finally:
             self._last[host] = time.time()
+
+    def _count_forbidden(self, host: str, status: int) -> None:
+        """C825: refused FORBIDDEN_AFTER times in a row (403), the host is paused for FORBIDDEN_COOL_S, said once."""
+        seen = self.__dict__.setdefault("_forbidden", {})
+        if status != 403:
+            seen.pop(host, None)
+            return
+        seen[host] = seen.get(host, 0) + 1
+        if seen[host] == FORBIDDEN_AFTER:
+            self._cool[host] = time.time() + FORBIDDEN_COOL_S
+            log.warning("%s refused %d requests in a row (403): source paused for %d h", host, seen[host],
+                        FORBIDDEN_COOL_S // 3600)
+        elif seen[host] > FORBIDDEN_AFTER:              # after the pause, still refused: paused again
+            self._cool[host] = time.time() + FORBIDDEN_COOL_S
+            log.warning("%s still refuses (403): paused again for %d h", host, FORBIDDEN_COOL_S // 3600)
 
     def _fetch(self, host: str, url: str, params: dict) -> httpx.Response:
         try:
