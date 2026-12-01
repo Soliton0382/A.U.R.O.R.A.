@@ -567,7 +567,7 @@ devices and never runs without its cage (C811); the plugins' bin checks the name
 redirects only from facebook.com, no name patterns (C813); a new plugin's cloud writer sees the plugins' descriptions
 masked (C814). Left open, for the full audit (N176): C815 (against a compromised service account, which writes the code
 by design, the «signed plugin» and «forged = approved» guarantees are weaker than they read: the approved manifest is
-not pinned), C816 (user addresses resolved again after their check), C817 (the status folder hidden by a list), C818
+not pinned), C816 (user addresses resolved again after their check; since 2 Dec a name that does not resolve is refused and the API's camera call is pinned, M382 — the signed plugins not yet), C817 (the status folder hidden by a list), C818
 (the low ones). Checked and sound by the reviewers: every one of the API's 542 routes checks a credential, constant-time
 key compares, no CORS, the approval card's text (textContent), the decision held by the admin, an owner plugin updated
 stays off until signed, the proxy resolving once and connecting to the checked address, the backup's AES-GCM framing,

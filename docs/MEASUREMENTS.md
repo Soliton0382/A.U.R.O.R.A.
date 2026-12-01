@@ -6499,3 +6499,12 @@ Verdict: not malicious, but a real hijack risk by its effect; refusing it is rig
 (better a doubtful paper left out than one imported). The paper was asked once, not retried. Not measured: which of
 the templates the decoy followed (sealed); how many papers with prompt appendices are refused in a month.
 
+## M382 — Users' addresses: refused when they do not resolve, the camera pinned (C816, part) (2 December 2026)
+
+From the audit of 1 Dec (C816). Done: a user's (not the admin's) Home Assistant, calendar, WebDAV, Mastodon or mail
+address whose name does not resolve is refused when saved; the API's own call to a user's Home Assistant (the camera's
+picture) goes through net_public: resolved once, checked, connected to that address (Host and TLS keep the name), the
+house only when it is the admin's own address. Tests: 3 new, and the C535, C570, C571 suites pass. No prediction frozen
+(a partial fix, said here). Not done: the owner's signed network plugins for a user resolve again (rebinding still
+possible there), a choice for the owner (C816 stays open). Not measured: a rebinding tried live.
+

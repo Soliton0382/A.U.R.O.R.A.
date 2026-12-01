@@ -85,6 +85,12 @@ async def home_service(request: Request) -> dict:
     return {"ok": True, "text": out["text"]}
 
 
+def _same_as_admin(url: str, admin_view) -> bool:
+    """A user's Home Assistant is the admin's own (same host and port): the house's address is allowed then (C535)."""
+    from .core_guard import _host_port
+    return _host_port(url) == _host_port(str(admin_view["AURORA_HA_URL"] or ""))
+
+
 @router.get("/v1/aurora/home/camera/{entity_id}", dependencies=[Depends(auth)])
 async def home_camera(entity_id: str) -> Response:
     """A camera's picture now, straight from Home Assistant (the user's own address and token)."""
@@ -99,8 +105,17 @@ async def home_camera(entity_id: str) -> Response:
         admin_view = sys_user_config.for_user(BASE.base or BASE, _admin())
         if await in_thread(address_problem, "AURORA_HA_URL", url, me(), admin_view):
             raise HTTPException(status_code=403, detail="this Home Assistant address is the admin's to set")
-    async with httpx.AsyncClient(timeout=30) as c:
-        r = await c.get(f"{url}/api/camera_proxy/{entity_id}", headers={"Authorization": f"Bearer {token}"})
+    if me() != _admin():                                 # C816: the connection goes to the address checked now, not
+        from aurora import net_public                    # to what the name resolves to a moment later (rebinding);
+        try:                                             # the house only when it is the admin's own address
+            r = await in_thread(lambda: net_public.request(
+                "GET", f"{url}/api/camera_proxy/{entity_id}", lan=_same_as_admin(url, admin_view),
+                headers={"Authorization": f"Bearer {token}"}, timeout=30, max_bytes=20 * 1024 * 1024))
+        except net_public.Refused as e:
+            raise HTTPException(status_code=403, detail=str(e)[:200]) from None
+    else:
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await c.get(f"{url}/api/camera_proxy/{entity_id}", headers={"Authorization": f"Bearer {token}"})
     if r.status_code >= 400:
         raise HTTPException(status_code=502, detail=f"Home Assistant {r.status_code}")
     data = r.content

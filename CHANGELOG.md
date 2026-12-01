@@ -2,6 +2,13 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.83 — 2026-12-02
+
+2 publications since v0.3.81.
+
+- 2026-12-02 C816 in part: a user's address that does not resolve is refused when saved, and the API's camera call for a user goes to the address checked then (M382)
+- 2026-12-01 C825: a source that refuses three times in a row (403) is paused for 6 h, not asked every 3 s; the honeypot's refusal of a paper with prompt templates in its appendix read again and kept (M381); the Mac port green again (M380)
+
 ## v0.3.82 — 2026-12-02
 
 1 publications since v0.3.81.

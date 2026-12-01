@@ -206,6 +206,14 @@ def address_problem(key: str, value: str, user: str | None, admin_cfg, resolve=N
     host, port = _host_port(value)
     if not host:
         return f"{key}: not an address"
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:                                   # C816: a name that does not resolve now was accepted, and
+        if host != "localhost" and not host.endswith((".localhost", ".local", ".lan", ".home", ".internal")):
+            try:                                         # could later resolve to the house (rebinding)
+                (resolve or _resolve)(host)
+            except OSError:
+                return f"{key}: {host} does not resolve: it can be saved once it does"
     if not private_host(host, resolve):
         return None
     if (host, port) == _host_port(str(admin_cfg[key] or "")):
