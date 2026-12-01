@@ -364,6 +364,7 @@ def sync_lib(snap: dict[str, bytes]) -> int:
             or (rel.startswith("sys/evidentia/") and rel.endswith((".py", ".json", ".md", ".lock")))   # Evidentia
             or (rel.startswith("sys/core/aurora/") and rel.endswith(".c"))     # C782: compiled below
             or rel == "sys/app/build.py" or rel.startswith("sys/app/android/")  # C822: the app built from here
+            or rel == "sys/core/desk/attest_roots.json"                        # N157 3b: Google's roots, signed
             or rel == "sys/core/webui/js/modules/brain_gray.js"}               # (its icon is drawn from this)
     wrong = [rel for rel, b in pick.items() if code.get(rel) != _sha(b)]
     if wrong:
@@ -593,14 +594,22 @@ def verify() -> int:
     return 0
 
 
-def _signed_run(cmd: list[str], yes: bool) -> int:
-    """C556: a script of root's (the account's, the GPU's) run from root's copy as just signed, never from the folder."""
+def _signed_run(cmd: list[str], yes: bool, seen: list | None = None) -> int:
+    """C556: a script of root's (the account's, the GPU's) run from root's copy as just signed, never from the folder.
+    `seen`: its output's lines are also kept there (still printed as they come)."""
     snap = snapshot()
     d = drift(snap)
     if (d["changed"] or d["added"] or d["removed"] or d["unsigned"]) and not sign(snap, yes):
         return 1
     print(f"  copia di root: {sync_lib(snap)} file")
-    return subprocess.run(cmd, cwd=str(REPO), env={**os.environ, "INSTALL_ROOT": str(REPO)}).returncode
+    if seen is None:
+        return subprocess.run(cmd, cwd=str(REPO), env={**os.environ, "INSTALL_ROOT": str(REPO)}).returncode
+    p = subprocess.Popen(cmd, cwd=str(REPO), env={**os.environ, "INSTALL_ROOT": str(REPO)}, stdout=subprocess.PIPE,
+                         text=True)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+        seen.append(line)
+    return p.wait()
 
 
 def main(argv: list[str]) -> int:
@@ -646,21 +655,28 @@ def main(argv: list[str]) -> int:
         import sys_root_desk                            # root's copy: what install desk wrote, and nothing else
         return sys_root_desk.main("uninstall", _write, yes)
     if action == "app":                                 # C822: the app built and signed from root's copy, as the owner
-        rest = args[2:]
+        rest = [a for a in args[2:] if a != "--new-signer"]   # N157 3b: the owner accepts a signer that changed
         if args[1:2] != ["build"] or not (rest in ([], ["--dist"]) or (len(rest) == 2 and rest[0] == "--to")):
-            die("app: build [--to DIR | --dist]")
+            die("app: build [--to DIR | --dist] [--new-signer]")
         owner = os.environ.get("SUDO_USER", "")
         if not owner or owner == "root":
             die("app build: from the owner's terminal, with sudo (the key and the tools are the owner's)")
         import pwd
         home = pwd.getpwnam(owner).pw_dir
-        return _signed_run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/env", "-i", "PATH=/usr/bin:/bin",
-                            f"HOME={home}", "LANG=C.UTF-8", "/usr/bin/python3", "-I", "-B",
-                            str(LIB / "sys" / "app" / "build.py"), "--home", str(REPO / "sys" / "app"), *rest], yes)
-    if action == "desk":                                # N157: `desk pair`, the verifier's key (sys_root_desk)
-        if args[1:2] != ["pair"]:
-            die("desk: pair [--allow DIR]")
+        seen: list[str] = []
+        rc = _signed_run(["/usr/sbin/runuser", "-u", owner, "--", "/usr/bin/env", "-i", "PATH=/usr/bin:/bin",
+                          f"HOME={home}", "LANG=C.UTF-8", "/usr/bin/python3", "-I", "-B",
+                          str(LIB / "sys" / "app" / "build.py"), "--home", str(REPO / "sys" / "app"), *rest], yes, seen)
+        if rc == 0:                                     # N157 3b: the signer, read inside the build's private folder
+            import sys_root_desk
+            sys_root_desk.record_signer(_write, seen, "--new-signer" in args)
+        return rc
+    if action == "desk":                                # N157: `desk pair` (the verifier's key), `desk phone` (its key)
+        if args[1:2] not in (["pair"], ["phone"]):
+            die("desk: pair [--allow DIR] | phone")
         import sys_root_desk
+        if args[1] == "phone":
+            return sys_root_desk.main("phone", _write, yes, [str(REPO)])
         return sys_root_desk.main("pair", _write, yes, args[2:])
     if action == "restore":                             # C538: root's copy of the restore, the system's Python, data only
         script = LIB / "sys" / "core" / "script" / "sys_restore.py"

@@ -6526,3 +6526,21 @@ P4 on a real phone: **not measured** (the APK is the owner's to build and instal
 side (the events on the line, POST /v1/aurora/desk/phone and /desk/answer), root's `desk phone` (the attestation checked
 against Google's roots and the APK's signing certificate, then app_key.pem).
 
+## M384 — N157 stage 3b: the postman, root's `desk phone`, the attestation roots kept up to date (2 December 2026)
+
+Against docs/local/PRED_N157_3B.md (ad6775b6, frozen before). With the owner's yes, Google's attestation roots
+downloaded from android.googleapis.com/attestation/root: 2 (the RSA root f1c172a6…, to 2042; «Key Attestation CA1»,
+EC, to 2035); the revocation list had 2228 entries. Built: desk/attest.py (root, protected), `sudo aurora-root desk
+phone`, the APK's signer recorded by `app build` (read inside its private folder), the verifier's «hello», Aurora's
+api/desk.py and desk_post.py (the pairing offered once from the owner's line, /desk/phone, /desk/answer,
+/desk/request, a weekly check of the roots and the revocations), app 0.5.6.
+Q1 an invented chain passes, 9 changes refused each with its reason: **9/9** (`tests/test_desk_attest.py`). Q2 the
+roots downloaded read and are self-signed CAs: **2/2** (both, not only the RSA one). Q3 the signer read in Python from
+the published APKs equals apksigner's: **yes**, ddd4944a…eaf21 on all nine published APKs. Q4 a whole round through a
+real unix socket to the verifier's handler (hello, the offer once, R as desk_approve, ρ accepted once and refused the
+second time): **yes** (`tests/test_desk_post.py`). Q5 the weekly check writes a changed valid list and says so; three
+invalid ones write nothing: **yes** (2/2 as predicted, plus a revoked phone certificate said). `desk phone` (6 tests): kept
+only with the owner's yes, refused without the revocation list, refused for another pairing and through a link. Q6 a
+real phone's attestation: **not measured** (the owner's build, install and pairing). Not measured either: the pairing
+offer and an approval on the real line; Google changing its roots for real.
+

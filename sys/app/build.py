@@ -25,7 +25,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION, CODE = "0.5.5", 13                 # versionName and versionCode (the code grows by one at every release)
+VERSION, CODE = "0.5.6", 14                 # versionName and versionCode (the code grows by one at every release)
 MIN_SDK, TARGET_SDK, BUILD_TOOLS = 29, 36, "36.0.0"
 PACKAGE = "org.aurora.app"
 
@@ -202,7 +202,11 @@ def _build_in(work: Path) -> Path:
     # C822: the password from its file, never on the command line (every account reads a process's arguments)
     run(BT / "apksigner", "sign", "--ks", jks, "--ks-pass", f"file:{KEYS / 'password'}", "--ks-key-alias", "aurora",
         "--out", signed, work / "aligned.apk")
-    run(BT / "apksigner", "verify", signed)
+    v = run(BT / "apksigner", "verify", "--print-certs", signed)
+    # N157 3b: the signer read inside the private folder, for root (the phone's key is trusted for this app only)
+    m = re.search(r"certificate SHA-256 digest: ([0-9a-f]{64})", getattr(v, "stdout", "") or "")
+    if m:
+        print(f"APK signer SHA-256: {m.group(1)}", flush=True)
     return copy(signed, OUT)                            # signed and checked in the private folder, then copied out
 
 

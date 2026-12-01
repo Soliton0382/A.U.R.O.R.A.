@@ -2,6 +2,15 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.85 — 2026-12-02
+
+4 publications since v0.3.81.
+
+- 2026-12-02 N157 stage 3b (M384): Aurora carries the desktop's approvals between root's verifier and the phone; sudo aurora-root desk phone trusts the phone's key only after its Android attestation (Google's roots, signed and checked weekly, the revocation list fresh, the app's signer recorded by app build); app 0.5.6
+- 2026-12-01 N157 stage 3a (M383): the phone app's pairing and approval screens in the sources, native and not exported (a Keystore key used once per fingerprint or PIN, attested; the verifier's signature checked before R is shown; the right program among three before the prompt)
+- 2026-12-01 C816 in part: a user's address that does not resolve is refused when saved, and the API's camera call for a user goes to the address checked then (M382)
+- 2026-12-01 C825: a source that refuses three times in a row (403) is paused for 6 h, not asked every 3 s; the honeypot's refusal of a paper with prompt templates in its appendix read again and kept (M381); the Mac port green again (M380)
+
 ## v0.3.84 — 2026-12-02
 
 3 publications since v0.3.81.

@@ -48,6 +48,7 @@ PROTECTED = ("sys/core/ethics/CODE.md", "sys/core/aurora/sys_ethics.py", "sys/co
              "sys/core/desk/verifier.py",                    # N157: root's check before the desktop
              "sys/core/desk/verifier_service.py", "sys/core/desk/library_check.py",   # N157 stage 2: its socket,
              "sys/core/desk/safe_open.py",                   # the format it trusts, the runner's open
+             "sys/core/desk/attest.py", "sys/core/desk/attest_roots.json",   # N157 3b: the phone's key
              "sys/core/aurora/sec_chat.py",                  # level A in what she says (N136)
              "sys/core/script/sys_root.py", "sys/core/script/sys_ethics_sign.py", "sys/core/script/sys_root_sync.py",
              "sys/core/script/sys_key_seal.py", "sys/core/script/sys_install_services.py",

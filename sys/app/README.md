@@ -24,7 +24,7 @@ certificate's SHA-256 is `ddd4944a027e41b13a8e3644d66393dad98fcb88e90e8ab5a611c4
 | F2 | **Line**: a foreground service keeps a long request open to Aurora (`GET /v1/aurora/line`, HTTPS, no new port); notifications arrive through it (a WebView gets no Web Push). | 0.2.1 |
 | F3 | **Calls**: full-screen ring even with the phone locked, answer or decline from the notification; voice at 16 kHz on a WebSocket over the HTTPS port, with Android's echo canceller and noise suppressor. | 0.3.0 |
 | F3 | **Calling Aurora**: the 📞 in the chat's bar (in the app only) opens the call screen already answered. | 0.4.0 |
-| N157 | **Desktop approvals** (Android 11+): pairing with the desktop verifier (its fingerprint compared with the terminal's, a key made in the phone's Keystore, never leaving it) and a native screen that shows an action Aurora asks on the PC, checks the verifier's signature, asks for the right program among three and then the fingerprint or PIN; the server's side of the delivery is not built yet. | in the sources (the next APK) |
+| N157 | **Desktop approvals** (Android 11+): pairing with the desktop verifier (its fingerprint compared with the terminal's, a key made in the phone's Keystore, never leaving it) and a native screen that shows an action Aurora asks on the PC, checks the verifier's signature, asks for the right program among three and then the fingerprint or PIN; Aurora carries R and the answer, root checks the phone's attestation (`sudo aurora-root desk phone`). | 0.5.6 |
 
 The server's side is in Aurora's code: `sys_line` and `api/line` (the line), `sys_call` and `api/call` (calls),
 `sys_phone_app` and `api/phone_app` (the 📱 page that offers the APK).

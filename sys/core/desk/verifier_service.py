@@ -84,6 +84,12 @@ def serve(v: V.Verifier, uid: int, line: bytes | None) -> dict:
     if not isinstance(msg, dict):
         return bad("not an object")
     op = msg.get("op")
+    if op == "hello":                                    # N157 3b: what Aurora carries to the phone at pairing — public
+        from cryptography.hazmat.primitives import serialization
+        import base64
+        der = v.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        return {"status": "ok", "install": str(getattr(v, "install", "")), "pub": base64.b64encode(der).decode(),
+                "paired": v.app_key is not None}
     if op == "request":
         if not isinstance(msg.get("id"), str) or not isinstance(msg.get("values"), dict):
             return bad("request: id (text) and values (object)")
@@ -106,7 +112,7 @@ def serve(v: V.Verifier, uid: int, line: bytes | None) -> dict:
         if out["status"] == "run":
             return {"status": "run", "sha256": hashlib.sha256(out["procedure"]).hexdigest()}
         return out
-    return bad("op: request or answer")
+    return bad("op: hello, request or answer")
 
 
 def handle(v: V.Verifier, conn: socket.socket) -> None:
@@ -160,10 +166,12 @@ def build(etc: Path = ETC, lib: Path = LIB, state: Path = STATE, logs: Path = LO
         sys.path.insert(0, str(lib / "sys" / "core"))
         from aurora import sys_ethics
         owner_hex, _ = sys_ethics.owner_public_key()
-    return V.Verifier(library=lib / "sys" / "core" / "desk" / "library", signed=signed_code(lib), key=key,
-                      aurora_uid=int(conf["aurora_uid"]), home=Path(conf["home"]), allowed=conf["allowed"],
-                      log_path=logs / "verifier.log", app_key=app_key, trust=trust, owner_public_hex=owner_hex,
-                      counts_path=state / "counts.json")
+    v = V.Verifier(library=lib / "sys" / "core" / "desk" / "library", signed=signed_code(lib), key=key,
+                   aurora_uid=int(conf["aurora_uid"]), home=Path(conf["home"]), allowed=conf["allowed"],
+                   log_path=logs / "verifier.log", app_key=app_key, trust=trust, owner_public_hex=owner_hex,
+                   counts_path=state / "counts.json")
+    v.install = conf.get("install_id", "")
+    return v
 
 
 def main() -> int:

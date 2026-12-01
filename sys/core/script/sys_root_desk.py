@@ -313,6 +313,115 @@ def pair(write, prefix: Path = Path("/"), owner: str = "", extra: list[str] | No
     return {"payload": payload, "fingerprint": fingerprint(der), "allowed": conf["allowed"], "revoked": revoked}
 
 
+STATUS_URL = "https://android.googleapis.com/attestation/status"   # Google's revocation list (N157 3b)
+
+
+def record_signer(write, lines: list[str], new: bool = False, prefix: Path = Path("/")) -> str:
+    """N157 3b: the APK's signer that `app build` read inside its private folder, kept for `desk phone` (a phone key is
+    trusted for the app signed with it only). A signer that changes is a warning, kept only with --new-signer."""
+    import re
+    found = [m.group(1) for line in lines if (m := re.fullmatch(r"APK signer SHA-256: ([0-9a-f]{64})\s*", line))]
+    if len(found) != 1:
+        print("  ⚠ app build: the APK's signer not read: `desk phone` will refuse until the next build", file=sys.stderr)
+        return ""
+    path = prefix / DESK_ETC / "app_signer.sha256"
+    old = path.read_text().strip() if path.is_file() and not path.is_symlink() else ""
+    if old and old != found[0] and not new:
+        print(f"  ⚠ l'APK è firmato con un certificato DIVERSO da prima ({old[:8]}… → {found[0][:8]}…): non lo registro. "
+              "Se l'hai cambiato tu: sudo aurora-root app build --new-signer", file=sys.stderr)
+        return ""
+    etc = prefix / DESK_ETC
+    if not etc.is_dir():
+        etc.mkdir(parents=True, mode=0o700)
+    write(path, (found[0] + "\n").encode(), 0o644, (0, 0))
+    print(f"  firmatario dell'app registrato per l'appaiamento: {found[0][:8]}…{found[0][-5:]}")
+    return found[0]
+
+
+def _read_small(path: Path, limit: int = 64 * 1024) -> bytes:
+    """A file Aurora wrote, read by root: never through a link, never more than `limit`."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        import stat
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"{path} is not a plain file")
+        data = os.read(fd, limit + 1)
+    finally:
+        os.close(fd)
+    if len(data) > limit:
+        raise ValueError(f"{path} is larger than {limit // 1024} KB")
+    return data
+
+
+def _fetch_status(url: str = STATUS_URL, limit: int = 8 * 1024 * 1024) -> dict:
+    import urllib.request
+    with urllib.request.urlopen(url, timeout=20) as r:          # noqa: S310 — a fixed https address
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("the revocation list is too large")
+    out = json.loads(data)
+    if not isinstance(out.get("entries"), dict):
+        raise ValueError("the revocation list has no entries")
+    return out
+
+
+def phone(write, repo: Path, prefix: Path = Path("/"), fetch=_fetch_status, ask=input, run=subprocess.run,
+          roots_file: Path | None = None) -> int:
+    """`aurora-root desk phone` (N157 3b): the phone's key that Aurora carried (status/desk/phone.json), its
+    attestation checked (desk/attest.py), its fingerprint compared by the owner, then app_key.pem (0600 root)."""
+    import base64 as b64
+    from cryptography.hazmat.primitives import serialization
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from desk import attest
+    etc = prefix / DESK_ETC
+    try:
+        conf = json.loads((etc / "verifier.json").read_text(encoding="utf-8"))
+        vkey = serialization.load_pem_private_key((etc / "verifier_key.pem").read_bytes(), password=None)
+    except (OSError, ValueError):
+        print("desk phone: first `sudo aurora-root desk pair`", file=sys.stderr)
+        return 1
+    signer_f = etc / "app_signer.sha256"
+    signer = signer_f.read_text().strip() if signer_f.is_file() and not signer_f.is_symlink() else ""
+    if len(signer) != 64:
+        print("desk phone: first `sudo aurora-root app build` (the app's signer is read there)", file=sys.stderr)
+        return 1
+    try:
+        sent = json.loads(_read_small(repo / "status" / "desk" / "phone.json"))
+        chain = [b64.b64decode(c, validate=True) for c in sent["chain"]][:attest.MAX_CHAIN + 1]
+        install = str(sent["install"])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"desk phone: no phone key from Aurora yet (open the app's pairing notification first): {e}", file=sys.stderr)
+        return 1
+    if install != conf.get("install_id"):
+        print("desk phone: the phone answered another pairing (run `desk pair` and pair the phone again)", file=sys.stderr)
+        return 1
+    vspki = vkey.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    roots = attest.roots_of((roots_file or Path(attest.__file__).parent / "attest_roots.json").read_text(encoding="utf-8"))
+    try:
+        status = fetch()
+    except (OSError, ValueError) as e:
+        print(f"desk phone: Google's revocation list not reachable ({e}): refused, try again later", file=sys.stderr)
+        return 1
+    facts, problems = attest.check(chain, roots, status, attest.challenge(install, vspki), signer)
+    if problems:
+        print("  ✖ la chiave del telefono NON è affidabile:")
+        for p in problems:
+            print(f"    - {p}")
+        return 1
+    print(f"  ✔ chiave nell'hardware del telefono ({facts['level']}), dell'app di Aurora, sbloccabile solo da te a ogni uso")
+    print(f"  impronta del telefono: {attest.fingerprint(facts['spki'])}")
+    if ask("  È la stessa che mostra il telefono? [s/N] ").strip().lower() not in ("s", "si", "sì", "y", "yes"):
+        print("  non salvata: niente è cambiato")
+        return 1
+    pem = serialization.load_der_public_key(facts["spki"]).public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    write(etc / "app_key.pem", pem, 0o600, (0, 0))
+    if prefix == Path("/"):
+        run(["/usr/bin/systemctl", "try-restart", "aurora-desk-verifier.service"], check=False)
+    print("  🔑 telefono appaiato: da ora il PC agisce solo con la tua approvazione sul telefono")
+    return 0
+
+
 def main(action: str, write, yes: bool, extra: list[str] | None = None) -> int:
     if action == "pair":
         owner = os.environ.get("SUDO_USER", "")
@@ -337,9 +446,8 @@ def main(action: str, write, yes: bool, extra: list[str] | None = None) -> int:
             print("  ✖ il telefono appaiato prima non vale più: va appaiato di nuovo")
         print(f"  cartelle dove una procedura può scrivere: {', '.join(out['allowed']) or '— (nessuna: solo lettura)'}")
         print(f"  impronta da confrontare sul telefono: {out['fingerprint']}")
-        print("  il testo da leggere col telefono (per vederlo come QR: qrencode -t ANSIUTF8 '<testo>'):")
-        print(f"  {out['payload']}")
-        print("  Nel QR c'è solo la chiave pubblica: nessun segreto. L'app che la legge arriva dopo C749.")
+        print("  Aurora porta al telefono la chiave pubblica (nessun segreto): apri la notifica «Appaiare il PC»,")
+        print("  confronta l'impronta qui sopra con quella del telefono, poi: sudo aurora-root desk phone")
         return 0
     if action == "install":
         for p in install(write):
@@ -352,5 +460,7 @@ def main(action: str, write, yes: bool, extra: list[str] | None = None) -> int:
             print(f"  tolto {p}")
         print("  La tua libreria personale (~/.local/state/aurora-desk) non l'ho toccata: è tua.")
         return 0
-    print("desk: install, uninstall or pair", file=sys.stderr)
+    if action == "phone":
+        return phone(write, Path((extra or ["."])[0]))
+    print("desk: install, uninstall, pair or phone", file=sys.stderr)
     return 1

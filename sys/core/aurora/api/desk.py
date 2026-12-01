@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 A.U.R.O.R.A. Project
+"""🖥️ N157 stage 3b: the owner's phone and root's desktop verifier, with Aurora as the postman (aurora/desk_post.py).
+Only the admin (the owner): their phone pairs, approves, and asks. Aurora carries what both sides sign and checks
+nothing a signature does not already check — she cannot change it unseen."""
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from pathlib import Path
+
+from aurora import desk_post, sys_line
+from fastapi import APIRouter, Depends, HTTPException, Request
+
+from .core import BASE, cfg, log, note
+from .users import admin_only
+
+router = APIRouter()
+ROOTS = Path(__file__).resolve().parents[2] / "desk" / "attest_roots.json"
+_last_offer = [0.0]
+
+
+def _status() -> Path:
+    return (BASE.base or BASE).path("AURORA_STATUS_DIR")
+
+
+def _ask(msg: dict) -> dict:
+    try:
+        return desk_post.ask(msg)
+    except OSError as e:
+        raise HTTPException(status_code=503, detail=f"the desktop verifier does not answer ({str(e)[:80]})") from None
+
+
+def tick() -> None:
+    """From the owner's line (api/line): at most once a minute, the pairing offered when `desk pair` made a new key;
+    once a week, the attestation roots and the revocation list checked. Never raises."""
+    now = time.time()
+    if now - _last_offer[0] < 60:
+        return
+    _last_offer[0] = now
+    try:
+        hello = desk_post.ask({"op": "hello"}, timeout=3)
+        if desk_post.offer(_status(), hello, lambda ev: sys_line.post(ev, cfg)):
+            log.info("audit: desk: the verifier's public key offered to the owner's phone (install %s)", hello["install"])
+    except OSError:
+        pass                                             # no verifier on this machine (or not yet installed)
+    if desk_post.due(_status()) and not any(t.name == "desk-attest" for t in threading.enumerate()):
+        threading.Thread(target=lambda: desk_post.watch(_status(), ROOTS, lambda ev, p: note("desk", ev, p)),
+                         daemon=True, name="desk-attest").start()
+
+
+@router.post("/v1/aurora/desk/phone", dependencies=[Depends(admin_only)])
+async def phone(request: Request) -> dict:
+    """{"install", "chain": [base64 DER]}: the phone's attested key, left for `sudo aurora-root desk phone`."""
+    body = await request.json()
+    hello = await asyncio.to_thread(_ask, {"op": "hello"})
+    if not isinstance(body, dict) or body.get("install") != hello.get("install"):
+        raise HTTPException(status_code=409, detail="not this installation's pairing")
+    try:
+        await asyncio.to_thread(desk_post.save_phone, _status(), body["install"], body.get("chain"))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
+    log.info("audit: desk: the phone's key received (%d certificates): root checks it", len(body["chain"]))
+    return {"ok": True, "next": "sudo aurora-root desk phone"}
+
+
+@router.post("/v1/aurora/desk/answer", dependencies=[Depends(admin_only)])
+async def answer(request: Request) -> dict:
+    """{"number", "rho"}: the phone's approval, handed to the verifier as it came."""
+    body = await request.json()
+    n, rho = (body or {}).get("number"), (body or {}).get("rho")
+    if not isinstance(n, int) or isinstance(n, bool) or not isinstance(rho, str) or not 0 < len(rho) <= 512:
+        raise HTTPException(status_code=422, detail="number (integer) and rho (hex)")
+    out = await asyncio.to_thread(_ask, {"op": "answer", "number": n, "rho": rho})
+    log.info("audit: desk: approval %d → %s", n, out.get("status"))
+    return {"status": out.get("status"), **({"why": out["why"]} if "why" in out else {})}
+
+
+@router.post("/v1/aurora/desk/request", dependencies=[Depends(admin_only)])
+async def request_run(request: Request) -> dict:
+    """{"id", "values"}: a procedure asked of the verifier; when it needs the owner, R goes to their phone."""
+    body = await request.json()
+    if not isinstance(body, dict) or not isinstance(body.get("id"), str) or not isinstance(body.get("values"), dict):
+        raise HTTPException(status_code=422, detail="id (text) and values (object)")
+    out = await asyncio.to_thread(_ask, {"op": "request", "id": body["id"], "values": body["values"]})
+    if out.get("status") == "approve":
+        await asyncio.to_thread(sys_line.post, desk_post.approve_event(out), cfg)
+        log.info("audit: desk: %s asked, approval %d sent to the phone", body["id"][:80], out["number"])
+        return {"status": "approve", "number": out["number"]}
+    return {k: out[k] for k in ("status", "why", "sha256") if k in out}

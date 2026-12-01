@@ -593,6 +593,21 @@ and what came of it (installed alone, approved, rejected) is a line of status/re
 chained with SHA-256, checked in Approvals › Reviews. Ceilings AURORA_REVIEW_MAX_USD and _DAY; empty means none.
 Code changes (code_change) are stage 2.
 
+## The phone's approval key (N157 stage 3, M383–M384)
+
+The phone makes its approval key in Android's Keystore (StrongBox when present): it never leaves the phone, every use
+needs the owner's fingerprint or PIN, a new fingerprint kills it. Root trusts it only after `sudo aurora-root desk
+phone` has checked its attestation: the chain up to one of Google's roots (desk/attest_roots.json, the owner's signed
+list), none of it in Google's revocation list (fetched fresh; unreachable = refused), the key in the phone's hardware,
+an EC signing key with auth at every use, a locked bootloader and a verified boot, the challenge of this installation
+and this verifier's key, the app org.aurora.app signed with the certificate root read from the APK `app build` made in
+its private folder (a signer that changes is refused unless the owner says --new-signer); then the owner compares the
+fingerprint by eye. Aurora only carries: R signed by the verifier (the phone checks it with the key it pinned at
+pairing, the fingerprint compared with the terminal's), ρ signed by the phone (the verifier checks it once). Every
+week Aurora checks Google's roots (a changed, valid list is written but counts only after the owner's signature — never
+a new root without it) and the revocation list against the paired phone (revoked = said in the chat). Not measured on
+a real phone yet.
+
 ## The desktop verifier's socket (N157 stage 2, M377)
 
 Aurora (the account aurora) asks root's verifier to run a procedure on the owner's desktop only through

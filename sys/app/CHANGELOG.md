@@ -1,5 +1,12 @@
 # Aurora's Android app — changelog
 
+## 0.5.6 - 2026-12-02
+
+- N157, the desktop's approvals (Android 11+): pairing with root's desktop verifier (its fingerprint compared with
+  the terminal's; a key made in the phone's Keystore, used once per fingerprint or PIN, attested to root) and a native
+  screen for an action Aurora asks on the PC (the verifier's signature checked, the right program among three, then the
+  fingerprint). Not exported, never captured, never pressed through an overlay.
+
 ## 0.5.5 - 2026-11-12
 
 - The key for the page's actions goes to the WebUI itself only: a preview or a file opened as the window's page (a

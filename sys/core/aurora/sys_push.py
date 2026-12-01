@@ -29,6 +29,10 @@ _lock = threading.Lock()
 
 TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "incident": ("incident", "security", {"it": "🛡️ Incidente di sicurezza", "en": "🛡️ Security incident"}),
+    "desk.roots_changed": ("incident", "security", {"it": "🔑 Radici dell'attestazione Android cambiate: serve la tua firma",
+                                                    "en": "🔑 Android attestation roots changed: your signature is needed"}),
+    "desk.phone_revoked": ("incident", "security", {"it": "🔑 La chiave del telefono non è più affidabile",
+                                                    "en": "🔑 The phone's key is no longer trustworthy"}),
     "defence.block": ("incident", "security", {"it": "🛡️ Aurora ha bloccato un attacco", "en": "🛡️ Aurora blocked an attack"}),
     "defence.failed": ("incident", "security", {"it": "⚠️ Blocco non riuscito", "en": "⚠️ Block failed"}),
     "defence.release": ("incident", "security", {"it": "🛡️ Blocco scaduto e tolto", "en": "🛡️ Block expired and lifted"}),
@@ -264,7 +268,7 @@ def user_lang(cfg: sys_config.Config) -> str:
 
 
 # said in the chat whatever the Notifications page says (N149, owner 1 Dec: «auto, ma lo dice almeno in chat»)
-ALWAYS_CHAT = frozenset({"forge.alone"})
+ALWAYS_CHAT = frozenset({"forge.alone", "desk.roots_changed", "desk.phone_revoked"})
 
 
 def message(event: str, payload: dict, cfg: sys_config.Config, channel: str = "push") -> dict | None:
