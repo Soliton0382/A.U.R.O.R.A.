@@ -58,6 +58,7 @@ public class DeskPairActivity extends Activity {
         } catch (Exception e) {
             say(getString(R.string.desk_key_gone));
         }
+        button(getString(R.string.desk_close)).setOnClickListener(v -> finish());
     }
 
     @Override
@@ -70,6 +71,7 @@ public class DeskPairActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(48, 64, 48, 48);
         scroll.addView(box);
+        clearOfBars(scroll);
         setContentView(scroll);
         if (getIntent().getStringExtra(PAYLOAD) == null) {    // opened by «paired» news, or again later: the state
             status();
@@ -134,6 +136,20 @@ public class DeskPairActivity extends Activity {
             say(text);
             if (fp != null) big(fp);
         });
+    }
+
+    /** Owner, 2 Dec: the text ran under the clock and the wifi (Android 15 draws apps edge to edge): kept clear. */
+    private static void clearOfBars(android.view.View v) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            v.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets b = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                                                             | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(b.left, b.top, b.right, b.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+        } else {
+            v.setFitsSystemWindows(true);
+        }
     }
 
     private void say(String s) {

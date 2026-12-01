@@ -118,7 +118,7 @@ def test_s2_a_whole_round_through_the_socket_runs_once(world):
     rho = phone.sign(r, ec.ECDSA(hashes.SHA256())).hex()
     line = json.dumps({"op": "answer", "number": ask["number"], "rho": rho}).encode() + b"\n"
     run = _ask(v, line)
-    assert run["status"] == "run" and "procedure" not in run and len(run["sha256"]) == 64   # bytes go to the runner only
+    assert run["status"] == "not_delivered" and "procedure" not in run and len(run["sha256"]) == 64   # bytes go to the runner only (none attached: N157 4a)
     assert _ask(v, line)["status"] == "refused"
 
 

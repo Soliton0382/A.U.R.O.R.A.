@@ -21,9 +21,8 @@ LIBRARY = Path(__file__).resolve().parents[1] / "desk" / "library"
 WANTS = re.compile(r"desktop|scrivania|\bpc\b|computer|programm|applicazion|\bapp\b|finestr|apri\b|salva|kate|kcalc|"
                    r"calcolatrice|blocco note|notepad|libreoffice|writer|dolphin|terminale|konsole|remmina|clicca|"
                    r"procedur|insegnat|impara|sai (?:usare|fare)|cosa sai", re.I)
-LIMIT_NOTE = ("Phase A only: Aurora knows these procedures and can explain them; she does NOT perform them on the "
-              "owner's desktop yet (phase C: a root verifier, a code from the phone, a brake — not built). Say so if "
-              "asked to do one, and offer the steps instead.")
+LIMIT_NOTE = ("To do one, use desk_run (the owner approves on his phone; for now it runs on the virtual desktop shown "
+              "in a window of his screen, N157 stage 4a).")
 
 TOOL = {"name": NAME, "description": (
     "What Aurora knows how to do on a computer's desktop (programs she learned from demonstrations: Kate, KCalc, "

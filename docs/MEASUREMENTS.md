@@ -6553,4 +6553,24 @@ After `desk phone` (the owner, 2 Dec): paired; the phone stayed on its code scre
 itself. App 0.5.7: once the verifier says «paired», Aurora tells the phone once («desk_paired», only this phone's
 installation counts) and the screen shows it (2 tests). Not measured on the phone yet (it needs 0.5.7 installed first:
 the API is restarted after, so the news reaches the app that knows it).
+The first real approval (2 Dec): «gen:linux/kcalc/calcola», espressione = 6*7, asked through POST /v1/aurora/desk/request;
+R reached the phone; the owner picked the right program and approved with the fingerprint; the verifier checked
+StrongBox's signature and answered **«run»** 18 s after the request (once). No runner yet: nothing was pressed. The
+owner saw the approval screen run under the status bar (fixed in app 0.5.8, not yet measured on the phone).
+
+## M385 — N157 stage 4a: the runner on the virtual desktop in a window (2 December 2026)
+
+Against docs/local/PRED_N157_RUN.md (616c1a67, frozen before), the draft after two reviews (MAJOR, then MINOR). Built:
+verifier.py (one lock, a signed record for every run — trusted ones too — R and record with their type and target),
+runner_hub.py (runner.sock, the owner's uid, the latest runner, sealed memfd, bounded status), verifier_service.py (two
+named sockets, threads under a semaphore, «delivered» / «not_delivered», `op: status`), runner.py, bench in a window
+(N152_WINDOWED: only KWin gets the real display, as an argument) with each step written before it is done
+(N152_PROGRESS), desk_run in the chat with the result said once, the phone's check of R's type and the target shown.
+Measured: **N1** 50 parallel answers with the same ρ → 1 delivered, 49 refused. **E1** (the runner's side) 6 changed
+deliveries refused (not sealed, a stranger's signature, type r, type done, other bytes, target desktop) plus a plain
+file — 7/7; root's side: no runner → not delivered, another uid closed, the latest runner only (N3). **N2** R and
+record carry their type; the runner refuses r and done, the phone refuses anything not r. **E3 by hand**: KCalc
+«calcola» 6*7 through the bench in a window: the four steps written before each one, read «42». Not measured yet: E2
+(10+10 through the whole round), E4 (the brake: for now closing the window), E5, W1 (whether the owner saw the window,
+Meta+Esc, the clipboard), E6, E7 — they need the units installed (`sudo aurora-root install desk`).
 

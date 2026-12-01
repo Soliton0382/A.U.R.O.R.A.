@@ -77,7 +77,7 @@ def test_q4_a_whole_round_through_the_postman(served):
     rho = phone.sign(r, ec.ECDSA(hashes.SHA256())).hex()
     first = desk_post.ask({"op": "answer", "number": ev["number"], "rho": rho}, sock=path)
     again = desk_post.ask({"op": "answer", "number": ev["number"], "rho": rho}, sock=path)
-    assert first["status"] == "run" and again["status"] == "refused"
+    assert first["status"] == "not_delivered" and again["status"] == "refused"   # N157 4a: no runner attached here
 
 
 def test_q4_the_phone_s_chain_is_checked_for_shape_only(tmp_path):
@@ -130,7 +130,7 @@ def test_q5_a_revoked_phone_certificate_is_said(tmp_path):
 
 def test_the_routes_are_the_admin_s_and_the_texts_always_in_the_chat():
     src = (Path(__file__).resolve().parents[1] / "aurora" / "api" / "desk.py").read_text(encoding="utf-8")
-    assert src.count("@router.post(") == 3 and src.count("dependencies=[Depends(admin_only)]") == 3
+    assert src.count("@router.post(") == 3 and src.count("dependencies=[Depends(admin_only)]") == 4   # + GET status (4a)
     from aurora import sys_push
     assert {"desk.roots_changed", "desk.phone_revoked"} <= sys_push.ALWAYS_CHAT
     assert all(e in sys_push.TEXTS for e in ("desk.roots_changed", "desk.phone_revoked"))

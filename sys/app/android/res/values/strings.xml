@@ -27,6 +27,9 @@
     <string name="desk_which_program">Per approvare, tocca il programma che hai letto sopra:</string>
     <string name="desk_wrong_program">Programma sbagliato: richiesta rifiutata, non è stato inviato niente.</string>
     <string name="desk_refuse">Rifiuta</string>
+    <string name="desk_close">Chiudi</string>
+    <string name="desk_where_virtual">Dove: il desktop virtuale, in una finestra sul tuo PC</string>
+    <string name="desk_where_real">Dove: il TUO desktop vero</string>
     <string name="desk_refused">Rifiutata: non è stato inviato niente.</string>
     <string name="desk_key_gone">La chiave del telefono non vale più (nuova impronta registrata?): va rifatto l\'appaiamento.</string>
     <string name="desk_sending">Invio l\'approvazione…</string>

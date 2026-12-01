@@ -593,6 +593,19 @@ and what came of it (installed alone, approved, rejected) is a line of status/re
 chained with SHA-256, checked in Approvals › Reviews. Ceilings AURORA_REVIEW_MAX_USD and _DAY; empty means none.
 Code changes (code_change) are stage 2.
 
+## The runner (N157 stage 4a, M385)
+
+After the owner's yes (or for a trusted procedure), root hands the run to the owner's runner, never through Aurora: the
+runner connects to root's second socket (/run/aurora-desk/runner.sock, 0660 root:<the owner's group>; root serves only
+the owner's uid and the latest connection), and gets a sealed memfd with the record root signed (its own type, the
+target inside) and the procedure's bytes; it checks the seals, that it is a memfd, the signature, the type, the
+sha256 and the target. For now the target is the virtual desktop, drawn in a window of the owner's screen; on it a
+procedure writes only in ~/.local/state/aurora-desk/virtual, never the real Documenti (root's check_path). The
+verifier answers in threads under one lock (50 parallel answers with the same ρ deliver once). What the runner
+reports reaches Aurora through root, bounded and filtered; what a procedure read is said in the chat as quoted data.
+Not yet: the real desktop, the brake by Meta+Esc (closing the window stops it), the keymap for accents, the
+screenshots, the progress bar in the chat.
+
 ## The phone's approval key (N157 stage 3, M383–M384)
 
 The phone makes its approval key in Android's Keystore (StrongBox when present): it never leaves the phone, every use

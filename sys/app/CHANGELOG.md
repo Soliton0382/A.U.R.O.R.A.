@@ -1,5 +1,12 @@
 # Aurora's Android app — changelog
 
+## 0.5.8 - 2026-12-02
+
+- The desktop's pairing and approval screens kept clear of the status bar and the camera's cut (Android 15 draws
+  apps edge to edge: the text ran under the clock and the wifi), and a «Chiudi» button once it is over.
+- The approval screen says where the action happens (the virtual desktop in a window, or the real desktop: root's
+  choice, signed in R) and refuses anything signed that is not a request (N157 4a, review 5 N2).
+
 ## 0.5.7 - 2026-12-02
 
 - The pairing screen updates by itself once root trusts the phone's key (`desk phone`): a notification «Telefono

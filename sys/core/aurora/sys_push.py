@@ -29,6 +29,7 @@ _lock = threading.Lock()
 
 TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "incident": ("incident", "security", {"it": "🛡️ Incidente di sicurezza", "en": "🛡️ Security incident"}),
+    "desk.done": ("desk", "status", {"it": "🖥️ Aurora sul PC", "en": "🖥️ Aurora on the PC"}),
     "desk.roots_changed": ("incident", "security", {"it": "🔑 Radici dell'attestazione Android cambiate: serve la tua firma",
                                                     "en": "🔑 Android attestation roots changed: your signature is needed"}),
     "desk.phone_revoked": ("incident", "security", {"it": "🔑 La chiave del telefono non è più affidabile",
@@ -116,6 +117,7 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
 KINDS = {   # what the owner chooses from, in the Notifications page
     "incident": {"it": "Incidenti di sicurezza", "en": "Security incidents"},
     "approval": {"it": "Approvazioni in attesa", "en": "Approvals waiting"},
+    "desk": {"it": "Azioni sul PC", "en": "Actions on the PC"},                # N157 4a: what Aurora did on the desktop
     "update": {"it": "Aggiornamenti di Aurora", "en": "Aurora updates"},
     "dream": {"it": "Sogni", "en": "Dreams"},
     "morning": {"it": "Buongiorno (cosa ha fatto e imparato stanotte)", "en": "Good morning (what she did and learned overnight)"},
@@ -268,7 +270,7 @@ def user_lang(cfg: sys_config.Config) -> str:
 
 
 # said in the chat whatever the Notifications page says (N149, owner 1 Dec: «auto, ma lo dice almeno in chat»)
-ALWAYS_CHAT = frozenset({"forge.alone", "desk.roots_changed", "desk.phone_revoked"})
+ALWAYS_CHAT = frozenset({"forge.alone", "desk.roots_changed", "desk.phone_revoked", "desk.done"})
 
 
 def message(event: str, payload: dict, cfg: sys_config.Config, channel: str = "push") -> dict | None:

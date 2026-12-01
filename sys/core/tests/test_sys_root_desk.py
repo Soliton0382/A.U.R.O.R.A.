@@ -27,10 +27,11 @@ def test_install_then_uninstall_leaves_nothing(tmp_path):
     lib.parent.mkdir(parents=True)
     lib.write_text("{}")                                 # the owner's personal library: never touched
     written = D.install(_write, prefix=tmp_path, run=lambda *a, **k: None)
-    assert len(written) == 8 and all(Path(p).is_file() for p in written)   # 6 + the verifier's socket and service (N157)
+    assert len(written) == 10 and all(Path(p).is_file() for p in written)  # 6 + the verifier's socket and service (N157) + the runner's socket and unit (4a)
     modes = {k: stat.S_IMODE(os.stat(tmp_path / f).st_mode) for k, f in D.FILES.items()}
     assert modes == {"launcher": 0o755, "unit": 0o644, "desktop": 0o644, "icon": 0o644, "autostart": 0o644,
-                     "web_desktop": 0o644, "verifier_socket": 0o644, "verifier_service": 0o644}
+                     "web_desktop": 0o644, "verifier_socket": 0o644, "verifier_service": 0o644,
+                     "runner_socket": 0o644, "runner_unit": 0o644}
     gone = D.uninstall(prefix=tmp_path, run=lambda *a, **k: None)
     assert sorted(gone) == sorted(written)
     assert _files(tmp_path) == ["home/.local/state/aurora-desk/library/bozze/x.json"]

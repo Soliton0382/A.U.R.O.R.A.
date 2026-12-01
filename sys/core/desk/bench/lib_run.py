@@ -336,8 +336,16 @@ def run_one(b, proc: dict, params: dict, loc: str, work: Path) -> dict:
         KEYS.update(pt=pt, kb=kb)
         KEYS.pop("pending")
         before |= {a11y.app_pid(a) for a in a11y.apps() if (a.get_name() or "") != proc["program"]["name"]}
+    progress = os.environ.get("N152_PROGRESS")         # N157 4a: each step said before it is done (runner → root)
+
+    def said(i, st):
+        if progress:
+            with open(progress, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"step": i, "of": len(proc["steps"]), "name": str(st.get("say") or st["do"])[:120],
+                                    "state": "running"}, ensure_ascii=False) + "\n")
     try:
-        for st in proc["steps"]:
+        for i, st in enumerate(proc["steps"], 1):
+            said(i, st)
             rec = {"n": st["n"], "do": st["do"], "class": st["class"]}
             t1 = time.monotonic()
             try:

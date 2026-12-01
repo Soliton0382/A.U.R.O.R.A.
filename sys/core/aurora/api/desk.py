@@ -76,7 +76,15 @@ async def answer(request: Request) -> dict:
         raise HTTPException(status_code=422, detail="number (integer) and rho (hex)")
     out = await asyncio.to_thread(_ask, {"op": "answer", "number": n, "rho": rho})
     log.info("audit: desk: approval %d → %s", n, out.get("status"))
+    if out.get("status") == "not_delivered":            # approved, but nobody on the PC to do it: said, not hidden
+        note("desk", "desk.done", {"text": "🖥️ Approvata, ma l'esecutore sul PC non è collegato: non è successo niente."})
     return {"status": out.get("status"), **({"why": out["why"]} if "why" in out else {})}
+
+
+@router.get("/v1/aurora/desk/status/{number}", dependencies=[Depends(admin_only)])
+async def status(number: int) -> dict:
+    """What the runner reported for a run: step k of n, its name, running / done / stopped (filtered by root)."""
+    return await asyncio.to_thread(_ask, {"op": "status", "number": number})
 
 
 @router.post("/v1/aurora/desk/request", dependencies=[Depends(admin_only)])

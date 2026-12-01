@@ -112,6 +112,9 @@ def reexec_inside(desc: dict, argv: list) -> int:
     env["N152_BENCH"] = desc["base"]
     if os.environ.get("N152_KWIN_LOG"):               # debug only: Qt logging rules for the virtual KWin
         env["N152_KWIN_LOG"] = os.environ["N152_KWIN_LOG"]
+    for k in ("N152_WINDOWED", "N152_PROGRESS"):       # N157 4a: the runner's window and its progress file
+        if os.environ.get(k):
+            env[k] = os.environ[k]
     guard.check_env(env)
     cmd = ["/usr/bin/dbus-run-session", "--"] + argv
     return subprocess.call(cmd, env=env, close_fds=True)
@@ -202,7 +205,11 @@ class Bench:
         # C748: a service the bus activates while KWin starts (the KDE portal, the wallet) must find the screen's name
         # already: without it Qt aborts, the bus tries again, a core dump each time (12 in a run, 26 Nov)
         self.activation_env({"WAYLAND_DISPLAY": SOCKET, "QT_QPA_PLATFORM": "wayland"})
-        self._start("kwin", ["/usr/bin/kwin_wayland", "--virtual", "--socket", SOCKET,
+        # N157 4a (owner, 2 Dec: «vedere che apre il programma e che fa le cose»): the same virtual session drawn in a
+        # window of the owner's desktop — only KWin is given the real display, as an argument, never in the env
+        shown = os.environ.get("N152_WINDOWED", "")
+        where = ["--wayland-display", shown] if shown.startswith("/run/user/") else ["--virtual"]
+        self._start("kwin", ["/usr/bin/kwin_wayland", *where, "--socket", SOCKET,
                              "--width", str(WIDTH), "--height", str(HEIGHT)], kenv)
         times["kwin"] = self.wait_name("org.kde.KWin", 30)
         self.wait_path(self.rt / SOCKET, "kwin")

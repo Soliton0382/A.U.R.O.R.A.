@@ -31,6 +31,8 @@ from desk import verifier as V  # noqa: E402
 MAX_LINE = 64 * 1024
 TIMEOUT_S = 5
 LIB = HERE.parents[3]                                   # root's copy: /usr/local/lib/aurora
+VIRTUAL_DIR = ".local/state/aurora-desk/virtual"         # N157 4a: what a procedure may write on the virtual desktop
+MAX_THREADS = 8                                          # under the unit's TasksMax=16
 ETC = Path("/etc/aurora/desk")
 STATE = Path("/var/lib/aurora-desk")
 LOGS = Path("/var/log/aurora-desk")
@@ -70,7 +72,7 @@ def read_line(conn: socket.socket, deadline: float | None = None) -> bytes | Non
     return buf.split(b"\n", 1)[0]
 
 
-def serve(v: V.Verifier, uid: int, line: bytes | None) -> dict:
+def serve(v: V.Verifier, uid: int, line: bytes | None, hub=None) -> dict:
     """One request → its answer. Never raises: a malformed one is answered, logged and forgotten."""
     def bad(why: str) -> dict:
         v._log("malformed", uid=uid, why=why)
@@ -97,8 +99,12 @@ def serve(v: V.Verifier, uid: int, line: bytes | None) -> dict:
         if out["status"] == "approve":
             return {"status": "approve", "r": out["r"].decode("utf-8"), "sig": out["sig"].hex(),
                     "number": json.loads(out["r"])["number"]}
-        if out["status"] == "trusted":
-            return {"status": "trusted", "sha256": hashlib.sha256(out["procedure"]).hexdigest()}
+        if out["status"] == "trusted":                 # N157 4a: a trusted run goes to the runner too, with its record
+            rec, sig = out["record"]
+            sent = hub is not None and hub.deliver(rec, sig, out["procedure"])
+            v._log("delivered" if sent else "not_delivered", number=out["number"])
+            return {"status": "trusted", "sha256": hashlib.sha256(out["procedure"]).hexdigest(),
+                    "number": out["number"], "delivered": bool(sent)}
         return out
     if op == "answer":
         n, rho = msg.get("number"), msg.get("rho")
@@ -109,13 +115,22 @@ def serve(v: V.Verifier, uid: int, line: bytes | None) -> dict:
         except ValueError:
             return bad("answer: rho is not hex")
         out = v.answer(uid, n, rb)
-        if out["status"] == "run":
-            return {"status": "run", "sha256": hashlib.sha256(out["procedure"]).hexdigest()}
+        if out["status"] == "run":                     # review 4.2: «delivered» or not, never just «run»
+            rec, sig = out["record"]
+            sent = hub is not None and hub.deliver(rec, sig, out["procedure"])
+            v._log("delivered" if sent else "not_delivered", number=n)
+            return {"status": "delivered" if sent else "not_delivered", "number": n,
+                    "sha256": hashlib.sha256(out["procedure"]).hexdigest()}
         return out
-    return bad("op: hello, request or answer")
+    if op == "status":                                   # what the runner reported, filtered (runner_hub.clean)
+        n = msg.get("number")
+        if not isinstance(n, int) or isinstance(n, bool):
+            return bad("status: number (integer)")
+        return hub.state(n) if hub is not None else {"status": "unknown"}
+    return bad("op: hello, request, answer or status")
 
 
-def handle(v: V.Verifier, conn: socket.socket) -> None:
+def handle(v: V.Verifier, conn: socket.socket, hub=None) -> None:
     import time
     conn.settimeout(TIMEOUT_S)
     try:
@@ -125,7 +140,7 @@ def handle(v: V.Verifier, conn: socket.socket) -> None:
             conn.sendall(json.dumps({"status": "refused", "why": "only Aurora's user asks"}).encode() + b"\n")
             return
         try:
-            reply = serve(v, uid, read_line(conn, time.monotonic() + TIMEOUT_S))
+            reply = serve(v, uid, read_line(conn, time.monotonic() + TIMEOUT_S), hub)
         except (OSError, socket.timeout):
             raise
         except Exception as e:                          # noqa: BLE001 — one bad request never stops the verifier
@@ -166,24 +181,61 @@ def build(etc: Path = ETC, lib: Path = LIB, state: Path = STATE, logs: Path = LO
         sys.path.insert(0, str(lib / "sys" / "core"))
         from aurora import sys_ethics
         owner_hex, _ = sys_ethics.owner_public_key()
+    target = conf.get("target", "virtual")
+    home = Path(conf["home"])
+    # review 5, point 5: on the virtual desktop the procedures write only in its own folder, never the real Documenti
+    allowed = [home / VIRTUAL_DIR] if target != "desktop" else conf["allowed"]
     v = V.Verifier(library=lib / "sys" / "core" / "desk" / "library", signed=signed_code(lib), key=key,
-                   aurora_uid=int(conf["aurora_uid"]), home=Path(conf["home"]), allowed=conf["allowed"],
+                   aurora_uid=int(conf["aurora_uid"]), home=home, allowed=allowed,
                    log_path=logs / "verifier.log", app_key=app_key, trust=trust, owner_public_hex=owner_hex,
-                   counts_path=state / "counts.json")
+                   counts_path=state / "counts.json", target=target)
+    v.owner_uid = int(conf.get("owner_uid", home.stat().st_uid))
     v.install = conf.get("install_id", "")
     return v
 
 
+def listeners(env: dict) -> dict[str, socket.socket]:
+    """systemd's sockets by name (LISTEN_FDNAMES): «verifier» (aurora asks) and «runner» (the owner's runner)."""
+    if env.get("LISTEN_PID") != str(os.getpid()):
+        return {}
+    n = int(env.get("LISTEN_FDS", "0") or 0)
+    names = (env.get("LISTEN_FDNAMES") or "").split(":")
+    out = {}
+    for i in range(n):
+        name = names[i] if i < len(names) and names[i] else ("verifier" if i == 0 else f"fd{i}")
+        out[name] = socket.socket(fileno=3 + i)
+    return out
+
+
 def main() -> int:
-    if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+    import threading
+    from cryptography.hazmat.primitives import serialization
+    socks = listeners(dict(os.environ))
+    if "verifier" not in socks:
         print("aurora-desk-verifier: started without its socket (systemd's aurora-desk-verifier.socket)", file=sys.stderr)
         return 1
-    srv = socket.socket(fileno=3)
     v = build()
+    from desk import runner_hub
+    pub = v.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    hub = runner_hub.Hub(v.owner_uid, pub, log=v._log)
+    if "runner" in socks:
+        def runners():
+            while True:
+                conn, _ = socks["runner"].accept()
+                hub.attach(conn)
+        threading.Thread(target=runners, daemon=True).start()
+    slots = threading.BoundedSemaphore(MAX_THREADS)
+
+    def one(conn):
+        try:
+            handle(v, conn, hub)
+        finally:
+            slots.release()
     while True:
-        conn, _ = srv.accept()
+        conn, _ = socks["verifier"].accept()
         v.signed = signed_code()                        # the owner's latest signature, at every request
-        handle(v, conn)
+        slots.acquire()
+        threading.Thread(target=one, args=(conn,), daemon=True).start()
 
 
 if __name__ == "__main__":

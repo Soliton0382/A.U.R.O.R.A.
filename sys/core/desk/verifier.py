@@ -34,6 +34,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 ALLOWED = ("legge", "scrive in locale")            # first version: nothing that leaves or cannot be undone (bozza 2 §2)
 EXPIRY_S = 120
+TARGETS = ("virtual", "desktop")                         # N157 4a: the virtual desktop first (owner, 2 Dec), then his
 MAX_PROCEDURE = 256 * 1024
 ID = __import__("re").compile(r"gen:[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)+")
 LOG_PER_MINUTE = 60                                   # review of 1 Dec: aurora must not fill root's disk
@@ -131,8 +132,11 @@ class Verifier:
     def __init__(self, *, library: Path, signed: dict, key: ec.EllipticCurvePrivateKey, aurora_uid: int,
                  home: Path, allowed: list[Path], log_path: Path, app_key: ec.EllipticCurvePublicKey | None = None,
                  trust: dict | None = None, owner_public_hex: str = "", clock=time.time,
-                 counts_path: Path | None = None):
+                 counts_path: Path | None = None, target: str = "virtual"):
+        import threading
         self.library, self.signed, self.key, self.uid = Path(library), signed, key, aurora_uid
+        self.target = target if target in TARGETS else "virtual"     # N157 4a: where it runs, root's choice, in R
+        self.lock = threading.RLock()                    # review 5 N1: the service answers in threads
         self.home, self.allowed, self.log_path, self.app_key = Path(home), [Path(a) for a in allowed], Path(log_path), app_key
         self.clock = clock
         self.trust = self._trusted(trust or {}, owner_public_hex)
@@ -246,7 +250,22 @@ class Verifier:
                 raise Refused(f"{name}: looks like a path (only a «path» value may be one)")
 
     # ---- request and answer ----------------------------------------------------------------------------------------
+    def record(self, number: int, proc_id: str, digest: str, values: dict) -> tuple[bytes, bytes]:
+        """N157 4a: what the runner gets for one run, approved or trusted alike — signed, its own type (review 5 N2)."""
+        rec = {"type": "record", "number": number, "procedure": proc_id, "sha256": digest, "values": values,
+               "target": self.target, "nonce": secrets.token_hex(16)}
+        rb = json.dumps(rec, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        return rb, self.key.sign(rb, ec.ECDSA(hashes.SHA256()))
+
     def request(self, uid: int, proc_id: str, values: dict) -> dict:
+        with self.lock:
+            return self._request(uid, proc_id, values)
+
+    def answer(self, uid: int, number: int, rho: bytes) -> dict:
+        with self.lock:
+            return self._answer(uid, number, rho)
+
+    def _request(self, uid: int, proc_id: str, values: dict) -> dict:
         try:
             if uid != self.uid:
                 raise Refused("only Aurora's user asks")
@@ -270,23 +289,25 @@ class Verifier:
                 self.runs_today[(proc_id, day)] = self.runs_today.get((proc_id, day), 0) + 1
                 self._save_counts()
                 self._log("trusted", id=proc_id, values=vals)
-                return {"status": "trusted", "procedure": raw, "values": values}
+                self.number += 1
+                return {"status": "trusted", "procedure": raw, "values": values, "number": self.number,
+                        "record": self.record(self.number, proc_id, digest, values)}
         if old := self.open.pop(proc_id, None):          # one open R per procedure: the second cancels the first
             self.by_number.pop(old["number"], None)
             self._log("cancelled", id=proc_id, number=old["number"])
         self.number += 1
-        r = {"procedure": proc_id, "title": proc.get("title", {}), "program": proc["program"]["name"], "values": values,
-             "sha256": digest, "nonce": secrets.token_hex(16), "expires": round(self.clock() + EXPIRY_S, 3),
-             "number": self.number}
+        r = {"type": "r", "procedure": proc_id, "title": proc.get("title", {}), "program": proc["program"]["name"],
+             "values": values, "sha256": digest, "nonce": secrets.token_hex(16),
+             "expires": round(self.clock() + EXPIRY_S, 3), "number": self.number, "target": self.target}
         rb = json.dumps(r, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
         sig = self.key.sign(rb, ec.ECDSA(hashes.SHA256()))
-        entry = {"number": self.number, "r": rb, "raw": raw, "values": values, "id": proc_id}
+        entry = {"number": self.number, "r": rb, "raw": raw, "values": values, "id": proc_id, "sha256": digest}
         self.open[proc_id] = entry
         self.by_number[self.number] = entry
         self._log("asked", id=proc_id, number=self.number, values=vals)
         return {"status": "approve", "r": rb, "sig": sig}
 
-    def answer(self, uid: int, number: int, rho: bytes) -> dict:
+    def _answer(self, uid: int, number: int, rho: bytes) -> dict:
         try:
             if uid != self.uid:
                 raise Refused("only Aurora's user answers")
@@ -312,4 +333,5 @@ class Verifier:
         self.by_number.pop(number, None)
         self.open.pop(e["id"], None)
         self._log("approved", id=e["id"], number=number)
-        return {"status": "run", "procedure": e["raw"], "values": e["values"]}
+        return {"status": "run", "procedure": e["raw"], "values": e["values"], "number": number,
+                "record": self.record(number, e["id"], e["sha256"], e["values"])}

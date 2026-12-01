@@ -49,6 +49,7 @@ public class DeskApproveActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(48, 64, 48, 48);
         scroll.addView(box);
+        clearOfBars(scroll);
         setContentView(scroll);
         JSONObject d;
         try {
@@ -70,6 +71,7 @@ public class DeskApproveActivity extends Activity {
         byte[] sig = DeskCrypto.unhex(getIntent().getStringExtra(SIG));
         if (!DeskCrypto.signedByVerifier(v, r, sig)) throw new SecurityException(getString(R.string.desk_bad_signature));
         JSONObject d = new JSONObject(new String(r, "UTF-8"));
+        if (!"r".equals(d.optString("type"))) throw new SecurityException(getString(R.string.desk_bad_signature));   // N2
         number = d.getLong("number");
         long last = DeskKeys.prefs(this).getLong(DeskKeys.LAST, 0);
         if (!DeskCrypto.fresh(d.getDouble("expires"), number, System.currentTimeMillis() / 1000.0, last))
@@ -84,6 +86,7 @@ public class DeskApproveActivity extends Activity {
         say(getString(R.string.desk_wants));
         big(DeskCrypto.visible(title));
         say(getString(R.string.desk_program, DeskCrypto.visible(program)));
+        say(getString("desktop".equals(d.optString("target")) ? R.string.desk_where_real : R.string.desk_where_virtual));
         JSONObject values = d.optJSONObject("values");
         StringBuilder all = new StringBuilder();
         if (values != null) {
@@ -174,6 +177,21 @@ public class DeskApproveActivity extends Activity {
     private void done(String s) {
         box.removeAllViews();
         say(s);
+        button(getString(R.string.desk_close)).setOnClickListener(v -> finish());
+    }
+
+    /** Owner, 2 Dec: the text ran under the clock and the wifi (Android 15 draws apps edge to edge): kept clear. */
+    private static void clearOfBars(android.view.View v) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            v.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets b = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                                                             | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(b.left, b.top, b.right, b.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+        } else {
+            v.setFitsSystemWindows(true);
+        }
     }
 
     private void say(String s) {

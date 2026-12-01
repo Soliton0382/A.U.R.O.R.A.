@@ -7,7 +7,7 @@ from aurora import desk_catalog as D, sys_context
 
 def test_the_general_library_is_listed_and_each_procedure_explained():
     out = D.listing()
-    assert "gen:linux/kate/scrivi-e-salva" in out and "gen:linux/kcalc/calcola" in out and "does NOT perform" in out
+    assert "gen:linux/kate/scrivi-e-salva" in out and "gen:linux/kcalc/calcola" in out and "desk_run" in out
     det = D.detail("gen:linux/kate/scrivi-e-salva")
     assert "1. scrivi {testo} nel campo" in det and "[scrive in locale]" in det and "testo (text, max 2000)" in det
     assert D.detail("gen:nessuna").startswith("ERROR")
