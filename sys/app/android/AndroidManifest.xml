@@ -22,6 +22,8 @@
     <!-- N68, the assistant: the clock's alarm and timer; a contact's number by their name (asked when first needed) -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- N157: the fingerprint (or the PIN) that unlocks the desktop approval key, once per approval -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- C594: who may open the assistant's screen (a live call, the microphone): this app (its service, its shortcut)
          and the system — never another app. A signature permission nobody else can hold. -->
@@ -58,6 +60,21 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- N157: pairing with the desktop verifier and approving a desktop action: native screens, never exported
+             (only the line's notifications open them, by an explicit intent), out of the recents -->
+        <activity
+            android:name=".DeskPairActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.aurora.app.desk"
+            android:launchMode="singleTask" />
+        <activity
+            android:name=".DeskApproveActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.aurora.app.desk"
+            android:launchMode="singleTask" />
 
         <!-- N68: the assistant's own screen, the call to Aurora with no page to load -->
         <activity

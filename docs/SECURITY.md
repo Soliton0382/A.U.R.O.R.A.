@@ -601,7 +601,7 @@ other uid is refused before a byte is read. The service runs from root's signed 
 system, only CAP_DAC_READ_SEARCH, 256 MB and 16 tasks at most; one JSON line within one 5 s deadline; ids strictly
 under the signed library and 256 KB at most; its log rate- and size-capped. The procedure's bytes are never handed back
 to the caller. Approval needs the phone's ECDSA signature over that very summary, once, before its 120 s; no phone is
-paired yet (the app waits for C749), so only a trusted procedure of the owner's signed list could pass — and nothing
+paired yet (the app's screens exist since 2 Dec, M383, but the delivery through Aurora and root's check of the phone's attestation are not built), so only a trusted procedure of the owner's signed list could pass — and nothing
 runs keys yet. `sudo aurora-root desk pair` makes the verifier's key in /etc/aurora/desk (root only) and prints only
 its public key and fingerprint: no secret on the screen. Reviewed by an independent AI reviewer: 10 points fixed the
 same day (C819 among them, stage 1's).

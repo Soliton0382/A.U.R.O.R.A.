@@ -150,6 +150,17 @@ public class LineService extends Service {
             CallActivity.over(e.optString("call"));
             return;
         }
+        if ("desk_pair".equals(kind)) {                              // N157: only these screens, by an explicit intent
+            desk(new Intent(this, DeskPairActivity.class).putExtra(DeskPairActivity.PAYLOAD, e.optString("payload")),
+                 getString(R.string.desk_pair_title), "desk_pair");
+            return;
+        }
+        if ("desk_approve".equals(kind)) {
+            desk(new Intent(this, DeskApproveActivity.class).putExtra(DeskApproveActivity.R_BYTES, e.optString("r"))
+                     .putExtra(DeskApproveActivity.SIG, e.optString("sig")),
+                 getString(R.string.desk_approve_title), "desk_approve");
+            return;
+        }
         if ("call_end".equals(kind)) {
             CallActivity.stopRinging(this, e.optString("call"));
             CallActivity.over(e.optString("call"));
@@ -187,6 +198,16 @@ public class LineService extends Service {
         Notification n = b.build();
         n.flags |= Notification.FLAG_INSISTENT;                      // the ringtone goes on until answered or over
         getSystemService(NotificationManager.class).notify(CallActivity.RING_TAG, id.hashCode(), n);
+    }
+
+    // N157: a notification that opens the native screen; what it shows is checked there, never here
+    private void desk(Intent screen, String title, String tag) {
+        screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, tag.hashCode(), screen,
+                                                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(this, NEWS).setSmallIcon(R.drawable.ic_aurora).setContentTitle(title)
+            .setContentText(getString(R.string.desk_tap)).setContentIntent(pi).setAutoCancel(true).build();
+        getSystemService(NotificationManager.class).notify(tag, 0, n);
     }
 
     private PendingIntent open(String view) {

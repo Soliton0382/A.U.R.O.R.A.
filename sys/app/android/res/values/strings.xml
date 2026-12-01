@@ -1,6 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Aurora</string>
+    <!-- N157: the desktop's approvals -->
+    <string name="desk_tap">Tocca per aprire: lo controlla l\'app, non la pagina.</string>
+    <string name="desk_pair_title">Appaiare il PC per le azioni sul desktop</string>
+    <string name="desk_pair_compare">Confronta questa impronta con quella che ha stampato «sudo aurora-root desk pair» nel terminale del PC. Devono essere identiche, carattere per carattere.</string>
+    <string name="desk_pair_same">Sono identiche</string>
+    <string name="desk_pair_differ">Non sono identiche</string>
+    <string name="desk_pair_refused">Appaiamento rifiutato: non è la chiave del tuo PC. Non è stato salvato niente.</string>
+    <string name="desk_pair_making">Creo la chiave del telefono (resta nel telefono)…</string>
+    <string name="desk_pair_done">Fatto. Ora nel terminale del PC: «sudo aurora-root desk phone», e confronta questa impronta del telefono con quella che mostra:</string>
+    <string name="desk_pair_failed">Appaiamento non riuscito: %1$s</string>
+    <string name="desk_pair_bad">Dati di appaiamento non validi: ignorati.</string>
+    <string name="desk_old_android">Le approvazioni del desktop richiedono Android 11 o più recente.</string>
+    <string name="desk_approve_title">Aurora vuole agire sul PC</string>
+    <string name="desk_not_paired">Il telefono non è appaiato con il PC.</string>
+    <string name="desk_bad_signature">la firma del verificatore non torna</string>
+    <string name="desk_stale">richiesta scaduta o già vista</string>
+    <string name="desk_dropped">Richiesta scartata: %1$s. Non è stato inviato niente.</string>
+    <string name="desk_wants">Aurora chiede di fare sul PC:</string>
+    <string name="desk_program">Programma: %1$s</string>
+    <string name="desk_expires">Scade fra %1$d s · %2$s · n. %3$d</string>
+    <string name="desk_which_program">Per approvare, tocca il programma che hai letto sopra:</string>
+    <string name="desk_wrong_program">Programma sbagliato: richiesta rifiutata, non è stato inviato niente.</string>
+    <string name="desk_refuse">Rifiuta</string>
+    <string name="desk_refused">Rifiutata: non è stato inviato niente.</string>
+    <string name="desk_key_gone">La chiave del telefono non vale più (nuova impronta registrata?): va rifatto l\'appaiamento.</string>
+    <string name="desk_sending">Invio l\'approvazione…</string>
+    <string name="desk_sent">Approvata: il PC esegue solo questa azione, una volta.</string>
+    <string name="desk_not_sent">Approvazione non consegnata (HTTP %1$d): non succede niente.</string>
     <string name="welcome_text">Aurora sul tuo telefono. Ti servono l\'indirizzo della tua Aurora e, solo la prima volta, la chiave per entrare: poi l\'app entra da sola.</string>
     <string name="start">Inizia</string>
     <string name="host_label">Indirizzo (IP o nome)</string>

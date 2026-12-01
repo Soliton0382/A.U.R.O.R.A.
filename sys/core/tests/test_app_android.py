@@ -24,7 +24,8 @@ def test_only_the_permissions_the_app_uses():
                      "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_REMOTE_MESSAGING", "POST_NOTIFICATIONS",  # phase 2
                      "RECEIVE_BOOT_COMPLETED", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
                      "USE_FULL_SCREEN_INTENT", "WAKE_LOCK", "VIBRATE",                                  # phase 3
-                     "READ_CONTACTS"}                                    # N68: a call or a message to a contact by name
+                     "READ_CONTACTS",                                    # N68: a call or a message to a contact by name
+                     "USE_BIOMETRIC"}                                    # N157: the desktop approval, once per use
     assert "com.android.alarm.permission.SET_ALARM" in MANIFEST         # N68: the clock's alarm and timer
 
 

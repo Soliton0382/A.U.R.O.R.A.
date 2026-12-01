@@ -6508,3 +6508,21 @@ house only when it is the admin's own address. Tests: 3 new, and the C535, C570,
 (a partial fix, said here). Not done: the owner's signed network plugins for a user resolve again (rebinding still
 possible there), a choice for the owner (C816 stays open). Not measured: a rebinding tried live.
 
+## M383 — N157 stage 3a: the phone's pairing and approval screens (2 December 2026)
+
+Against docs/local/PRED_N157_APP.md (42ba1b8c, frozen before). The app's sources: DeskPairActivity (the verifier's fingerprint
+compared with the terminal's, then a P-256 key in the phone's Keystore — StrongBox when present — per-use auth with the
+fingerprint or the PIN, killed by a new fingerprint, attested with a challenge tied to the installation and the
+verifier's key), DeskApproveActivity (the verifier's signature on R's bytes, not more than 10 min past its expiry, a new
+number; R shown whole with invisible and bidi characters written out; the right program among three, then the
+BiometricPrompt with a CryptoObject; ρ = the phone's signature on R's bytes), both native, not exported, FLAG_SECURE,
+touches filtered when covered (in the sources; the APK's version goes up with stage 3b, when the owner builds and installs it). The pairing no longer needs a QR: the verifier's public payload comes over the line and
+the owner compares the fingerprint by eye (the same check review 3 asked for).
+P1 compiles (aapt2, javac, d8; min 29, target 36), no new dependency: **confirmed**. P2 structural tests: **6/6**
+(`tests/test_app_desk_screens.py`; the permissions' list gains USE_BIOMETRIC). P3 the Java checks against
+desk/verifier.py's summary_ok on a plain JVM: **5/5 the same verdicts** (predicted 4 cases; a fifth, another key, added
+and said), the fingerprint and the challenge identical; a signature made in Java is accepted by the verifier's check.
+P4 on a real phone: **not measured** (the APK is the owner's to build and install). Not built yet (stage 3b): Aurora's
+side (the events on the line, POST /v1/aurora/desk/phone and /desk/answer), root's `desk phone` (the attestation checked
+against Google's roots and the APK's signing certificate, then app_key.pem).
+
