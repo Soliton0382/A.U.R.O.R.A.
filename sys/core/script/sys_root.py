@@ -47,6 +47,7 @@ LIB_SCRIPTS = ("sys_nas_mount.py", "sys_backup_retime.py", "sys_cert_perms.py", 
                "sys_service_account.py", "sys_nvidia.sh",      # C556: the account's and the GPU's cards, as signed
                "shadow_seed.py",       # C738: what the owner's own account runs, never the repo's writable copy
                "sys_root_desk.py",     # N152: install/uninstall desk (the app runs from root's copy, C738)
+               "sys_root_desk_trust.py",   # N157: approve a draft, the trust list (from Aurora Desktop, pkexec)
                "sys_root_evidentia.py", "sys_root_evidentia_nas.py")   # Evidentia as an add-on: its service runs from root's copy (27 Nov)
 SHIM_TEXT = f'#!/bin/sh\n# aurora-root (sys/core/script/sys_root.py): root\'s copy, the system\'s Python\nexec /usr/bin/python3 -I {LIB}/sys/core/script/sys_root.py "$@"\n'
 
@@ -672,8 +673,11 @@ def main(argv: list[str]) -> int:
             sys_root_desk.record_signer(_write, seen, "--new-signer" in args)
         return rc
     if action == "desk":                                # N157: `desk pair` (the verifier's key), `desk phone` (its key)
+        if args[1:2] in (["approve"], ["trust"], ["untrust"]):     # N157: from Aurora Desktop's window, via pkexec
+            import sys_root_desk_trust
+            return sys_root_desk_trust.main(args[1:], _write, REPO, LIB)
         if args[1:2] not in (["pair"], ["phone"]):
-            die("desk: pair [--allow DIR] | phone")
+            die("desk: pair [--allow DIR] | phone | approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID")
         import sys_root_desk
         if args[1] == "phone":
             return sys_root_desk.main("phone", _write, yes, [str(REPO)])

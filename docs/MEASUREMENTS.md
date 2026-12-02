@@ -6602,3 +6602,25 @@ The owner's next run, «Apri la calcolatrice sul PC e fai 123 per 456», in that
 l'approvazione sul telefono», the result card «56088», then her answer «il display mostra 56088»; one tool call; 46.4 s
 from the question to her answer, the phone's yes included (the owner: «flusso più lineare e meno confusionario»).
 Not measured: P1's 3 s, P3's hiding time, P4 on a non-admin page, P6's idle cost, P7.
+
+## M388 — N179 part A: a program's manuals found and cut by section, a model's lines anchored (2 December 2026)
+
+Against docs/local/PRED_N179_A.md (9162f37c, frozen before the code). No model called. aurora/kno_manuals.py,
+aurora/kno_manual_anchor.py; tests/test_kno_manuals.py (an invented handbook and man page, 9 passed).
+On this machine: 35 KDE handbooks in Italian (7.3 MB with their images), 36 in English, 2915 man1 pages, GNOME help
+for 3 programs; no local LibreOffice help.
+
+| # | Expected | Measured |
+|---|---|---|
+| U1 | the three Italian handbooks; man for Kate only | ✅ kcalc, kate, dolphin docbook (it); man: kate only |
+| U1b | bad names refused before the disk 3/3 | ✅ 3/3 (test) |
+| S1 | ≥ 95 % of the handbook's words in the sections | ✅ kcalc 99.4 % (20 sections), kate 97.8 % (158), dolphin 99.9 % (45) |
+| S2 | no `&name;` left | ✅ 0 in all three |
+| S3 | credits/licence marked «not use», all | ✅ 1, 7, 1 sections; at the first run Kate's «Estensione di compilazione» (a feature) was marked too: the pattern narrowed to «installazione / compilazione e installazione», before the measure |
+| G1 | invented lines dropped 100 % | ✅ 5/5 in the test (a shortcut, two menu paths, a command, a caution) |
+| G2 | true lines written differently kept 100 % | ✅ 3/3 (case, spaces, «>» for «›») |
+| X1 | --help never run outside the library | ✅ (test: the runner never called) |
+
+A docbook is read with its DOCTYPE dropped: an external entity in the test (SYSTEM "/etc/passwd") is never read, a
+self-referencing entity stays a word, an included file must be a plain name in the same folder.
+Not measured: the model's part (U2, U4–U8 of the draft): it needs the admin's choice of local or cloud.

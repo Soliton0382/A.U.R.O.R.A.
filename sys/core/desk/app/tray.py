@@ -46,7 +46,7 @@ class Tray:
             self.icon = QSystemTrayIcon(icon)
             self.icon.setToolTip("Aurora Desktop — impara (versione 1)")
             menu = QMenu()
-            for text, slot in (("Aurora", self._web), ("Apri", self.show), ("Mostrami", self._demonstrate),
+            for text, slot in (("Aurora", self._web), ("Apri Aurora Desktop", self.show), ("Mostrami", self._demonstrate),
                                ("Cosa ho imparato", self._learned), ("Cambia indirizzo di Aurora", self._web_setup),
                                ("Esci", self.quit)):
                 a = QAction(text, menu)

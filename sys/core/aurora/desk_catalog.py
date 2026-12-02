@@ -6,8 +6,9 @@ una cosa che dovrebbe passare da azioni sul PC, lo capisca»).
 The chat's agent gets `desktop_skills`: the procedures of the general library (sys/core/desk/library, signed with the
 code), each with its program, values and steps in plain words. READ ONLY: phase A acts on nothing — doing a procedure
 on the owner's desktop is phase C (a root verifier, a code, a brake), not built yet, and the tool says so. The
-owner's personal drafts (~/.local/state/aurora-desk, his alone, 0700) are not visible to aurora-api by design: a draft
-enters this catalogue when it is promoted to the general library, signed."""
+owner's personal drafts (~/.local/state/aurora-desk, his alone, 0700) are not visible to aurora-api by design; the ones
+the owner approved for themselves (root's folder /var/lib/aurora-desk-public/users/<uid>, readable, written by root
+alone: aurora-root desk approve) are, with their per: ids — the general ones come with the code (owner, 2 Dec)."""
 from __future__ import annotations
 
 import json
@@ -18,6 +19,12 @@ from . import sys_config, sys_context
 
 NAME = "desktop_skills"
 LIBRARY = Path(__file__).resolve().parents[1] / "desk" / "library"
+APPROVED = Path("/var/lib/aurora-desk-public/users")
+
+
+def _owner_approved() -> Path:
+    """The owner's approved ones (the repository's owner, for now: N177 brings each user's own)."""
+    return APPROVED / str(Path(__file__).resolve().parents[3].stat().st_uid)
 WANTS = re.compile(r"desktop|scrivania|\bpc\b|computer|programm|applicazion|\bapp\b|finestr|apri\b|salva|kate|kcalc|"
                    r"calcolatrice|blocco note|notepad|libreoffice|writer|dolphin|terminale|konsole|remmina|clicca|"
                    r"procedur|insegnat|impara|sai (?:usare|fare)|cosa sai", re.I)
@@ -32,9 +39,12 @@ TOOL = {"name": NAME, "description": (
         "id": {"type": "string", "description": "a procedure's id from the list, to see its steps"}}}}
 
 
-def procedures(root: Path = LIBRARY) -> list[dict]:
+def procedures(root: Path = LIBRARY, personal: Path | None = None) -> list[dict]:
     out = []
-    for f in sorted(root.rglob("*.json")) if root.is_dir() else []:
+    mine = personal if personal is not None else (_owner_approved() if root == LIBRARY else None)
+    files = sorted(root.rglob("*.json")) if root.is_dir() else []
+    files += sorted(mine.rglob("*.json")) if mine is not None and mine.is_dir() else []
+    for f in files:
         try:
             p = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):

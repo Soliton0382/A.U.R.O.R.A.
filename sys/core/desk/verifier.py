@@ -37,6 +37,9 @@ EXPIRY_S = 120
 TARGETS = ("virtual", "desktop")                         # N157 4a: the virtual desktop first (owner, 2 Dec), then his
 MAX_PROCEDURE = 256 * 1024
 ID = __import__("re").compile(r"gen:[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)+")
+# a procedure the owner approved for themselves (owner, 2 Dec: «nelle personali ci finiscono in bozze o approvate quelle
+# che ogni utente insegna»): root copied it into the owner's own folder of root's (aurora-root desk approve)
+PER_ID = __import__("re").compile(r"per:[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*")
 LOG_PER_MINUTE = 60                                   # review of 1 Dec: aurora must not fill root's disk
 LOG_MAX_BYTES = 20 * 1024 * 1024
 NEVER_UNDER = (".config", ".local/share/applications", ".config/autostart", ".ssh", ".gnupg")
@@ -132,9 +135,11 @@ class Verifier:
     def __init__(self, *, library: Path, signed: dict, key: ec.EllipticCurvePrivateKey, aurora_uid: int,
                  home: Path, allowed: list[Path], log_path: Path, app_key: ec.EllipticCurvePublicKey | None = None,
                  trust: dict | None = None, owner_public_hex: str = "", clock=time.time,
-                 counts_path: Path | None = None, target: str = "virtual"):
+                 counts_path: Path | None = None, target: str = "virtual", personal: Path | None = None):
         import threading
         self.library, self.signed, self.key, self.uid = Path(library), signed, key, aurora_uid
+        self.personal = Path(personal) if personal else None        # root's folder of the owner's approved ones
+        self.personal_owner = 0                                        # only root writes there (tests: their own uid)
         self.target = target if target in TARGETS else "virtual"     # N157 4a: where it runs, root's choice, in R
         self.lock = threading.RLock()                    # review 5 N1: the service answers in threads
         self.home, self.allowed, self.log_path, self.app_key = Path(home), [Path(a) for a in allowed], Path(log_path), app_key
@@ -211,6 +216,8 @@ class Verifier:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from desk import library_check
         # review of 1 Dec: «gen:/x» made an absolute path (pathlib drops the left side), and root read any .json
+        if isinstance(proc_id, str) and PER_ID.fullmatch(proc_id):
+            return self._personal(proc_id, library_check)
         if not isinstance(proc_id, str) or not ID.fullmatch(proc_id):
             raise Refused("not a procedure of the general library")
         path = self.library / (proc_id[4:] + ".json")
@@ -229,6 +236,41 @@ class Verifier:
         if self.signed.get(rel) != hashlib.sha256(raw).hexdigest():
             raise Refused("its bytes are not the ones the owner signed")
         if errs := library_check.check(path, self.library, data=raw):     # the very bytes hashed (audit 1 Dec)
+            raise Refused("invalid: " + "; ".join(errs)[:300])
+        proc = json.loads(raw)
+        if bad := sorted({s.get("class") for s in proc["steps"]} - set(ALLOWED)):
+            raise Refused(f"a step of class {', '.join(bad)}: not in this version")
+        return path, raw, proc
+
+    def _personal(self, proc_id: str, library_check) -> tuple[Path, bytes, dict]:
+        """One of the owner's approved procedures: only root writes that folder, so its bytes are the approved ones;
+        every component opened without following a link, every one root's and written by root alone."""
+        if self.personal is None:
+            raise Refused("no approved personal procedures on this computer")
+        parts = proc_id[4:].split("/")
+        try:
+            fd = os.open(str(self.personal), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError:
+            raise Refused("not among the approved ones") from None
+        try:
+            for part in [*parts[:-1], parts[-1] + ".json"]:
+                st = os.fstat(fd)
+                if st.st_uid != self.personal_owner or st.st_mode & 0o022:
+                    raise Refused("its folder is not root's alone")
+                nfd = os.open(part, os.O_RDONLY | os.O_NOFOLLOW | (0 if part.endswith(".json") else os.O_DIRECTORY),
+                              dir_fd=fd)
+                os.close(fd)
+                fd = nfd
+            st = os.fstat(fd)
+            if st.st_uid != self.personal_owner or st.st_mode & 0o022 or st.st_size > MAX_PROCEDURE:
+                raise Refused("not root's alone, or too large")
+            raw = os.read(fd, MAX_PROCEDURE + 1)
+        except OSError:
+            raise Refused("not among the approved ones") from None
+        finally:
+            os.close(fd)
+        path = self.personal.joinpath(*parts[:-1], parts[-1] + ".json")
+        if errs := library_check.check(path, self.personal, ns="per", data=raw):
             raise Refused("invalid: " + "; ".join(errs)[:300])
         proc = json.loads(raw)
         if bad := sorted({s.get("class") for s in proc["steps"]} - set(ALLOWED)):

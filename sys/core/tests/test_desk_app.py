@@ -254,7 +254,7 @@ def test_a_click_on_the_tray_opens_aurora_and_the_menu_keeps_the_app_window():
     src = (Path(__file__).resolve().parents[1] / "desk" / "app" / "tray.py").read_text(encoding="utf-8")
     body = src[src.index("def _activated"):src.index("def show(")]
     assert "self._web()" in body and "self.main" not in body
-    assert '("Apri", self.show)' in src
+    assert '("Apri Aurora Desktop", self.show)' in src
 
 
 def test_web_permissions_use_the_new_signal_and_notifications_reach_the_desktop():
@@ -331,4 +331,66 @@ def test_the_main_window_lists_the_drafts_as_the_learned_page_and_follows_a_rena
     m.try_on_bench()                                      # gone meanwhile: the list follows, nothing read
     assert m.drafts.count() == 0 and "non c'è più" in m.status.text()
     m.close()
+    app.processEvents()
+
+
+def test_the_learned_window_has_general_and_personal_tabs_and_asks_root_through_pkexec(home, monkeypatch, tmp_path):
+    """PRED_N157_TRUST 24b74cba: approve and trust from the window, through the system's popup, never the terminal."""
+    pytest.importorskip("PyQt6.QtWidgets")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+    from desk.app import learned
+    app = QApplication.instance() or QApplication([])
+    pub = tmp_path / "trust.json"
+    pub.write_text(json.dumps({"entries": [{"id": "gen:linux/kcalc/calcola", "per_day": 3}]}))
+    monkeypatch.setattr(learned, "TRUST_PUBLIC", pub)
+    w = learned.Learned(None, Path(__file__).resolve().parents[1] / "desk" / "library")
+    assert [w.tabs.tabText(i) for i in range(w.tabs.count())] == ["Generali", "Personali"]
+    kcalc = next(i for i, e in enumerate(w.entries["generale"]) if e["id"] == "gen:linux/kcalc/calcola")
+    w.lists["generale"].setCurrentRow(kcalc)
+    assert w.trust_btn.text() == "Togli fiducia" and "⭐ fidata (3 al giorno)" in w.text.toHtml()
+    assert not w.approve_btn.isEnabled()
+    asked = []
+    monkeypatch.setattr(w, "_root", lambda args, done: asked.append(args))
+    monkeypatch.setattr(learned.QMessageBox, "question", lambda *a, **k: learned.QMessageBox.StandardButton.Yes)
+    w.trust()
+    assert asked == [["untrust", "gen:linux/kcalc/calcola"]]
+    assert learned.PKEXEC == "/usr/bin/pkexec" and learned.AURORA_ROOT == "/usr/local/sbin/aurora-root"
+    assert learned.OUTSIDE[:2] == ["/usr/bin/systemd-run", "--user"] and "--wait" in learned.OUTSIDE   # C833
+    assert learned.draft_rel({"path": Path("/x/bozze/linux/kate/scrivi-e-salva.json")}) == "linux/kate/scrivi-e-salva"
+    w.close()
+    app.processEvents()
+
+
+
+def test_personali_lists_the_approved_ones_once_and_a_changed_draft_beside_them(home, monkeypatch, tmp_path):
+    """Owner, 2 Dec: approved ones stay among the personal ones; the general library is untouched by a click."""
+    pytest.importorskip("PyQt6.QtWidgets")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    import os
+    from PyQt6.QtWidgets import QApplication
+    from desk.app import learned
+    app = QApplication.instance() or QApplication([])
+    src = json.loads((Path(__file__).resolve().parents[1] / "desk" / "library" / "linux" / "kcalc" / "calcola.json")
+                     .read_text(encoding="utf-8"))
+    src["id"] = "per:linux/kcalc/somma"
+    raw = json.dumps(src)
+    draft = store.DRAFTS / "linux" / "kcalc" / "somma.json"
+    draft.parent.mkdir(parents=True, exist_ok=True)
+    draft.write_text(raw)
+    top = tmp_path / "users"
+    (top / str(os.getuid()) / "linux" / "kcalc").mkdir(parents=True)
+    (top / str(os.getuid()) / "linux" / "kcalc" / "somma.json").write_text(raw)
+    monkeypatch.setattr(learned, "APPROVED", top)
+    monkeypatch.setattr(learned, "TRUST_PUBLIC", tmp_path / "none.json")
+    w = learned.Learned(None, Path(__file__).resolve().parents[1] / "desk" / "library")
+    mine = [(e["kind"], e["id"]) for e in w.entries["bozza"]]
+    assert mine.count(("approvata", "per:linux/kcalc/somma")) == 1 and ("bozza", "per:linux/kcalc/somma") not in mine
+    draft.write_text(raw.replace("6*7", "6*8") + " ")
+    w.reload()
+    assert any(e["kind"] == "bozza" and e.get("differs") for e in w.entries["bozza"])
+    w.tabs.setCurrentIndex(1)
+    w.lists["bozza"].setCurrentRow(0)
+    assert w.trust_btn.isEnabled() and not w.approve_btn.isEnabled() and w.approve_btn.text() == "Approva per me…"
+    w.close()
     app.processEvents()

@@ -25,3 +25,16 @@ def test_offered_only_when_the_desktop_is_meant_and_never_anonymously(cfg, monke
 def test_the_tool_reads_nothing_outside_the_general_library():
     assert D.LIBRARY.name == "library" and D.LIBRARY.parent.name == "desk"
     assert all(p["id"].startswith("gen:") for p in D.procedures())
+
+
+def test_the_owner_s_approved_ones_are_listed_beside_the_general_ones(tmp_path):
+    """Owner, 2 Dec: «nelle personali ci finiscono in bozze o approvate»: the approved ones reach the chat, per: ids."""
+    from aurora import desk_catalog as C
+    lib, mine = tmp_path / "lib" / "linux" / "kcalc", tmp_path / "mine" / "linux" / "kate"
+    lib.mkdir(parents=True)
+    mine.mkdir(parents=True)
+    (lib / "calcola.json").write_text('{"id": "gen:linux/kcalc/calcola"}')
+    (mine / "nota.json").write_text('{"id": "per:linux/kate/nota"}')
+    assert [p["id"] for p in C.procedures(tmp_path / "lib", tmp_path / "mine")] == ["gen:linux/kcalc/calcola",
+                                                                                     "per:linux/kate/nota"]
+    assert [p["id"] for p in C.procedures(tmp_path / "lib")] == ["gen:linux/kcalc/calcola"]   # another root: no mix

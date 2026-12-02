@@ -59,7 +59,7 @@ PROTECTED = ("sys/core/ethics/CODE.md", "sys/core/aurora/sys_ethics.py", "sys/co
              # and every other script root keeps in its copy (LIB_SCRIPTS) — never a self-change, a 🔒 at signing
              "sys/core/aurora/sys_seal.py", "sys/core/aurora/sys_backup_crypto.py", "sys/core/aurora/sec_mask.py",
              "sys/core/aurora/plg_access.py", "sys/core/aurora/api/access.py",
-             "sys/core/script/sys_root_desk.py", "sys/core/script/sys_root_evidentia.py",
+             "sys/core/script/sys_root_desk.py", "sys/core/script/sys_root_desk_trust.py", "sys/core/script/sys_root_evidentia.py",
              "sys/core/script/sys_root_evidentia_nas.py", "sys/core/script/sys_service_account.py",
              "sys/core/script/sys_nvidia.sh", "sys/core/script/shadow_seed.py")
 MANIFEST = "sys/core/ethics/MANIFEST.json"

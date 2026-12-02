@@ -593,6 +593,27 @@ and what came of it (installed alone, approved, rejected) is a line of status/re
 chained with SHA-256, checked in Approvals › Reviews. Ceilings AURORA_REVIEW_MAX_USD and _DAY; empty means none.
 Code changes (code_change) are stage 2.
 
+## Approving a draft, trusting a procedure (N157, PRED_N157_TRUST)
+
+Two libraries (owner, 2 Dec): the general one comes with the code, prepared, tried and signed by its maintainers, the
+same on every installation and read only for every user — a click never changes it; the personal one is each
+person's: drafts in their own folder, approved ones in a folder of root's for them
+(/var/lib/aurora-desk-public/users/<uid>, root's alone, readable). From Aurora Desktop's «Cosa ho imparato», never the
+terminal: the window asks `aurora-root desk …` through pkexec, the system's own authentication popup (a closed popup
+changes nothing); the window keeps NoNewPrivileges — pkexec is started by the session's manager in a unit of its own
+(C833). `approve` reads the person's draft without following a link (three slugs, nothing else), checks it and copies
+it as it is into that folder; the verifier runs a per: procedure only from there, every folder and the file root's
+and written by nobody else. `trust` writes the owner's signed trust list (id, the sha256 of the bytes root holds, a
+daily cap from 1 to 50); a trusted procedure runs with no phone until its cap, then the phone again; `untrust` takes
+it back. For now only the installation's owner may ask (N177: each user's own, on each satellite PC, under that
+user's rights).
+
+## Reading a program's manual (N179 part A, M388)
+
+A manual is data, whoever wrote it. A docbook is parsed with its DOCTYPE dropped: no external entity is resolved (SYSTEM "/etc/passwd" in the test stays unread), no entity the file declares is expanded (a self-referencing one stays a word, the expansion capped), only kdoctools' quoted entities are used; a file the manual includes must be a plain name in the same folder, one level deep, not a link, at most 2 MB. A program's `--help` runs only for a program of Aurora Desktop's general library (an executable under /usr/bin), with a clean environment and no display; never for a name from a page or a person. What a model then says about a section is kept only where the section says it literally (kno_manual_anchor).
+
+Stage 4b (the real desktop) is designed, not built: docs/local/N157_4b_progetto_v2.md, two independent reviews (MAJOR, then MINOR). Its rules to come: no trusted run on the real desktop, always the phone; a brake that latches at root on disk, on its own socket; the owner's own program never touched; C834 (the virtual folder's hidden component) open.
+
 ## The runner (N157 stage 4a, M385)
 
 After the owner's yes (or for a trusted procedure), root hands the run to the owner's runner, never through Aurora: the

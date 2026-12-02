@@ -35,6 +35,7 @@ VIRTUAL_DIR = ".local/state/aurora-desk/virtual"         # N157 4a: what a proce
 MAX_THREADS = 8                                          # under the unit's TasksMax=16
 ETC = Path("/etc/aurora/desk")
 STATE = Path("/var/lib/aurora-desk")
+PUBLIC = Path("/var/lib/aurora-desk-public")              # readable by all, written by root alone
 LOGS = Path("/var/log/aurora-desk")
 
 
@@ -190,6 +191,7 @@ def build(etc: Path = ETC, lib: Path = LIB, state: Path = STATE, logs: Path = LO
                    log_path=logs / "verifier.log", app_key=app_key, trust=trust, owner_public_hex=owner_hex,
                    counts_path=state / "counts.json", target=target)
     v.owner_uid = int(conf.get("owner_uid", home.stat().st_uid))
+    v.personal = PUBLIC / "users" / str(v.owner_uid)           # the owner's approved ones (aurora-root desk approve)
     v.install = conf.get("install_id", "")
     return v
 
