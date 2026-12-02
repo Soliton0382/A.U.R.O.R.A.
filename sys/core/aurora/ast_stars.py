@@ -272,7 +272,7 @@ def night(cfg, date: str = "", most: int = 8) -> dict:
     from pathlib import Path
     from . import ast_frames as F, ast_inventory as A
     raw = str(cfg["AURORA_ASTRO_FRAMES_DIR"] or "").strip()
-    root, why = F.local(raw) if raw else (None, "")
+    root, why = F.place(cfg, raw) if raw else (None, "")
     if root is not None and not root.is_absolute():
         root = cfg.root / root
     if root is None or not root.is_dir():

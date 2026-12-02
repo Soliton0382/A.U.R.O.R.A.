@@ -1,0 +1,62 @@
+[
+ {
+  "q": "Su un'isola i cavalieri dicono sempre il vero e i furfanti mentono sempre. Cinque abitanti A, B, C, D, E dicono: A dice «Tra B e D c'è esattamente un cavaliere»; B dice «C è un furfante oppure E è un cavaliere» (o entrambe); C dice «In tutto siamo esattamente tre cavalieri»; D dice «A e C sono dello stesso tipo»; E dice «A e D sono di tipo diverso». Chi è cavaliere e chi furfante?",
+  "expected": "A knight, B knave, C knight, D knight, E knave",
+  "proof": "1 of 32 assignments"
+ },
+ {
+  "q": "Sull'isola dei cavalieri (sempre sinceri) e dei furfanti (sempre bugiardi) sei abitanti dicono: A dice «Almeno tre di noi sei sono furfanti»; B dice «A è un cavaliere se e solo se lo è F»; C dice «Tra D, E e F i cavalieri sono in numero dispari»; D dice «B e C non sono entrambi cavalieri»; E dice «D è un furfante e A è un cavaliere»; F dice «Esattamente due tra A, B ed E sono cavalieri». Chi sono i cavalieri?",
+  "expected": "knights: A, C, D; the others knaves",
+  "proof": "1 of 64 assignments"
+ },
+ {
+  "q": "Cinque case in fila, numerate da 1 a 5 da sinistra a destra, ciascuna di un colore (rossa, verde, blu, gialla, bianca); in ognuna vive un animale (gatto, cane, pappagallo, tartaruga, coniglio), si beve una bevanda (tè, caffè, latte, succo, acqua) e abita una persona con un mestiere (medico, pittore, cuoco, fabbro, maestro), tutti diversi. Indizi: Chi beve latte sta accanto al pittore; La casa gialla sta accanto al medico; La casa bianca e chi beve caffè stanno nella stessa casa; Chi ha la tartaruga e chi beve acqua stanno nella stessa casa; Chi ha il gatto e il fabbro stanno nella stessa casa; La casa rossa sta subito a sinistra della casa blu; La casa gialla e chi ha il cane stanno nella stessa casa; La casa verde sta subito a sinistra di chi ha il coniglio; Chi beve latte sta subito a sinistra del cuoco; La casa verde e chi ha il pappagallo stanno nella stessa casa; Chi beve tè sta subito a sinistra del medico; La casa blu sta subito a sinistra del fabbro. Chi ha il coniglio, e che cosa beve?",
+  "expected": "the cuoco has the rabbit (house 3) and drinks succo",
+  "proof": "1 of 120^4, 12 clues"
+ },
+ {
+  "q": "Nel crittaritmo ROSA + ROSA = FIORI ogni lettera è una cifra diversa (lettere diverse, cifre diverse) e nessun numero comincia con 0. Quanto vale FIORI?",
+  "expected": "FIORI = 16086 (ROSA = 8043, ROSA = 8043)",
+  "proof": "1 solution of ROSA+ROSA=FIORI"
+ },
+ {
+  "q": "Quanti numeri di sei cifre hanno le cifre in ordine strettamente crescente da sinistra a destra e la somma delle cifre uguale a 30?",
+  "expected": "8",
+  "proof": "enumerated: combinations of 1..9 (0 cannot lead an increasing number)"
+ },
+ {
+  "q": "Sei amici, Aldo, Bea, Ciro, Dina, Ezio e Fede, siedono a un tavolo rotondo con sei posti equidistanti; «alla destra di X» vuol dire il posto successivo in senso orario. Ezio siede accanto ad Aldo; Ezio siede di fronte a Bea; Ezio non siede accanto a Ciro; Aldo siede immediatamente alla destra di Dina. Chi siede di fronte a Ciro?",
+  "expected": "Aldo",
+  "proof": "1 arrangement up to rotation of 120, 4 clues"
+ },
+ {
+  "q": "Gaia, Luca, Marta e Nico hanno 21, 24, 27 e 30 anni e vengono da Pisa, Lecce, Como e Rieti (età e città tutte diverse). Gaia è più grande di Luca; chi viene da Como ha tre anni più di chi viene da Pisa; Marta non viene da Rieti e non ha 30 anni; chi viene da Lecce ha 21 o 30 anni; Nico ha sei anni più di Marta; Luca non viene da Lecce; chi viene da Rieti è più giovane di Gaia; né Gaia né Nico vengono da Lecce. Quanti anni ha e da dove viene ciascuno?",
+  "expected": "Gaia 30 Como; Luca 24 Rieti; Marta 21 Lecce; Nico 27 Pisa",
+  "proof": "1 of 576 assignments"
+ },
+ {
+  "q": "Qual è il più piccolo intero positivo che diviso per 7 dà resto 3, diviso per 9 dà resto 4, diviso per 11 dà resto 5 ed è divisibile per 13?",
+  "expected": "7969",
+  "proof": "searched up to 10^6"
+ },
+ {
+  "q": "In questa griglia 8×8 (righe dall'alto in basso) «S» è la partenza, «E» l'arrivo, «#» un muro e «.» una casella libera; ci si muove di una casella alla volta in alto, in basso, a destra o a sinistra, mai in diagonale:\nS..#....\n.#.#.##.\n.#...#..\n.####.#.\n......#.\n#.###.#.\n...#...#\n.#...#.E\nQual è il numero minimo di mosse da S a E?",
+  "expected": "14",
+  "proof": "breadth-first search"
+ },
+ {
+  "q": "Quanti sottoinsiemi di quattro numeri distinti presi da {1, 2, …, 20} hanno somma esattamente 40?",
+  "expected": "174",
+  "proof": "enumerated 4845 subsets"
+ },
+ {
+  "q": "Leo mente il lunedì, il martedì e il mercoledì e dice il vero gli altri giorni; Mia mente il giovedì, il venerdì e il sabato e dice il vero gli altri giorni. Oggi Leo dice: «Ieri era un giorno in cui mentivo» e anche «Dopodomani è sabato»; Mia dice: «Ieri era un giorno in cui mentivo anch'io». Che giorno è oggi?",
+  "expected": "giovedì",
+  "proof": "1 of 7 days"
+ },
+ {
+  "q": "In quanti modi diversi si può ricoprire esattamente una striscia di 2 righe e 10 colonne usando tessere 1×2 (in orizzontale o in verticale) e quadrati 2×2, senza sovrapposizioni né buchi?",
+  "expected": "683",
+  "proof": "recurrence t(n)=t(n-1)+2t(n-2)"
+ }
+]

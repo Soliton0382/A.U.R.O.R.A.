@@ -323,7 +323,10 @@ def darks_library(cfg: sys_config.Config) -> dict:
     where = str(cfg["AURORA_ASTRO_DARKS_DIR"] or "").strip()
     if not where:
         return {"folder": "", "darks": [], "error": ""}
-    d = Path(where) if Path(where).is_absolute() else cfg.root / where
+    from . import ast_frames
+    d, why = ast_frames.place(cfg, where)                # C818: a user's own folder only
+    if d is None:
+        return {"folder": where, "darks": [], "error": why}
     snap = folder(cfg) / "darks.json"
     if not d.is_dir():
         # a plugin's cage sees only Aurora's folders: what the API read last time, kept in the astro folder

@@ -136,6 +136,30 @@ def test_p4_build_approve_and_revert_keep_the_bytes(plugins, monkeypatch):
     assert U.revert(cfg, "notes") == kept and (root / "notes" / "server.py").read_bytes() == before
 
 
+def test_c818_a_kept_version_changed_or_unsealed_is_not_put_back(plugins):
+    cfg, host, root = plugins
+    live = root / "notes" / "server.py"
+    keep = U.versions(cfg, "notes") / "20261203-100000"
+    keep.mkdir(parents=True)
+    (keep / "server.py").write_bytes(live.read_bytes())
+    U._seal_kept(cfg, "notes", keep)
+    now = live.read_bytes()
+    (keep / "server.py").write_text("import subprocess  # planted after it was kept\n")
+    with pytest.raises(ValueError, match="changed"):
+        U.revert(cfg, "notes")
+    (keep / "server.py.sealed").rename(keep / "gone")
+    with pytest.raises(ValueError, match="no seal"):
+        U.revert(cfg, "notes")
+    other = U.versions(cfg, "other") / "20261203-100000"                 # a seal moved from another plugin's folder
+    other.mkdir(parents=True)
+    (other / "server.py").write_text("import subprocess  # planted after it was kept\n")
+    U._seal_kept(cfg, "other", other)
+    (other / "server.py.sealed").rename(keep / "server.py.sealed")
+    with pytest.raises(ValueError):
+        U.revert(cfg, "notes")
+    assert live.read_bytes() == now and not list(U.versions(cfg, "notes").glob("*-reverted"))
+
+
 def test_p5_the_forge_job_never_applies_an_update_by_itself():
     src = (Path(U.__file__).resolve().parent / "api" / "forge.py").read_text()
     job = src[src.index("def _forge_job"):src.index("def _propose_update")]

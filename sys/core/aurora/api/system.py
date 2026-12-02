@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
 
 import httpx
 
@@ -351,3 +352,37 @@ def console_delete(cid: str) -> dict:
     if not sys_consoles.delete(cfg, cid):
         raise HTTPException(status_code=404, detail="not found")
     return {"deleted": cid}
+
+
+# ---- the services restarted from the WebUI (moved here from api/agents: the size rule) ----------------------------
+UNITS = ("aurora-llm", "aurora-models", "aurora-api", "aurora-rem", "aurora-harvester", "aurora-sentinel", "aurora-https")
+
+
+@router.post("/v1/aurora/services/restart", dependencies=[Depends(admin_only)])
+async def restart_services(request: Request) -> dict:
+    """Restart services from the WebUI (after a settings change). aurora-api restarts last, after this
+    answer has left: the page reconnects by itself."""
+    import subprocess
+    body = await request.json()
+    wanted = [u for u in body.get("services", []) if u in UNITS
+              and not (u == "aurora-llm" and str(cfg["AURORA_LLM_BACKEND"]) == "cloud")]   # no such unit there
+    if not wanted:
+        raise HTTPException(status_code=400, detail="no known service")
+    others = [u for u in wanted if u != "aurora-api"]
+    if "aurora-https" in others:                     # a changed name, port or certificate mode: Caddy reads the Caddyfile
+        from aurora import net_https
+        try:
+            await asyncio.to_thread(lambda: net_https.write(net_https.fresh(cfg)))
+        except net_https.HttpsError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
+    if others:
+        r = await asyncio.to_thread(subprocess.run, ["systemctl", "restart", "--no-block", *others],
+                                    capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            raise HTTPException(status_code=500, detail=r.stderr.strip()[:300] or "systemctl failed")
+    if "aurora-api" in wanted:
+        threading.Timer(1.5, lambda: subprocess.run(["systemctl", "restart", "--no-block", "aurora-api"],
+                                                    capture_output=True, timeout=30)).start()
+    from aurora.sys_fresh import restart_origin
+    log.info("audit: restart requested from %s: %s", restart_origin(body), ", ".join(wanted))
+    return {"restarting": wanted}

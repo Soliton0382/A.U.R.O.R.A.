@@ -394,3 +394,29 @@ def test_personali_lists_the_approved_ones_once_and_a_changed_draft_beside_them(
     assert w.trust_btn.isEnabled() and not w.approve_btn.isEnabled() and w.approve_btn.text() == "Approva per me…"
     w.close()
     app.processEvents()
+
+
+def test_c818_taking_away_twice_keeps_both_and_a_stale_tmp_is_made_private(home):
+    d = draft.build(FX["C"], {"name": "kcalc", "exe": "/usr/bin/kcalc", "version": "4:25.12"}, network=False)
+    first = store.remove_draft(Path(store.save_draft(d["procedure"], "linux", "kcalc", "somma-1", {})["path"]))
+    p = Path(store.save_draft(d["procedure"], "linux", "kcalc", "somma-1", {})["path"])
+    store.record_trial(p, True, [{"ok": True}])
+    second = store.remove_draft(p)
+    assert first.exists() and second.exists() and second.name == "somma-1-2.json"
+    assert second.with_name("somma-1-2.prove.json").exists()
+    stale = second.parent / "stale.json.tmp"
+    stale.write_text("x")
+    os.chmod(stale, 0o644)
+    store.write_private(second.parent / "stale.json", "{}")
+    assert stat.S_IMODE(os.stat(second.parent / "stale.json").st_mode) == 0o600
+
+
+def test_c818_an_export_is_private_whatever_the_umask(home, tmp_path):
+    src = tmp_path / "p.json"
+    src.write_text("{}")
+    old = os.umask(0o022)
+    try:
+        store.export_copy(src, tmp_path / "out.json")
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(os.stat(tmp_path / "out.json").st_mode) == 0o600

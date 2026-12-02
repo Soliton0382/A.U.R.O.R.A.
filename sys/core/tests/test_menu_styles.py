@@ -30,7 +30,7 @@ def test_the_server_takes_exactly_the_themes_and_styles_the_page_offers():
     import re
     js = (WEBUI / "js" / "theme.js").read_text(encoding="utf-8")
     style = (WEBUI / "js" / "style.js").read_text(encoding="utf-8")
-    py = (WEBUI.parent / "aurora" / "api" / "users.py").read_text(encoding="utf-8")
+    py = (WEBUI.parent / "aurora" / "api" / "users_me.py").read_text(encoding="utf-8")
     server = lambda key: re.findall(r'"([a-z]+)"', re.search(rf'"{key}": \((.*?)\)', py, re.S).group(1))   # noqa: E731
     assert server("theme") == re.findall(r'\{ id: "([a-z]+)"', js)
     assert server("style") == re.findall(r'"([a-z]+)"', re.search(r"STYLES = \[(.*?)\]", style).group(1))

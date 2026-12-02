@@ -56,7 +56,7 @@ def test_the_agent_s_log_reads_pass_the_guard(cfg):
     assert agt_logguard.agent_gate(loop, "logs", "logs_errors", CRAFTED, emit).startswith("[WITHHELD")
     assert events == ["content.marked", "content.marked", "honeypot.exploded"]
     from pathlib import Path
-    src = (Path(agt_logguard.__file__).parent / "agt_loop.py").read_text(encoding="utf-8")
+    src = "".join((Path(agt_logguard.__file__).parent / f).read_text(encoding="utf-8") for f in ("agt_loop.py", "agt_loop_call.py"))
     assert "agt_logguard.agent_gate(self, plugin, tool" in src
 
 

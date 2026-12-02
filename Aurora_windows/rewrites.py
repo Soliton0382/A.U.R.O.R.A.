@@ -72,7 +72,7 @@ SERVICES = [
     return sys_platform.current().service_state(unit) == "active"''',
      "mdl_image: is the reasoner on"),
 
-    ("sys/core/aurora/sys_backup.py",
+    ("sys/core/aurora/sys_backup_util.py",
      '''    import subprocess
     try:
         out = subprocess.run(["systemctl", "show", unit, "--timestamp=unix", "-p", "Result", "-p", "ExecMainStatus",
@@ -102,7 +102,7 @@ SERVICES = [
         code, f"result {{v['result']}}, code {{code}}" if en else f"esito {{v['result']}}, codice {{code}}")''',
      "sys_backup: why the last backup failed"),
 
-    ("sys/core/aurora/api/agents.py",
+    ("sys/core/aurora/api/system.py",
      '''        r = await asyncio.to_thread(subprocess.run, ["systemctl", "restart", "--no-block", *others],
                                     capture_output=True, text=True, timeout=30)
         if r.returncode != 0:
@@ -433,7 +433,7 @@ def _gpus() -> list[dict]:
             for g in sys_platform.current().gpus() if g.util is not None and g.temp is not None]""",
      "kno_mood: the GPUs' load and heat"),
 
-    ("sys/core/aurora/api/core.py",
+    ("sys/core/aurora/api/core_self.py",
      """    try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,memory.total", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=5).stdout

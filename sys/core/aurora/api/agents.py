@@ -4,20 +4,17 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import httpx
-import io
 import json
 import subprocess
 import threading
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, Response
 
 from .core import _admin, _runs, auth, cfg, give_way, in_thread, log, me, note, pipeline, plugin_host, start_run
 
 from .users import admin_only  # noqa: E402
+from .plugin_files import ICON_DEFAULT, _icon_version  # noqa: E402,F401  (the plugins' list reads them)
 from aurora.sys_lang import say as _t  # noqa: E402 — each sentence in the reader's language (C526)
 
 router = APIRouter()
@@ -204,44 +201,6 @@ def plugin_away(name: str, body: dict) -> dict:
         raise HTTPException(status_code=422, detail=str(e)) from None
 
 
-# before the actions' route below, which would take «icon» as an action (C457: never reached until 29 Oct)
-@router.post("/v1/aurora/plugins/{name}/icon", dependencies=[Depends(admin_only)])   # seen by everyone (C457)
-async def plugin_icon_set(name: str, request: Request) -> dict:
-    """The owner changes a plugin's icon: {"data": base64 image} or {"url": "https://..."} (checked,
-    made a 64x64 PNG)."""
-    import io
-    from PIL import Image
-    p = next((x for x in plugin_host().plugins(with_tools=False) if x.name == name), None)
-    if p is None:
-        raise HTTPException(status_code=404, detail="unknown plugin")
-    body = await request.json()
-    try:
-        if body.get("url"):
-            url = str(body["url"])
-            if not url.startswith("https://"):
-                raise ValueError("only https:// links")
-            from aurora import net_public                # C426: never this machine, the LAN only for the admin
-            from .core import _admin, me
-            raw = net_public.request("GET", url, lan=me() == _admin(), timeout=20).content
-        else:
-            raw = base64.b64decode(body.get("data", ""), validate=True)
-        if len(raw) > 5 * 1024 * 1024:
-            raise ValueError("image larger than 5 MB")
-        img = Image.open(io.BytesIO(raw))
-        img.load()
-        img = img.convert("RGBA")
-        img.thumbnail((64, 64))
-        canvas = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        canvas.paste(img, ((64 - img.width) // 2, (64 - img.height) // 2))
-        mine = cfg.path("AURORA_STATUS_DIR") / "plugins" / "icons"       # user data: the plugin's own icon stays
-        mine.mkdir(parents=True, exist_ok=True)
-        canvas.save(mine / f"{name}.png")
-    except Exception as e:
-        raise HTTPException(status_code=422, detail=f"not a usable image: {e}")
-    log.info("audit: icon of plugin %s changed", name)
-    return {"name": name, "icon": f"/v1/aurora/plugins/{name}/icon"}
-
-
 @router.post("/v1/aurora/plugins/{name}/{action}", dependencies=[Depends(auth)])
 def plugin_switch(name: str, action: str) -> dict:
     """enable / disable (for everyone), share / unshare (the users may use it, or only the admin), delete (into the
@@ -293,96 +252,6 @@ def plugin_switch(name: str, action: str) -> dict:
         from .tunnel import start_tunnel, stop_tunnel
         start_tunnel() if action == "enable" else stop_tunnel()
     return {"name": name, "enabled": action == "enable"}
-
-
-@router.get("/v1/aurora/plugins-trash", dependencies=[Depends(auth)])
-def plugins_trash() -> list[dict]:
-    """The deleted plugins, newest first: the admin's."""
-    from aurora import plg_trash
-    if me() != _admin():
-        raise HTTPException(status_code=403, detail="only the admin")
-    return plg_trash.trashed(cfg)
-
-
-@router.post("/v1/aurora/plugins-trash/{item}/purge", dependencies=[Depends(auth)])
-def plugins_purge(item: str) -> dict:
-    from aurora import plg_trash
-    if me() != _admin():
-        raise HTTPException(status_code=403, detail="only the admin")
-    try:
-        return plg_trash.purge(cfg, item)
-    except plg_trash.TrashError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from None
-
-
-@router.post("/v1/aurora/plugins-trash/{item}/restore", dependencies=[Depends(auth)])
-def plugins_restore(item: str) -> dict:
-    from aurora import plg_trash
-    if me() != _admin():
-        raise HTTPException(status_code=403, detail="only the admin")
-    try:
-        return plg_trash.restore(cfg, item)
-    except plg_trash.TrashError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from None
-
-
-ICON_DEFAULT = {"tool": "🛠️", "connector": "🔌", "service": "🛰️", "trigger": "⚡"}
-
-
-def _icon_version(p) -> int:
-    """Changes only when the icon does: the browser keeps it otherwise (the Plugins page loaded every icon again)."""
-    for f in (cfg.path("AURORA_STATUS_DIR") / "plugins" / "icons" / f"{p.name}.png", p.folder / "icon.png"):
-        if f.is_file():
-            return int(f.stat().st_mtime)
-    return 0
-
-
-@router.get("/v1/aurora/plugins/{name}/icon", dependencies=[Depends(auth)])
-def plugin_icon(name: str):
-    """The owner's icon (user data, AURORA_STATUS_DIR/plugins/icons), else the plugin's own icon.png, else one for its kind."""
-    p = next((x for x in plugin_host().plugins(with_tools=False) if x.name == name), None)
-    if p is None:
-        raise HTTPException(status_code=404, detail="unknown plugin")
-    for f in (cfg.path("AURORA_STATUS_DIR") / "plugins" / "icons" / f"{name}.png", p.folder / "icon.png"):
-        if f.is_file():
-            return FileResponse(f, media_type="image/png", headers={"Cache-Control": "no-cache"})
-    glyph = ICON_DEFAULT.get(p.manifest.get("kind", "tool"), "🧩")
-    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' rx='14' "
-           f"fill='#2a3350'/><text x='32' y='44' font-size='32' text-anchor='middle'>{glyph}</text></svg>")
-    return Response(svg, media_type="image/svg+xml")
-
-
-UNITS = ("aurora-llm", "aurora-models", "aurora-api", "aurora-rem", "aurora-harvester", "aurora-sentinel", "aurora-https")
-
-
-@router.post("/v1/aurora/services/restart", dependencies=[Depends(admin_only)])
-async def restart_services(request: Request) -> dict:
-    """Restart services from the WebUI (after a settings change). aurora-api restarts last, after this
-    answer has left: the page reconnects by itself."""
-    import subprocess
-    body = await request.json()
-    wanted = [u for u in body.get("services", []) if u in UNITS
-              and not (u == "aurora-llm" and str(cfg["AURORA_LLM_BACKEND"]) == "cloud")]   # no such unit there
-    if not wanted:
-        raise HTTPException(status_code=400, detail="no known service")
-    others = [u for u in wanted if u != "aurora-api"]
-    if "aurora-https" in others:                     # a changed name, port or certificate mode: Caddy reads the Caddyfile
-        from aurora import net_https
-        try:
-            await asyncio.to_thread(lambda: net_https.write(net_https.fresh(cfg)))
-        except net_https.HttpsError as e:
-            raise HTTPException(status_code=422, detail=str(e)) from None
-    if others:
-        r = await asyncio.to_thread(subprocess.run, ["systemctl", "restart", "--no-block", *others],
-                                    capture_output=True, text=True, timeout=30)
-        if r.returncode != 0:
-            raise HTTPException(status_code=500, detail=r.stderr.strip()[:300] or "systemctl failed")
-    if "aurora-api" in wanted:
-        threading.Timer(1.5, lambda: subprocess.run(["systemctl", "restart", "--no-block", "aurora-api"],
-                                                    capture_output=True, timeout=30)).start()
-    from aurora.sys_fresh import restart_origin
-    log.info("audit: restart requested from %s: %s", restart_origin(body), ", ".join(wanted))
-    return {"restarting": wanted}
 
 
 @router.post("/v1/aurora/plugins/{name}/try/{tool}", dependencies=[Depends(auth)])
@@ -602,4 +471,4 @@ def rem_repair() -> dict:
 # other (routines, forge, agents) load in any order
 from .forge import _forge_done, _forge_job  # noqa: E402
 from .updates import _env_add_missing  # noqa: E402
-from .system import status  # noqa: E402
+from .system import UNITS, status  # noqa: E402  (UNITS: the services, moved there with their restart)

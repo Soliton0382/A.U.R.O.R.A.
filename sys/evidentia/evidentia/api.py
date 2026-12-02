@@ -356,85 +356,6 @@ def _known() -> dict[str, dict]:
     return {a["name"]: a for a in agents.load(AGENTS)}
 
 
-async def lead_open(request: Request):
-    """A lead opened in a case: chased once by its agent; the same work already done comes back with its evidence."""
-    body = await _json(request)
-    try:
-        parent = body.get("parent")
-        ks = _protected()
-        out = leads.open_lead(_cases(), request.path_params["cid"], protect.names(str(body.get("what", "")), ks),
-                              str(body.get("agent", "")), set(_known()), protect.names(str(body.get("why", "")), ks), _list(body.get("docs"), "docs"),
-                              _int(parent, None, "parent"))
-        return JSONResponse(out)
-    except KeyError:
-        return _err(404, "no such case or lead")
-    except (ValueError, TypeError) as e:
-        return _err(422, str(e))
-
-
-async def lead_list(request: Request):
-    q = request.query_params
-    return JSONResponse({"leads": leads.listing(_cases(), q.get("status", ""), q.get("case", ""))})
-
-
-async def lead_one(request: Request):
-    try:
-        lid = int(request.path_params["lid"])
-        if request.method == "DELETE":
-            return JSONResponse(leads.drop(_cases(), lid, (await _json(request)).get("why", "")))
-        return JSONResponse(leads.get(_cases(), lid))
-    except KeyError:
-        return _err(404, "no such lead")
-    except ValueError as e:
-        return _err(422, str(e))
-
-
-async def lead_reopen(request: Request):
-    """↩️ The owner's page opens a cold or dropped lead again (B20); not a tool of the MCP server."""
-    try:
-        return JSONResponse(leads.reopen(_cases(), int(request.path_params["lid"]), (await _json(request)).get("why", "")))
-    except KeyError:
-        return _err(404, "no such lead")
-    except ValueError as e:
-        return _err(422, str(e))
-
-
-async def lead_claim(request: Request):
-    """The next lead for a worker (Aurora's routine, or any client), with its agent's prompt ready to run."""
-    body = await _json(request)
-    try:
-        lead = leads.claim(_cases(), str(body.get("worker", "")), str(body.get("agent", "")))
-    except ValueError as e:
-        return _err(422, str(e))
-    if lead is None:
-        return JSONResponse({"lead": None})
-    card = _known().get(lead["agent"])
-    goal = f"{lead['what']}\n\nWhy: {lead['why']}" + (f"\nStart from: {', '.join(lead['docs'])}" if lead["docs"] else "")
-    return JSONResponse({"lead": lead, "prompt": agents.prompt(card, goal) + leads.REPORT if card else None})
-
-
-async def lead_report(request: Request):
-    body = await _json(request)
-    from starlette.concurrency import run_in_threadpool
-
-    def work():                                       # C775: the pages' checks off the event loop (one report of 30
-        return leads.report(_cases(), _ro("corpus.db"), int(request.path_params["lid"]),   # lines held every request)
-                            str(body.get("token", "")), str(body.get("status", "")),
-                            protect.answer(str(body.get("summary", "")), _protected()),
-                            body.get("evidence") or [], mask=lambda t: protect.names(t, _protected()))
-    try:
-        out = await run_in_threadpool(work)
-        return JSONResponse(out)
-    except KeyError:
-        return _err(404, "no such lead")
-    except PermissionError as e:
-        return _err(409, str(e))
-    except LookupError as e:
-        return JSONResponse(json.loads(str(e.args[0])), status_code=422)
-    except ValueError as e:
-        return _err(422, str(e))
-
-
 def collections(_: Request):                    # sync: Starlette runs it in a thread (a 2 s scan, I6)
     """🗄️ The archive's collections with their numbers, and the vectors (Aurora's Evidentia menu)."""
     try:
@@ -499,62 +420,6 @@ def net(request: Request):                       # sync: the network's queries r
         return _err(503, f"the network is not built yet: {type(e).__name__}")
 
 
-
-# ---- 💰 follow the money (evidentia/money): the report of this request's archive, and a run asked from the page ----
-_money_proc: list = []
-
-
-def money_report(_: Request):
-    f = _data() / "money_report.json"
-    try:
-        rep = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        rep = {}
-    running = any(p.poll() is None for p in _money_proc)
-    return JSONResponse({**rep, "at": f.stat().st_mtime if f.exists() else None, "running": running})
-
-
-async def money_run(_: Request):
-    import subprocess
-    import sys as _sys
-    if any(p.poll() is None for p in _money_proc):
-        return _err(409, "the money is being followed already")
-    script = config.ROOT / "sys" / "evidentia" / "script" / "evd_money.py"
-    import os as _os
-    _money_proc[:] = [subprocess.Popen([_sys.executable, "-I", "-B", str(script)], stdout=subprocess.DEVNULL,
-                                       stderr=subprocess.DEVNULL, env={**_os.environ, "EVD_DATA_OVERRIDE": str(_data())},
-                                       start_new_session=True)]
-    return JSONResponse({"running": True})
-
-
-# ---- R22: the folders to read in, chosen from the WebUI (evidentia/sources) ---------------------------------------
-from . import sources as _src  # noqa: E402
-
-
-def source_roots(_: Request):
-    return JSONResponse({"roots": _src.roots(CFG), "ingest": _src.status()})
-
-
-def source_browse(request: Request):            # sync: a folder of 500,000 files on the NAS is listed in a thread
-    try:
-        return JSONResponse(_src.browse(CFG, _int(request.query_params.get("root"), 0, "root"),
-                                        str(request.query_params.get("path", ""))[:1000]))
-    except (ValueError, OSError) as e:
-        return _err(422, f"{type(e).__name__}: {e}"[:300])
-
-
-async def source_ingest(request: Request):
-    if request.method == "GET":
-        return JSONResponse(_src.status())
-    body = await _json(request)
-    if body.get("stop"):
-        return JSONResponse(_src.stop())
-    try:
-        return JSONResponse(_src.start(CFG, _int(body.get("root"), -1, "root"), str(body.get("path", ""))[:1000],
-                                       bool(body.get("images")), str(body.get("by", ""))))
-    except (ValueError, RuntimeError, OSError) as e:
-        return _err(409 if isinstance(e, RuntimeError) else 422, str(e)[:300])
-
 class WhoseRequest:
     """R15: the archive is the request's user's (X-Evidentia-User, Aurora's side sets it); a name that is not a name
     is refused before any route runs. Plain ASGI: the user stays in the context of the route and of its thread."""
@@ -586,6 +451,10 @@ class WhoseRequest:
         finally:
             archive.USER.reset(token)
             shared.ACTOR.reset(tok2)
+
+
+from .api_work import (lead_claim, lead_list, lead_one, lead_open, lead_reopen, lead_report,  # noqa: E402
+                       money_report, money_run, source_browse, source_ingest, source_roots)
 
 
 app = Starlette(routes=[

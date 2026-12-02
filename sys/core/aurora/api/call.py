@@ -14,7 +14,8 @@ import time
 from aurora import sys_call, sys_context
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 
-from .core import _admin, _from_this_machine, _is_key, auth, cfg, devices, is_maintenance_key, log, start_run
+from .core import (BASE, _admin, _failed, _from_this_machine, _is_key, _locked, auth, cfg, devices, is_maintenance_key,
+                   log, start_run)
 from .core_guard import RECHECK_S
 
 router = APIRouter()
@@ -53,14 +54,41 @@ async def call_decline(call_id: str, request: Request) -> dict:
     return {"declined": await asyncio.to_thread(sys_call.decline, call_id, cfg.now())}
 
 
-def _who(ws: WebSocket) -> str | None | bool:
-    """The user of the phone's device cookie (or of the API key); False when neither is valid."""
+def _who(ws: WebSocket, count: bool = True) -> str | None | bool:
+    """The user of the phone's device cookie (or of the API key); False when neither is valid. C818: the same checks
+    as HTTP's auth — a wrong one counted by the lockout (count=False for the re-check during the call: a device
+    revoked meanwhile is no guess), the admin's device inside a user's account is that user (and logged in their
+    assistance log), and a feature the admin keeps from this person refused."""
     from aurora.sys_devices import COOKIE
     bearer = ws.headers.get("authorization", "").removeprefix("Bearer ").strip()
     if _is_key(bearer) or (is_maintenance_key(bearer) and _from_this_machine(ws)):
         return _admin()
     dev = devices.check(bearer) or devices.check(ws.cookies.get(COOKIE, ""))
-    return False if dev is None else (dev.get("user") or _admin())
+    if dev is None:
+        if count:
+            try:
+                _locked(ws)
+            except HTTPException:
+                return False
+            if bearer or ws.cookies.get(COOKIE):
+                _failed(ws)
+        return False
+    user, base = dev.get("user") or _admin(), BASE.base or BASE
+    if user == _admin():
+        from aurora import sys_assist, sys_user_config
+        s = sys_assist.acting(base, dev.get("id", ""))
+        if s:
+            if not sys_assist.allowed(ws.url.path, "POST"):
+                return False
+            try:
+                sys_assist.step(sys_user_config.for_user(base, s["user"]), user, "CALL", ws.url.path)
+            except OSError:
+                log.exception("assistance log")
+            return s["user"]
+        return user
+    from aurora import sys_users_groups
+    f = sys_users_groups.of_path(ws.url.path)
+    return user if f is None or sys_users_groups.may_use(base, user, f, _admin()) else False
 
 
 class _Voice:
@@ -178,7 +206,7 @@ async def call_audio(ws: WebSocket, call_id: str) -> None:
                 break
             if time.monotonic() - checked >= RECHECK_S:   # C535: a device revoked during the call ends it
                 checked = time.monotonic()
-                if await asyncio.to_thread(_who, ws) != user:
+                if await asyncio.to_thread(_who, ws, False) != user:
                     log.info("audit: call %s ended: its device's right is over", call_id)
                     break
             j = json.loads(msg["text"]) if msg.get("text") else {}

@@ -43,6 +43,12 @@ def test_the_certificate_fixer_refuses_links_and_strangers(tmp_path):
     assert "refused" in m.fix(str(twin), me, gid)                                     # two names: refused
     os.unlink(twin)
     assert "refused" in m.fix(str(key), me + 1, gid)                                  # not the installation's owner's
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "privkey.pem").write_text("k")
+    (tmp_path / "via").symlink_to(other)
+    assert "not opened" in m.fix(str(tmp_path / "via" / "privkey.pem"), me, gid)       # C818: a link on the way too
+    assert "0640" in m.fix(str(other / "privkey.pem"), me, gid)
 
 
 @POSIX

@@ -91,8 +91,6 @@ def check_path(name: str, value, spec: dict, home: Path, allowed: list[Path]) ->
     parts = p.parts
     if ".." in parts:
         raise Refused(f"{name}: «..» in the path")
-    if any(x.startswith(".") for x in parts[1:]):
-        raise Refused(f"{name}: a hidden file or folder")
     rel = None
     for a in allowed:                                    # review of 1 Dec: the folders first, so root never says
         try:                                             # what lies on a path outside them
@@ -102,6 +100,8 @@ def check_path(name: str, value, spec: dict, home: Path, allowed: list[Path]) ->
             continue
     if rel is None or rel == Path("."):
         raise Refused(f"{name}: outside the folders allowed")
+    if any(x.startswith(".") for x in rel.parts):       # C834: under the allowed folder; root's own folder
+        raise Refused(f"{name}: a hidden file or folder")  # (the virtual one is under ~/.local) may be hidden
     for bad in NEVER_UNDER:
         if p == home / bad or (home / bad) in p.parents:
             raise Refused(f"{name}: under ~/{bad}")

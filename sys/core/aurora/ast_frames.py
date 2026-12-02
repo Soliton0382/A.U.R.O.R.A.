@@ -42,6 +42,29 @@ def local(raw: str, mount: Path = MOUNT) -> tuple[Path | None, str]:
     return (mount / sub if sub else mount), ""
 
 
+def place(cfg, raw: str) -> tuple[Path | None, str]:
+    """The frames' or darks' folder of cfg's user, and why not. C818 (audit 1 Dec): for a user who is not the admin
+    only a folder inside their own usr/<name>/ — the API reads it outside any cage, and their setting named any folder
+    of this machine (another user's frames, Aurora's own), or with smb:// a part of the admin's share, mounted with the
+    admin's NAS user."""
+    raw = raw.strip()
+    root, why = local(raw)
+    if root is not None and not root.is_absolute():
+        root = cfg.root / root
+    user = getattr(cfg, "user", None)
+    if root is None or not user:
+        return root, why
+    from aurora import sys_log, sys_users_layout as L
+    base = cfg.base or cfg
+    admin = sys_log.admin_name(base)
+    if not admin or admin == user:
+        return root, why
+    own = L.usr_home(base, user).resolve()
+    if raw.startswith("smb://") or not root.resolve().is_relative_to(own):
+        return None, f"only a folder of your own (usr/{user}/…): the NAS share and the other folders are the admin's"
+    return root, why
+
+
 def header(f: Path) -> dict | None:
     """The keywords that matter and where the pixels are; None when the file is not a single uncompressed 2-D frame."""
     with f.open("rb") as fh:                       # only the header: a frame over the network is megabytes
@@ -216,9 +239,7 @@ def refresh(cfg) -> str:
     raw = str(cfg["AURORA_ASTRO_FRAMES_DIR"] or "").strip()
     if not raw:
         return "no frames folder (AURORA_ASTRO_FRAMES_DIR)"
-    root, why = local(raw)
-    if root is not None and not root.is_absolute():
-        root = cfg.root / root
+    root, why = place(cfg, raw)
     if root is None or not root.is_dir():
         return why or "frames folder not found"
     scan(root, cache=ast_inventory.folder(cfg) / "frames.json")

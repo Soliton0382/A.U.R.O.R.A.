@@ -113,6 +113,9 @@ def _minutes(at: str) -> int:
 
 HEDGE = re.compile(r"\b(probabil|presumibil|forse|probably|likely|perhaps|maybe)", re.I)
 CLOCK = re.compile(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b")
+# C839: a result waiting for the owner's approval, and a proposal reading that wait as a fault
+WAITED = re.compile(r"aspetta la tua approvazione|waits for your approval|\bWAITING:", re.I)
+ABOUT_WAIT = re.compile(r"\bWAITING\b|in attesa|approvazion|approval|si è fermat|stopped", re.I)
 
 
 def late_for(r: dict, change: dict) -> bool:
@@ -127,12 +130,11 @@ def late_for(r: dict, change: dict) -> bool:
 
 
 def unsound(a: dict, by_id: dict) -> bool:
-    """C765: Aurora's proposal read from a guess («è probabile che…»: a GitHub search with a qualifier that does not
-    exist, for private repositories no result had shown) or moving a routine late for its own result."""
-    if HEDGE.search(str(a.get("why", ""))):
-        return True
+    """Aurora's proposal from a guess («è probabile che…», C765), late for its routine's own result (C765), or
+    «fixing» a result that only waits for the owner's approval (C839)."""
     r = by_id.get(a.get("routine"))
-    return bool(a.get("action") == "change" and r and late_for(r, a.get("change") or {}))
+    wait = r and WAITED.search(f"{r.get('last_text') or ''} {r.get('last_notified') or ''}") and ABOUT_WAIT.search(str(a.get("why", "")))
+    return bool(HEDGE.search(str(a.get("why", ""))) or a.get("action") == "change" and r and (late_for(r, a.get("change") or {}) or wait))
 
 
 def _later(at: str, minutes: int) -> str:

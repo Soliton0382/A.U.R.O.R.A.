@@ -31,6 +31,29 @@ def _under(path: str, top: Path) -> bool:
     return p == top or top in p.parents
 
 
+def _real_bus(address: str, real: Path) -> bool:
+    """C818: every address of a D-Bus list read, not matched as text — a path (or folder) that resolves into the real
+    runtime dir, or is the real bus's socket under another name (a link), is the real one."""
+    for part in filter(None, address.split(";")):
+        kind, _, rest = part.partition(":")
+        kv = dict(x.partition("=")[::2] for x in rest.split(",") if "=" in x)
+        if kind != "unix":
+            continue
+        for k in ("path", "dir", "tmpdir", "runtime"):
+            v = kv.get(k)
+            if k == "runtime" and v == "yes":
+                return True                             # the bus of $XDG_RUNTIME_DIR: the real one when called outside
+            if v and k != "runtime" and _under(v, real):
+                return True
+        p = kv.get("path")
+        try:
+            if p and os.path.exists(p) and os.path.samefile(p, real / "bus"):
+                return True
+        except OSError:
+            return True                                 # unknown: treated as the real one
+    return False
+
+
 def check_env(env: dict) -> None:
     """Raise BenchRefused if env points at the owner's runtime dir, bus or display."""
     real = real_runtime_dir()
@@ -41,8 +64,11 @@ def check_env(env: dict) -> None:
     if stat.S_IMODE(st.st_mode) != 0o700 or st.st_uid != os.getuid():
         raise BenchRefused(f"bench runtime dir is not 0700 and ours: {oct(st.st_mode)}")
     bus = env.get("DBUS_SESSION_BUS_ADDRESS", "")
-    if str(real) in bus or "/run/user/" in bus:
+    if str(real) in bus or "/run/user/" in bus or _real_bus(bus, real):
         raise BenchRefused(f"session bus is the real one: {bus!r}")
+    a11y = env.get("AT_SPI_BUS_ADDRESS", "")           # C818: the owner's accessibility bus, named directly
+    if str(real) in a11y or "/run/user/" in a11y or _real_bus(a11y, real):
+        raise BenchRefused(f"accessibility bus is the real one: {a11y!r}")
     wd = env.get("WAYLAND_DISPLAY", "")
     if wd and (wd.startswith("/") and _under(wd, real)):
         raise BenchRefused(f"WAYLAND_DISPLAY points at the real runtime dir: {wd!r}")

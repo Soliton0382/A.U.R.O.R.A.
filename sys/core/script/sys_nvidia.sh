@@ -136,7 +136,8 @@ toolkit)
   need_root
   say "CUDA toolkit $CUDA from NVIDIA's Ubuntu 26.04 repository — toolkit only, the driver stays Ubuntu's"
   if ! dpkg -s cuda-keyring >/dev/null 2>&1; then
-    run "curl -fsSL -o /tmp/cuda-keyring.deb $REPO/cuda-keyring_1.1-1_all.deb && dpkg -i /tmp/cuda-keyring.deb"
+    # C818: a private folder of its own, never a fixed name in /tmp (another account could plant the .deb root installs)
+    run 'k=$(mktemp -d) && curl -fsSL -o "$k/cuda-keyring.deb" '"$REPO"'/cuda-keyring_1.1-1_all.deb && dpkg -i "$k/cuda-keyring.deb"; rm -rf "$k"'
   fi
   say "apt pin: from NVIDIA's repository only toolkits, never drivers or kernel modules"
   run "cat > /etc/apt/preferences.d/aurora-nvidia-toolkit-only <<'EOF'

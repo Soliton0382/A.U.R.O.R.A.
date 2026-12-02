@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 A.U.R.O.R.A. Project
+"""N179 part B (PRED_N179_B 8ee13660): the memory of the actions — one soliton per way of doing something on a
+computer, found by meaning (the owner, 2 Dec: «non addestrare un modello ma sfruttare il nostro concetto solitonico
+per il retrieval delle azioni»).
+
+Three levels in one space, said apart (A3):
+- «procedura»: a procedure of the general library or one the owner approved — Aurora can do it (desk_run);
+- «manuale»: a task from a program's manual, its steps anchored to their section — she knows how it is done and can
+  explain it, or be taught it;
+- nothing the judge keeps (kno_action_words.judge, B3): she says she does not know (A2).
+Kept apart from the knowledge (its own folder under the status directory, its own vectors): a manual's steps never
+come into an answer about physics. The same encoder and reranker as the knowledge's.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import threading
+from pathlib import Path
+
+import numpy as np
+
+from . import sys_config, sys_log
+from .sol_schema import Soliton
+
+LEVELS = ("procedura", "manuale")
+SHOWN = 8                         # the closest actions the judge reads (B3: 5; B6: 8); a threshold on the score does not
+                                  # separate «known» from «not known» (C836: right answers down to 0.009, none 0.040)
+_LOCK = threading.Lock()
+
+
+def folder(cfg: sys_config.Config | None = None) -> Path:
+    cfg = cfg or sys_config.get()
+    return Path(cfg.path("AURORA_STATUS_DIR")) / "desk_actions"
+
+
+# ---- solitons from a manual's card and from the libraries ----------------------------------------------------------
+ROLE_OF = {"fundamentals": "comune a tutti i programmi KDE", "plasma-desktop": "il desktop Plasma",
+           "kdesu": "eseguire un comando come un altro utente"}     # handbooks with no launcher of their own
+APPS = Path("/usr/share/applications")
+
+
+def role(program: str, lang: str = "it", apps: Path = APPS, fields: tuple | None = None) -> str:
+    """What the program is, in the words of its own launcher (B2, the owner 3 Dec: «le azioni devono essere collegate
+    al loro programma»): GenericName[lang], then GenericName, then Comment[lang]; a part's handbook takes its
+    program's role. «» when nothing says it."""
+    if program in ROLE_OF:
+        return ROLE_OF[program] if fields is None else ""
+    program = PART_OF.get(program, program)
+    for f in [*sorted(apps.glob(f"*.{program}.desktop")), apps / f"{program}.desktop"]:
+        try:
+            keys = dict(ln.split("=", 1) for ln in f.read_text(encoding="utf-8").split("\n[", 1)[0].splitlines()
+                        if "=" in ln)
+        except OSError:
+            continue
+        for k in fields or (f"GenericName[{lang}]", "GenericName", f"Comment[{lang}]"):
+            if keys.get(k, "").strip():
+                return keys[k].strip()[:80].lower()
+    return ""
+
+
+def _norm(s: str) -> str:
+    return " ".join(re.sub(r"[^\w+›]", " ", s.lower()).split())
+
+
+def from_cards(cards: list[tuple[str, dict]], lang: str = "it", roles=None) -> list[Soliton]:
+    """One soliton per action; the same action in several programs (task and steps, or keys and what they do, the
+    same once normalized) is ONE soliton naming all of them (B2: «così evitiamo ripetizioni»). The same aim with
+    other steps stays apart: its steps would be wrong for the other program."""
+    roles = roles or role
+    groups: dict[tuple, dict] = {}
+    for os_, card in cards:
+        program = card["program"]
+        for sec in card.get("sections", []):
+            items = [(t["task"], list(t["how"]), t.get("asks") or []) for t in sec.get("tasks", [])]
+            items += [(s["does"], [s["keys"]], s.get("asks") or []) for s in sec.get("shortcuts", [])]
+            for title, how, asks in items:
+                g = groups.setdefault((os_, _norm(title), tuple(_norm(h) for h in how)),
+                                      {"os": os_, "title": title, "how": how, "programs": [], "where": [], "asks": []})
+                g["asks"] += [a for a in asks if a not in g["asks"]]
+                if program not in g["programs"]:
+                    g["programs"].append(program)
+                    g["where"].append([program, sec["section"]])
+    out = []
+    for g in groups.values():
+        progs = g["programs"]
+        said = list(dict.fromkeys(r for r in (roles(p) for p in progs) if r))
+        head = ", ".join(progs) + (f" — {'; '.join(said)}" if said else "")
+        tail = f" ({g['how'][0]})" if len(g["how"]) == 1 and len(g["how"][0]) <= 25 else ". " + " ; ".join(g["how"])
+        asked = f" — si chiede: {' | '.join(g['asks'])}" if g["asks"] else ""      # B3: only to be found by
+        out.append(Soliton.new(f"{head}: {g['title']}{tail}{asked}", "desktop_actions", "knowledge", lang,
+                               f"manual:{g['os']}/{progs[0]}", title=g["title"],
+                               extra={"level": "manuale", "os": g["os"], "program": progs[0], "programs": progs,
+                                      "how": g["how"], "section": g["where"][0][1], "where": g["where"]}))
+    return out
+
+
+def from_card(card: dict, os_: str = "linux", lang: str = "it") -> list[Soliton]:
+    return from_cards([(os_, card)], lang)
+
+
+def from_procedures(procs: list[dict], lang: str = "it") -> list[Soliton]:
+    out = []
+    for p in procs:
+        title = (p.get("title") or {}).get(lang) or (p.get("title") or {}).get("en") or p.get("id", "")
+        prog = (p.get("program") or {}).get("name", "")
+        about = (p.get("description") or {}).get(lang, "") if isinstance(p.get("description"), dict) else ""
+        text = f"{prog}: {title}. {about}".strip()
+        out.append(Soliton.new(text, "desktop_actions", "knowledge", lang, f"procedure:{p.get('id')}", title=title,
+                               extra={"level": "procedura", "os": p.get("os"), "program": prog, "id": p.get("id"),
+                                      "params": sorted(p.get("params", {}))}))
+    return out
+
+
+# ---- the store ----------------------------------------------------------------------------------------------------
+def save(solitons: list[Soliton], embedder, cfg: sys_config.Config | None = None) -> int:
+    """All of them, written at once (rows + vectors), the old set replaced only when the new one is whole."""
+    d = folder(cfg)
+    seen, rows = set(), []
+    for s in solitons:
+        if s.sid not in seen:
+            seen.add(s.sid)
+            rows.append(s)
+    vec = embedder.encode_documents([s.text for s in rows]) if rows else np.zeros((0, 1), dtype=np.float16)
+    with _LOCK:
+        tmp = d.with_name(d.name + ".new")
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        tmp.mkdir(parents=True, mode=0o700)
+        (tmp / "actions.jsonl").write_text("".join(json.dumps(s.to_row(), ensure_ascii=False) + "\n" for s in rows),
+                                           encoding="utf-8")
+        np.save(tmp / "vectors.npy", np.asarray(vec, dtype=np.float16))
+        old = d.with_name(d.name + ".old")
+        if old.exists():
+            shutil.rmtree(old)
+        if d.exists():
+            d.rename(old)
+        tmp.rename(d)
+        if old.exists():
+            shutil.rmtree(old)
+    return len(rows)
+
+
+def load(cfg: sys_config.Config | None = None) -> tuple[list[Soliton], np.ndarray]:
+    d = folder(cfg)
+    try:
+        rows = [Soliton.from_row(json.loads(ln)) for ln in
+                (d / "actions.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+        vec = np.load(d / "vectors.npy")
+    except (OSError, ValueError):
+        return [], np.zeros((0, 1), dtype=np.float16)
+    return (rows, vec) if len(rows) == len(vec) else ([], np.zeros((0, 1), dtype=np.float16))
+
+
+def cards_dir(cfg: sys_config.Config | None = None) -> Path:
+    return folder(cfg).with_name("desk_manuals")
+
+
+def rebuild(embedder, procs: list[dict], cfg: sys_config.Config | None = None) -> int:
+    """The store from every card kept (one per program) and the procedures of today."""
+    cards = []
+    for f in sorted(cards_dir(cfg).glob("*/*.json")):
+        try:
+            card = json.loads(f.read_text(encoding="utf-8"))
+            from_card(card)                               # a broken card is said here, and left out
+            cards.append((f.parent.name, card))
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            sys_log.get_logger("manuals").warning("card %s: %s", f.name, e)
+    n = save(from_procedures(procs) + from_cards(cards), embedder, cfg)
+    from . import kno_action_route                     # B5: one text per program, for the desktop's own router
+    kno_action_route.write(cards, cfg)
+    return n
+
+
+# ---- the search ---------------------------------------------------------------------------------------------------
+def search(query: str, embedder, reranker, cfg: sys_config.Config | None = None, installed=None, k: int = 5,
+           candidates: int = 30, programs: set | None = None) -> list[dict]:
+    """The best actions for a request: dense candidates, then the reranker; programs not installed left out; with
+    `programs` (the router's, B5) only their actions, the procedures always."""
+    rows, vec = load(cfg)
+    if not rows or not query.strip():
+        return []
+    q = np.asarray(embedder.encode_queries([query])[0], dtype=np.float32)
+    dense = np.asarray(vec, dtype=np.float32) @ q
+    def of(i):
+        return rows[i].extra.get("programs") or [rows[i].extra.get("program", "")]
+    order = [i for i in np.argsort(-dense) if (installed is None or any(installed(p) for p in of(i)))
+             and (programs is None or rows[i].extra.get("level") == "procedura" or programs & set(of(i)))]
+    order = order[:candidates]
+    if not order:
+        return []
+    scores = reranker.score([(query, rows[i].text) for i in order])
+    ranked = sorted(zip(order, scores), key=lambda x: -float(x[1]))[:k]
+    return [{"text": rows[i].text, "score": round(float(s), 3), "dense": round(float(dense[i]), 3), **rows[i].extra}
+            for i, s in ranked]
+
+
+def answer(hits: list[dict], fit: list[int] | None = None) -> str:
+    """What the chat's agent reads: the actions the judge kept (`fit`, B3), the level said first, the steps with their
+    source; none kept = «not known»; no judge (None) = the closest 3, said not checked."""
+    if fit is not None:
+        good = [hits[i] for i in fit if 0 <= i < len(hits)]
+    else:
+        good = hits[:3]
+    if not good:
+        return ("NOT KNOWN: nothing in the procedures nor in the programs' manuals answers this request. Say so; "
+                "the owner can teach it in Aurora Desktop.")
+    lines = []
+    for h in good:
+        if h["level"] == "procedura":
+            lines.append(f"- PROCEDURE {h['id']} ({h['program']}, values: {', '.join(h['params']) or 'none'}): "
+                         f"she can do it with desk_run — {h['text']}")
+        else:
+            where = "; ".join(f"{p} «{s}»" for p, s in h.get("where") or [[h["program"], h["section"]]])
+            lines.append(f"- FROM THE MANUAL of {where}: {h['text']} — she knows how it is "
+                         f"done, not learned as a procedure: explain it, or ask to be taught it in Aurora Desktop")
+    head = "" if fit is not None else ("NOT CHECKED: the closest found; use one only if it truly does what was asked, "
+                                       "otherwise say it is not known.\n")
+    return head + "What Aurora knows for this request (best first):\n" + "\n".join(lines)
+
+
+PART_OF = {"katepart": "kate", "plasma-desktop": "plasmashell", "fundamentals": "plasmashell",
+           "kcontrol": "systemsettings", "kioworker6": "dolphin"}      # handbooks of a part, not of a program
+
+
+def installed_here(program: str) -> bool:
+    """A program of this computer: its executable, or its KDE/GNOME launcher (a handbook of a part — Kate's editor,
+    the desktop's fundamentals — counts when its program is here)."""
+    if not program:
+        return False
+    program = PART_OF.get(program, program)
+    if shutil.which(program) or any(Path("/usr/lib").glob(f"*/libexec/kf6/{program}")):
+        return True
+    apps = Path("/usr/share/applications")
+    return any(apps.glob(f"*.{program}.desktop")) or (apps / f"{program}.desktop").exists()

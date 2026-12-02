@@ -141,6 +141,59 @@ def _pipe(a: socket.socket, b: socket.socket) -> None:
                 pass
 
 
+def _client_hello(client: socket.socket, first: bytes) -> bytes:
+    """The TLS record that opens the connection, whole (C818: a ClientHello can come in several segments)."""
+    data = first
+    while len(data) < 5 or len(data) < 5 + int.from_bytes(data[3:5], "big"):
+        if len(data) >= 5 and (data[0] != 0x16 or int.from_bytes(data[3:5], "big") > 16384):
+            raise ValueError("not a TLS handshake")
+        chunk = client.recv(4096)
+        if not chunk:
+            raise ValueError("the TLS handshake ended early")
+        data += chunk
+    if data[0] != 0x16:
+        raise ValueError("not a TLS handshake")
+    return data
+
+
+def sni(record: bytes) -> str | None:
+    """The server name a ClientHello asks for (None: none). ValueError: not a ClientHello in one record, or an
+    encrypted ClientHello (ECH: the real name hidden behind the public one)."""
+    n = int.from_bytes(record[3:5], "big")
+    body = record[5:5 + n]
+    if len(body) < 4 or body[0] != 1:
+        raise ValueError("not a ClientHello")
+    h = body[4:4 + int.from_bytes(body[1:4], "big")]
+    if len(h) < int.from_bytes(body[1:4], "big"):
+        raise ValueError("a ClientHello across records")
+    i = 34
+    i += 1 + h[i]
+    i += 2 + int.from_bytes(h[i:i + 2], "big")
+    i += 1 + h[i]
+    end = i + 2 + int.from_bytes(h[i:i + 2], "big")
+    i += 2
+    name = None
+    while i + 4 <= min(end, len(h)):
+        kind, size = int.from_bytes(h[i:i + 2], "big"), int.from_bytes(h[i + 2:i + 4], "big")
+        ext, i = h[i + 4:i + 4 + size], i + 4 + size
+        if kind == 0xFE0D:
+            raise ValueError("an encrypted ClientHello")
+        if kind == 0 and len(ext) >= 5 and ext[2] == 0:
+            name = ext[5:5 + int.from_bytes(ext[3:5], "big")].decode("ascii", "replace").lower().rstrip(".")
+    return name
+
+
+def _sni_refused(host: str, name: str | None) -> str:
+    """C818: the name inside TLS must be the place allowed — a CDN's other site behind an allowed name never reached
+    (domain fronting by SNI). An address the owner set may come with no name."""
+    try:
+        ipaddress.ip_address(host)
+        ok = name in (None, host)
+    except ValueError:
+        ok = name == host
+    return "" if ok else f"{host}: the TLS name asked is {name or 'none'}"
+
+
 def _handle(client: socket.socket, name: str, owner, public, cfg) -> None:
     log = sys_log.get_logger("plugins")
     try:
@@ -167,20 +220,27 @@ def _handle(client: socket.socket, name: str, owner, public, cfg) -> None:
             sys_log.trace("plugins", "plugin.net_refused", {"plugin": name, "host": host, "port": port, "why": why})
             client.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             return client.close()
+        if method == "CONNECT":
+            client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            extra = _client_hello(client, head.partition(b"\r\n\r\n")[2])   # a CONNECT with no headers too
+            why = _sni_refused(host.lower().strip(".").strip("[]"), sni(extra))
+            if why:
+                log.warning("plugin %s: network refused: %s", name, why)
+                sys_log.trace("plugins", "plugin.net_refused", {"plugin": name, "host": host, "port": port, "why": why})
+                return client.close()
+        else:                                        # one request per connection, the path only, no proxy headers
+            u = urlsplit(target)
+            path = (u.path or "/") + (f"?{u.query}" if u.query else "")
+            # C818: the Host is the place allowed, whatever the plugin wrote (a CDN's other site never reached)
+            headers = [h for h in rest.partition(b"\r\n\r\n")[0].split(b"\r\n")
+                       if h and not h.lower().startswith((b"proxy-", b"connection:", b"host:"))]
+            headers.insert(0, b"Host: " + u.netloc.rpartition("@")[2].encode("idna"))
+            extra = (f"{method} {path} {_version}\r\n".encode("latin-1") + b"\r\n".join(headers)
+                     + b"\r\nConnection: close\r\n\r\n" + rest.partition(b"\r\n\r\n")[2])
         upstream = socket.create_connection((addr, port), timeout=20)
         client.settimeout(None)
         upstream.settimeout(None)
         log.info("plugin %s: network to %s:%d", name, host, port)
-        if method == "CONNECT":
-            client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
-            extra = rest.partition(b"\r\n\r\n")[2]
-        else:                                        # one request per connection, the path only, no proxy headers
-            u = urlsplit(target)
-            path = (u.path or "/") + (f"?{u.query}" if u.query else "")
-            headers = [h for h in rest.partition(b"\r\n\r\n")[0].split(b"\r\n")
-                       if h and not h.lower().startswith((b"proxy-", b"connection:"))]
-            extra = (f"{method} {path} {_version}\r\n".encode("latin-1") + b"\r\n".join(headers)
-                     + b"\r\nConnection: close\r\n\r\n" + rest.partition(b"\r\n\r\n")[2])
         if extra:
             upstream.sendall(extra)
         threading.Thread(target=_pipe, args=(client, upstream), daemon=True).start()

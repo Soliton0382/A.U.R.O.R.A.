@@ -308,3 +308,20 @@ def test_c765_a_guess_a_move_late_for_its_own_result_and_a_copy_every_n_hours_ar
                            "schedule": {"every": "hours", "hours": 6}}, paused)      # another period: not a copy
     assert A.unsound({"action": "change", "routine": "p", "why": "ok",
                       "change": {"schedule": {"every": "day", "at": "19:00"}}}, {"p": plan})
+
+
+def test_c839_a_wait_for_the_owner_s_approval_is_never_a_fault_to_fix():
+    """3 Dec: two proposals read «⏳ Proposto, non ancora fatto — aspetta la tua approvazione» (the tool's WAITING) as
+    a routine «stopped», and asked it to try other topics: every try one more approval. Invented routines."""
+    from aurora import sys_routine_advice as A
+    r = {"id": "r1", "title": "Post del giardino", "kind": "agent", "schedule": {"every": "day", "at": "09:00"},
+         "last_text": "⏳ Proposto, non ancora fatto — aspetta la tua approvazione (🛎️ Approvazioni): un post sulle rose"}
+    by_id = {"r1": r}
+    fix_wait = {"action": "change", "routine": "r1", "why": "Il post è in attesa di approvazione e la routine si è fermata.",
+                "change": {"goal": "Se il plugin rifiuta, prova un altro argomento."}}
+    plugin_said = {"action": "change", "routine": "r1", "why": "Il plugin ha restituito WAITING.", "change": {"goal": "x"}}
+    other = {"action": "change", "routine": "r1", "why": "Alle 9 si scontra con il resoconto del mattino.",
+             "change": {"schedule": {"every": "day", "at": "08:30"}}}
+    assert A.unsound(fix_wait, by_id) and A.unsound(plugin_said, by_id)
+    assert not A.unsound(other, by_id)
+    assert not A.unsound(fix_wait, {"r1": {**r, "last_text": "Pubblicato: un post sulle rose."}})   # no wait: kept

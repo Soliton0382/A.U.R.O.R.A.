@@ -181,7 +181,11 @@ def forge_revert(plugin: str) -> dict:
     from aurora import agt_forge_update
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", plugin):
         raise HTTPException(status_code=404, detail="unknown plugin")
-    back = agt_forge_update.revert(cfg, plugin)
+    try:
+        back = agt_forge_update.revert(cfg, plugin)
+    except ValueError as e:                              # C818: not the version the forge kept
+        log.warning("audit: plugin %s not put back: %s", plugin, e)
+        raise HTTPException(status_code=409, detail=str(e))
     if back is None:
         raise HTTPException(status_code=404, detail="no version kept for this plugin")
     log.info("audit: plugin %s put back to its version of %s", plugin, back.parent.name)

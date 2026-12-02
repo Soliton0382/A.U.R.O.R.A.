@@ -35,6 +35,9 @@ def test_guard_refuses_the_real_session(tmp_path):
     bad = [
         {"XDG_RUNTIME_DIR": real},
         {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={real}/bus"},
+        {"DBUS_SESSION_BUS_ADDRESS": "unix:runtime=yes"},                       # C818: read, not matched as text
+        {"DBUS_SESSION_BUS_ADDRESS": f"unix:abstract=/tmp/x;unix:path={real}/bus"},
+        {"AT_SPI_BUS_ADDRESS": f"unix:path={real}/at-spi/bus"},
         {"WAYLAND_DISPLAY": "wayland-0"},
         {"WAYLAND_DISPLAY": f"{real}/wayland-0"},
         {"DISPLAY": ":0"},
@@ -103,3 +106,16 @@ def test_the_screen_name_reaches_activated_services_before_kwin_starts():
     src = (Path(__file__).resolve().parents[1] / "desk" / "bench" / "bench.py").read_text(encoding="utf-8")
     up = src[src.index("    def up(self)"):src.index("    def activation_env")]
     assert up.index('self.activation_env({"WAYLAND_DISPLAY"') < up.index('self._start("kwin"')
+
+
+def test_c818_a_link_to_the_real_bus_is_the_real_bus(tmp_path, monkeypatch):
+    from desk.bench import guard
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "bus").write_text("")                   # a stand-in for the socket: samefile is what is checked
+    (tmp_path / "elsewhere").symlink_to(real / "bus")
+    assert guard._real_bus(f"unix:path={tmp_path / 'elsewhere'}", real)
+    assert guard._real_bus(f"unix:path={real}/bus,guid=1", real)
+    assert not guard._real_bus("unix:abstract=/tmp/dbus-bench,guid=1", real)
+    assert not guard._real_bus("", real)
+    assert not guard._real_bus(f"unix:path={tmp_path}/bench-bus", real)

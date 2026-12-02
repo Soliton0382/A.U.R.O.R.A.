@@ -343,20 +343,43 @@ def apply(cfg: sys_config.Config, stage: str, plugin: str, expect: str, base: st
     keep = versions(cfg, plugin) / time.strftime("%Y%m%d-%H%M%S")
     keep.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(dest, keep / "server.py")
+    _seal_kept(cfg, plugin, keep)
     _put(dest, data)
     st = Path(stage)
     shutil.rmtree(st.parent if st.parent.parent == _stage_root(cfg) else st, ignore_errors=True)
     return keep / "server.py"
 
 
+def _seal_kept(cfg: sys_config.Config, plugin: str, keep: Path) -> None:
+    """C818: the kept file's digest, sealed with the machine's key and bound to this plugin and this folder."""
+    from . import sys_seal
+    digest = hashlib.sha256((keep / "server.py").read_bytes()).hexdigest()
+    (keep / "server.py.sealed").write_text(sys_seal.seal_text(cfg, digest, f"forge-version:{plugin}/{keep.name}"))
+
+
+def _kept_intact(cfg: sys_config.Config, plugin: str, kept: Path) -> bytes:
+    """C818: the kept bytes, only when they are what apply kept (a file changed, a digest missing, or one moved from
+    another plugin's folder: ValueError)."""
+    from . import sys_seal
+    data, mark = kept.read_bytes(), kept.parent / "server.py.sealed"
+    value = mark.read_text().strip() if mark.is_file() else ""
+    if not sys_seal.is_sealed(value):
+        raise ValueError(f"{plugin}: the version kept has no seal: not put back")
+    if sys_seal.open_text(cfg, value, f"forge-version:{plugin}/{kept.parent.name}") != hashlib.sha256(data).hexdigest():
+        raise ValueError(f"{plugin}: the version kept changed after it was kept: not put back")
+    return data
+
+
 def revert(cfg: sys_config.Config, plugin: str) -> Path | None:
-    """The last version kept goes back (the current one kept beside it, «-reverted»). None: nothing kept."""
+    """The last version kept goes back (the current one kept beside it, «-reverted»). None: nothing kept; ValueError:
+    the version kept is not the one apply kept (C818)."""
     kept = sorted(p for p in versions(cfg, plugin).glob("*/server.py") if not p.parent.name.endswith("-reverted"))
     if not kept:
         return None
+    back = _kept_intact(cfg, plugin, kept[-1])
     dest = cfg.path("AURORA_PLUGINS_DIR") / plugin / "server.py"
     now = versions(cfg, plugin) / (time.strftime("%Y%m%d-%H%M%S") + "-reverted")
     now.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(dest, now / "server.py")
-    _put(dest, kept[-1].read_bytes())
+    _put(dest, back)
     return kept[-1]

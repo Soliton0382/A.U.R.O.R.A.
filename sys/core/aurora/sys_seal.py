@@ -31,6 +31,8 @@ def _key(cfg: sys_config.Config, user: str | None, purpose: str) -> bytes:
     """A user's key for one purpose, wrapped by Aurora's own key (sys_keyring, N64): the file alone opens nothing. A
     key of before (32 bytes in plaintext) is wrapped the first time it is used."""
     given = os.environ.get(f"AURORA_SEAL_KEY_{purpose.upper()}", "")
+    if not given and os.environ.get("AURORA_PLUGIN"):   # C818: in the launcher's file, as the plugin's other secrets
+        given = sys_config.plugin_secret(f"SEAL_KEY_{purpose.upper()}")
     if given:                                            # a caged plugin: its host gave it this one key, opened (N64)
         return bytes.fromhex(given)
     from . import sys_keyring

@@ -323,7 +323,7 @@ install -m 0644 "$$SRC/50-aurora.rules" /etc/polkit-1/rules.d/50-aurora.rules
 sealed() {  # the first line of a marker in the services' folder: a sealed credential's path, or nothing (C524: never
             # through a link, never anything but a path in /etc/credstore.encrypted — it goes into a unit's drop-in)
   [ -L "$$1" ] && { echo "✗ $$1 is a symbolic link: refused" >&2; return 1; }
-  line="$$(head -c 512 "$$1" 2>/dev/null | head -1)"
+  line="$$(/usr/bin/python3 -I -c 'import os, stat, sys; fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK); stat.S_ISREG(os.fstat(fd).st_mode) or sys.exit(1); sys.stdout.write(os.read(fd, 512).decode("utf-8", "replace").split(chr(10))[0])' "$$1" 2>/dev/null)"  # C818: one open, no link
   # C592: nothing but the credential's own name after the folder — with «/» and «..» it led anywhere from there
   case "$$line" in /etc/credstore.encrypted/aurora-*)
     case "$${line#/etc/credstore.encrypted/}" in *[!A-Za-z0-9._-]*|*..*) return 1;; esac

@@ -95,3 +95,17 @@ def test_a_grid_of_digits_is_not_translated():
     grid = "Puzzle di ragionamento astratto: trova la regola.\n" + "0 0 0 1 0 0 2 0 0 0\n" * 40
     assert not wordy(grid)
     assert wordy("Per $0 \\le x \\le 40$ trova il minimo di \\[\\sqrt{x^2 + 400}\\].") and wordy("Che ore sono?")
+
+
+def test_c837_a_worded_answer_line_comes_back_translated_its_names_and_numbers_kept():
+    """C837: «Answer: Aldo sits opposite Ciro» can never be in an Italian text; its names and numbers can."""
+    english = "Seat the six positions.\n\n**Answer: Aldo sits opposite Ciro after 3.5 turns.**"
+    p, _ = pipeline("Si numerano i sei posti.\n\n**Risposta: Aldo siede di fronte a Ciro dopo 3,5 giri.**")
+    seen = []
+    q = "Sei amici, Aldo, Bea e Ciro, siedono a un tavolo rotondo. Chi siede di fronte a Ciro?"
+    assert p._back(english, "it", lambda e, d: seen.append(d), q).startswith("Si numerano") and "lang" in seen[0]
+    p, _ = pipeline("Si numerano i sei posti.\n\n**Risposta: Bea siede di fronte a Ciro dopo 3,5 giri.**")
+    seen = []
+    assert p._back(english, "it", lambda e, d: seen.append(d), q) == english and seen[0]["why"] == "answer line lost"
+    p, _ = pipeline("Si numerano i sei posti.\n\n**Risposta: Aldo siede di fronte a Ciro dopo 4 giri.**")
+    assert p._back(english, "it", lambda e, d: None, q) == english                # a number changed: refused

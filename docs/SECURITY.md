@@ -567,7 +567,7 @@ devices and never runs without its cage (C811); the plugins' bin checks the name
 redirects only from facebook.com, no name patterns (C813); a new plugin's cloud writer sees the plugins' descriptions
 masked (C814). Left open, for the full audit (N176): C815 (against a compromised service account, which writes the code
 by design, the «signed plugin» and «forged = approved» guarantees are weaker than they read: the approved manifest is
-not pinned), C816 (user addresses resolved again after their check; since 2 Dec a name that does not resolve is refused and the API's camera call is pinned, M382 — the signed plugins not yet), C817 (the status folder hidden by a list), C818
+not pinned), C816 (user addresses resolved again after their check; since 2 Dec a name that does not resolve is refused and the API's camera call is pinned, M382 — the signed plugins not yet), C818 closed 3 Dec (M405, M406: the call's socket through HTTP's checks; the forge's peek only in the data places and never a credential — it had shown a line of sys/status/keys; the forge's revert only of a sealed version; the proxy's Host and TLS name the allowed ones, the Host inside TLS out of its reach; a plugin's seal key in the launcher's file; install.sh's marker one O_NOFOLLOW open; and the five of M405); C817 closed 3 Dec (M402: the status folder hidden whole in every cage, only what plugins read shown again, read-only)
 (the low ones). Checked and sound by the reviewers: every one of the API's 542 routes checks a credential, constant-time
 key compares, no CORS, the approval card's text (textContent), the decision held by the admin, an owner plugin updated
 stays off until signed, the proxy resolving once and connecting to the checked address, the backup's AES-GCM framing,
@@ -610,9 +610,11 @@ user's rights).
 
 ## Reading a program's manual (N179 part A, M388)
 
+The actions' memory (N179 part B, M390–M392): the requests written for each task go to the model the admin picks (cloud only for a card from a public manual; a local choice never reaches a cloud model). The judge of a chat's search is the agent's own model, the one the chat already uses (local after private data): the request goes nowhere it was not going already. What it keeps is said with its manual's section; nothing is run.
+
 A manual is data, whoever wrote it. A docbook is parsed with its DOCTYPE dropped: no external entity is resolved (SYSTEM "/etc/passwd" in the test stays unread), no entity the file declares is expanded (a self-referencing one stays a word, the expansion capped), only kdoctools' quoted entities are used; a file the manual includes must be a plain name in the same folder, one level deep, not a link, at most 2 MB. A program's `--help` runs only for a program of Aurora Desktop's general library (an executable under /usr/bin), with a clean environment and no display; never for a name from a page or a person. What a model then says about a section is kept only where the section says it literally (kno_manual_anchor).
 
-Stage 4b (the real desktop) is designed, not built: docs/local/N157_4b_progetto_v2.md, two independent reviews (MAJOR, then MINOR). Its rules to come: no trusted run on the real desktop, always the phone; a brake that latches at root on disk, on its own socket; the owner's own program never touched; C834 (the virtual folder's hidden component) open.
+Stage 4b (the real desktop) is designed, not built: docs/local/N157_4b_progetto_v2.md, two independent reviews (MAJOR, then MINOR). Its rules to come: no trusted run on the real desktop, always the phone; a brake that latches at root on disk, on its own socket; the owner's own program never touched. C834 closed: on the virtual desktop a path is checked for hidden pieces only under its allowed folder (that folder is under ~/.local).
 
 ## The runner (N157 stage 4a, M385)
 

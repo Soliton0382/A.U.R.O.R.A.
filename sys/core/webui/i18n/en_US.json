@@ -4113,5 +4113,22 @@
  "cred.cleared": "{n} copies removed.",
  "phoneapp.desk_title": "Aurora on a computer",
  "phoneapp.desk_hint": "On a Linux computer where Aurora is not installed: the same window as Aurora Desktop, with the notifications. Download the package, then run the command below in a terminal. The first time it asks your Aurora's address (as the Android app) and the login. On Aurora's own machine it is not needed: it is there already.",
- "phoneapp.desk_download": "Download the package for the computer"
+ "phoneapp.desk_download": "Download the package for the computer",
+ "nav.manuals": "Manuals",
+ "manuals.title": "Programs' manuals",
+ "manuals.hint": "The programs' manuals found on this computer. Aurora reads them one section at a time and keeps only how the program is used, each step with the section it comes from. «Cloud» for public manuals, «Local» for in-house ones: the text stays here.",
+ "manuals.try": "Try: what do you want to do on the computer?",
+ "manuals.search": "Search",
+ "manuals.none": "Nothing: Aurora cannot do it and does not find it in the manuals.",
+ "manuals.program": "Program",
+ "manuals.sources": "Manuals found",
+ "manuals.card": "Card",
+ "manuals.cloud": "Read (cloud)",
+ "manuals.local": "Read (local)",
+ "manuals.view": "View",
+ "manuals.absent": "(not installed)",
+ "manuals.running": "Reading {program} ({where}): section {done} of {of}",
+ "manuals.actions": "Actions in the memory: {n}",
+ "manuals.cardinfo": "{tasks} tasks, {dropped} lines dropped ({where})",
+ "gd.p.manuals": "The programs' manuals on this computer: Aurora keeps only how they are used, for the actions on the desktop."
 }

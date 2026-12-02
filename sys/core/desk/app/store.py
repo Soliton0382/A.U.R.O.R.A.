@@ -57,9 +57,20 @@ def write_private(path: Path, data: str) -> None:
     private_dir(path.parent)
     tmp = path.with_name(path.name + ".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    os.fchmod(fd, 0o600)                                 # C818: a .tmp left by a crash kept its own mode
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(data)
     os.replace(tmp, path)
+
+
+def export_copy(src: Path, dest: Path) -> None:
+    """A procedure copied where the person chose, 0600 whatever the umask (C818), never through a link; the folder chosen
+    left as it is."""
+    data = Path(src).read_bytes()
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
 
 
 # --- the accessibility switch -------------------------------------------------------------------------------------
@@ -258,7 +269,13 @@ def remove_draft(draft: Path) -> Path:
     if DRAFTS.resolve() not in draft.parents:
         raise PermissionError("only the person's drafts can be taken away")
     dest_dir = private_dir(LIBRARY / REMOVED / draft.parent.relative_to(DRAFTS.resolve()))
-    for f in [draft, *[draft.with_name(draft.stem + s) for s in SIDE]]:
+    # C818: one taken away before under the same name stays — this one gets the first free «-2», «-3»… (with its files)
+    name, n = draft.stem, 1
+    while any((dest_dir / (name + s)).exists() for s in (".json", *SIDE)):
+        n += 1
+        name = f"{draft.stem}-{n}"
+    for s in (".json", *SIDE):
+        f = draft.with_name(draft.stem + s)
         if f.exists():
-            f.rename(dest_dir / f.name)
-    return dest_dir / draft.name
+            f.rename(dest_dir / (name + s))
+    return dest_dir / (name + ".json")

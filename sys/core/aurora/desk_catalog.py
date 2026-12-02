@@ -33,10 +33,13 @@ LIMIT_NOTE = ("To do one, use desk_run (the owner approves on his phone; for now
 
 TOOL = {"name": NAME, "description": (
     "What Aurora knows how to do on a computer's desktop (programs she learned from demonstrations: Kate, KCalc, "
-    "Notepad…): without `id`, the list; with `id`, one procedure's values and steps in plain words. Read only. "
+    "Notepad…): without `id`, the list; with `id`, one procedure's values and steps in plain words; with `query`, "
+    "a search by meaning of what she can do and of how it is done according to the programs' manuals on this "
+    "computer (N179: «procedure» = she can do it, «from the manual» = she knows how, not learned). Read only. "
     + LIMIT_NOTE),
     "input_schema": {"type": "object", "properties": {
-        "id": {"type": "string", "description": "a procedure's id from the list, to see its steps"}}}}
+        "id": {"type": "string", "description": "a procedure's id from the list, to see its steps"},
+        "query": {"type": "string", "description": "what the person wants to do on the computer, in their words"}}}}
 
 
 def procedures(root: Path = LIBRARY, personal: Path | None = None) -> list[dict]:
@@ -89,5 +92,22 @@ def offered(cfg: sys_config.Config, goal: str) -> list[dict]:
 def agent_call(agent, a: dict) -> str:
     if sys_context.anonymous_now():
         return f"ERROR: {NAME} is not available in the anonymous chat"
-    pid = str(a.get("id") or "").strip()
+    pid, query = str(a.get("id") or "").strip(), str(a.get("query") or "").strip()
+    if query and not pid:
+        model = getattr(agent, "_model", None)
+        return search(query[:300], getattr(agent, "cfg", None), model() if model else None)
     return detail(pid) if pid else listing()
+
+
+def search(query: str, cfg: sys_config.Config | None = None, model=None) -> str:
+    """N179: the actions' memory asked by meaning (kno_actions), programs not on this computer left out; the agent's
+    own model judges which of the closest really do what was asked (B3; no model: the closest, said not checked)."""
+    from . import kno_action_words, kno_actions
+    from .mdl_remote import RemoteEmbedder, RemoteReranker
+    cfg = cfg or sys_config.get()
+    try:
+        hits = kno_actions.search(query, RemoteEmbedder(cfg), RemoteReranker(cfg), cfg,       # flat: the router of
+                                  installed=kno_actions.installed_here, k=kno_actions.SHOWN)  # B5 lost (M394)
+    except Exception as e:                              # noqa: BLE001 — the models' service down: said, not hidden
+        return f"ERROR: the actions' memory could not be searched now ({type(e).__name__}); use the list instead"
+    return kno_actions.answer(hits, kno_action_words.judge(model, query, hits) if model is not None else None)

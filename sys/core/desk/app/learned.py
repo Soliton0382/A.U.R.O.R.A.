@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import html
 import json
-import shutil
 from pathlib import Path
 
 from PyQt6.QtCore import QProcess
@@ -242,7 +241,7 @@ class Learned(QDialog):
         dest, _ = QFileDialog.getSaveFileName(self, "Esporta la procedura", str(Path.home() / e["path"].name),
                                               "Procedura (*.json)")
         if dest:
-            shutil.copyfile(e["path"], dest)
+            store.export_copy(e["path"], Path(dest))
 
     def remove(self) -> None:
         e = self.current()

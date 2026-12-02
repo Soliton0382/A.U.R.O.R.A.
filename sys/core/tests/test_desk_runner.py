@@ -105,7 +105,7 @@ def test_the_chat_says_the_result_once_and_what_was_read_as_quoted_data():
 
 def test_desk_run_is_offered_only_for_the_desktop_and_wired():
     from aurora import desk_run, sys_push
-    src = (Path(__file__).resolve().parents[1] / "aurora" / "agt_loop.py").read_text(encoding="utf-8")
+    src = "".join((Path(__file__).resolve().parents[1] / "aurora" / f).read_text(encoding="utf-8") for f in ("agt_loop.py", "agt_loop_call.py"))
     assert "desk_run.offered(self.cfg, goal)" in src and "return desk_run.agent_call(self, args)" in src
     assert "desk.done" in sys_push.ALWAYS_CHAT and "desk.done" in sys_push.TEXTS
 

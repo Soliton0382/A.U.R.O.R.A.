@@ -8,7 +8,6 @@ import { clock, el, scrollEnd, toBase64, useCss } from "../dom.js";
 import { apply, lang, t } from "../i18n.js";
 import { auroraBubble, follow, renderPast } from "./trace.js";
 import { chatApprovals } from "./approvals.js";
-import { viewLink } from "../viewer.js";
 import * as voice from "../voice.js";
 import { dietBubbles, dietCards } from "../diet.js";
 import { deskBar } from "./desk_bar.js";
@@ -21,24 +20,9 @@ import { actions, quoteBox, quoted } from "./chat_actions.js";
 import { composer } from "./composer.js";
 import { bargeIn } from "../vad.js";
 import { appCall, phoneAction } from "../phone.js";
+import { acquireButton, chip, deeperRow } from "./chat_parts.js";
 
 const HISTORY_TURNS = 8;          // 4 exchanges: the same memory Aurora keeps in context
-
-// A file of a message: one just chosen (a File) or one kept by Aurora ({name, mime, url}, from the history).
-function chip(file) {
-  const type = file.type || file.mime || "";
-  const kept = !(file instanceof Blob);
-  const c = el(kept ? "a" : "span", "chip");
-  if (kept) viewLink(c, file.url, file.name, type);         // inside the page: the PWA has no cookie in a new window
-  if (type.startsWith("image/") && (!kept || file.inline)) {
-    const img = el("img");
-    img.src = kept ? file.url : URL.createObjectURL(file);
-    img.loading = "lazy";
-    c.append(img);
-  } else c.append(el("span", "", type.startsWith("video/") ? "🎬" : type.startsWith("audio/") ? "🎧" : "📄"));
-  c.append(el("span", "", file.name));
-  return c;
-}
 
 export default {
   id: "chat",
@@ -313,43 +297,15 @@ export default {
     // Questions to go deeper, under a knowledge answer: complete on their own, each with the answer's sources
     // in focus (kno_followup), so a click searches the right way; the owner sees the whole question sent.
     let nextFocus = null;
-    const offerDeeper = (b, items) => {
-      const row = el("div", "deeper");
-      const offered = items.every((it) => it.offer);     // what she offered to do (kno_followup.offers), not a question
-      row.append(el("div", "meta", t(offered ? "chat.offered" : "chat.deeper")));
-      for (const it of items) {
-        const go = el("button", "deeper-q", `${it.offer ? "👉" : "🔎"} ${it.question}`);
-        go.type = "button";
-        go.addEventListener("click", () => {
-          if (send.disabled) return;
-          row.remove();
-          nextFocus = it.focus || [];
-          input.value = it.question;
-          form.requestSubmit();
-        });
-        row.append(go);
-      }
-      b.body.append(row);
-    };
+    const offerDeeper = (b, items) => deeperRow(b, items, () => send.disabled, (it) => {   // chat_parts.js
+      nextFocus = it.focus || [];
+      input.value = it.question;
+      form.requestSubmit();
+    });
 
-    const offerAcquire = (b, question) => {
-      // Searching outside is an external action: it starts only from the owner's click.
-      const go = el("button", "", `🛰️ ${t("chat.acquire")}`);
-      go.addEventListener("click", async () => {
-        go.remove();
-        send.disabled = true;
-        b.steps.append(el("hr"));
-        try {
-          asking++;
-          const { run_id } = await call("/v1/aurora/acquire", { method: "POST", body: JSON.stringify({ question }) }).finally(() => asking--);
-          mine.add(run_id);
-          await follow(run_id, b, messages);
-        } catch (e) {
-          b.body.append(el("p", "error", t("ev.error", { m: e.message })));
-        } finally { send.disabled = false; }
-      });
-      b.body.append(go);
-    };
+    const offerAcquire = (b, question) => acquireButton(b, question, {             // chat_parts.js
+      send, messages, started: (id) => mine.add(id), counting: (d) => { asking += d; },
+    });
 
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();

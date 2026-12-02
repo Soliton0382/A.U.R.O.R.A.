@@ -21,9 +21,28 @@ from pathlib import Path
 GROUP = "aurora"
 
 
+def _open(path: str) -> int:
+    """C818 (audit 1 Dec): no link followed on the way either, not only at the last name — except in a folder only root
+    writes (root's own links: /bin, a mount); one planted where another account writes is never followed."""
+    p = Path(path)
+    if not p.is_absolute():
+        raise OSError(22, "not an absolute path")
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in p.parts[1:-1]:
+            st = os.fstat(fd)
+            trusted = st.st_uid == 0 and not st.st_mode & 0o022
+            nfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | (0 if trusted else os.O_NOFOLLOW), dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        return os.open(p.parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
 def fix(path: str, owner_uid: int, gid: int) -> str:
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = _open(path)
     except OSError as e:
         return f"{path}: not opened ({e.strerror})"
     try:

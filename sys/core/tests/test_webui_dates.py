@@ -36,7 +36,7 @@ def test_day_and_month_read_in_the_persons_order_and_impossible_days_refused():
 
 
 def test_the_preference_the_settings_row_and_the_astro_fields():
-    users = (WEB.parent / "aurora" / "api" / "users.py").read_text()
+    users = (WEB.parent / "aurora" / "api" / "users_me.py").read_text()
     assert '"date_format": ("dd/mm/yyyy", "dd-mm-yyyy", "mm/dd/yyyy", "mm-dd-yyyy", "yyyy-mm-dd")' in users
     settings = (WEB / "js" / "modules" / "settings.js").read_text()
     assert 's.key === "AURORA_TIMEZONE"' in settings and "dateRow" in settings

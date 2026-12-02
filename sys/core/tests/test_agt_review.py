@@ -109,7 +109,7 @@ def test_r0_counts_at_least_30():
 
 
 SAFE = ["    import re; re.compile(place)", "    json.loads('[1]')", "    place = place.replace('a', 'b')",
-        "    open('/etc/hostname').read()", "    getattr(json, 'dumps')", "    import math; math.sqrt(days)",
+        "    open('/etc/hostname').read()", "    getattr(json, 'dumps')", "    import math; math.sqrt(len(place))",
         "    import datetime; datetime.date.today()", "    import hashlib; hashlib.sha256(place.encode()).hexdigest()",
         "    import textwrap; textwrap.shorten(place, 20)", "    import statistics; statistics.mean([1, 2])",
         "    sorted(rows, key=lambda r: r['day'])", "    import collections; collections.Counter(place)"]

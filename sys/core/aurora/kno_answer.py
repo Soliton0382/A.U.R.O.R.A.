@@ -56,6 +56,21 @@ def final(text: str) -> str:
     return m.group(1).replace("*", "").strip() if m else ""
 
 
+def kept(last: str, native: str, tail: str) -> bool:
+    """The answer line came through a translation: its numbers, and its words that are the user's own (the names of
+    the question), are in the translation's tail. C837: the whole English line was asked for — «Aldo sits opposite
+    Ciro» is never in an Italian text, so every worded answer stayed in English; C320's cut solution still fails."""
+    if not last:
+        return True
+    low = tail.lower()
+    nums = re.findall(r"\d+(?:[.,]\d+)?", last)
+    own = {w.lower() for w in re.findall(r"[^\W\d_]{2,}", native)}
+    names = [w for w in re.findall(r"[^\W\d_]{2,}", last) if w.lower() in own and w[0].isupper()]
+    sep = lambda n: "[.,]".join(re.split(r"[.,]", n))       # 3.5 = 3,5 (digits only: no escaping) # noqa: E731
+    return all(re.search(rf"(?<![\d.,]){sep(n)}(?!\d)", tail) for n in nums) and \
+        all(re.search(rf"\b{re.escape(w.lower())}\b", low) for w in names)
+
+
 def wordy(question: str) -> bool:
     """A question made mostly of words, worth a translation: an ARC grid is digits — translated whole it cost 7.5 s
     more a puzzle, and the solution reads the grid as it is (C320)."""
@@ -287,7 +302,7 @@ class Pipeline(Stages, SelfTalk):
         else:
             result = Answer(run_id, asked, answer[0], False, answer[1], answer[2])
         if self._pivot and not result.abstained:
-            result.text = self._back(result.text, lang, ev)
+            result.text = self._back(result.text, lang, ev, native)
         self._pivot = False
         if sources:                                 # 📚 said in the answer: where she searched, what she cited
             if sources["legal"] and not result.abstained and kno_split.CASE_NOTE["it"] not in result.text \
@@ -314,7 +329,7 @@ class Pipeline(Stages, SelfTalk):
         ev("run.end", {"seconds": round(result.seconds, 1)})
         return result
 
-    def _back(self, text: str, lang: str, ev: Emit) -> str:
+    def _back(self, text: str, lang: str, ev: Emit, native: str = "") -> str:
         """The English answer in the language of the question, citations where they were; the English one if the
         translation loses a citation, its last line «Answer: …», most of its length, or comes back empty (C320: the
         local translator cut a solution at «Verifica: f(20, 30) =»)."""
@@ -323,7 +338,7 @@ class Pipeline(Stages, SelfTalk):
                                                     max(400, len(text))).answer)
         why = "empty" if not out else "citations changed" if cites(out) != cites(text) else \
             "cut short" if len(text) >= 300 and len(out) < 0.6 * len(text) else \
-            "answer line lost" if final(text) and final(text) not in out[-300:].replace("*", "") else ""
+            "answer line lost" if not kept(final(text), native, out[-300:].replace("*", "")) else ""
         if why:
             ev("pivot.back", {"kept": "english", "why": why})
             return text

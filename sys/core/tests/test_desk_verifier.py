@@ -144,6 +144,17 @@ def test_c7e_paths_refused(world):
     assert ok["status"] == "approve"
 
 
+def test_c834_a_path_under_a_hidden_allowed_folder_passes_a_hidden_piece_under_it_does_not(world):
+    v, key, phone, now, lib, home, docs = world
+    virtual = home / ".local" / "state" / "aurora-desk" / "virtual"         # the virtual desktop's own folder
+    virtual.mkdir(parents=True)
+    v.allowed = [virtual]
+    ok = v.request(UID, "gen:linux/kate/scrivi-e-salva", {"testo": "ciao", "percorso": str(virtual / "nota.txt")})
+    assert ok["status"] == "approve"
+    for bad in (virtual / ".nascosto", virtual / ".cartella" / "x.txt"):
+        out = v.request(UID, "gen:linux/kate/scrivi-e-salva", {"testo": "ciao", "percorso": str(bad)})
+        assert out["status"] == "refused" and "hidden" in out["why"], bad
+
 def test_the_root_log_never_holds_a_value_in_clear(world):
     v, *_ = world
     v.request(UID, "gen:linux/kcalc/calcola", {"espressione": "4+4"})

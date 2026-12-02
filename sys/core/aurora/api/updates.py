@@ -147,4 +147,4 @@ def _start_update(to: str) -> str:
 
 # names of sibling modules, looked up only when called: imported last, so that modules that use each
 # other (routines, forge, agents) load in any order
-from .agents import UNITS  # noqa: E402
+from .system import UNITS  # noqa: E402  (moved there from agents with the restart route)

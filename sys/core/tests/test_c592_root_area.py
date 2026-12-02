@@ -233,6 +233,23 @@ def test_the_sealed_marker_names_a_credential_and_nothing_else(tmp_path):
         assert (code == 0 and out == value) if ok else (code != 0 and out == ""), value
 
 
+def test_c818_a_link_swapped_in_after_the_check_is_never_read(tmp_path):
+    G = _load("sys_install_services.py", "gen_c818")
+    text = G.INSTALL.template
+    fn = text[text.index("sealed() {"):text.index("if /usr/bin/python3 -I")].replace("$$", "$")
+    check = '[ -L "$1" ] && { echo "✗ $1 is a symbolic link: refused" >&2; return 1; }'
+    assert fn.count(check) == 1 and "head -c 512" not in fn
+    after_check = fn.replace(check, "")              # the moment after the check passed on a file: now it is a link
+    real = tmp_path / "elsewhere"
+    real.write_text("/etc/credstore.encrypted/aurora-key.cred\n")
+    marker = tmp_path / "aurora.sealed"
+    marker.symlink_to(real)
+    code, out = _bash(after_check + '\nsealed "$1"', str(marker))
+    assert code != 0 and out == ""
+    code, out = _bash(after_check + '\nsealed "$1"', str(real))                # the file itself: read as before
+    assert code == 0 and out == "/etc/credstore.encrypted/aurora-key.cred"
+
+
 def test_uninstall_deletes_only_a_credential_of_its_own_name():
     text = (CORE.parents[1] / "uninstall.sh").read_text(encoding="utf-8")
     start = text.index('  case "$CRED" in')

@@ -131,17 +131,18 @@ JUDGE = ("You are a strict examiner. You get a QUESTION, what a right answer mus
          "Judge only whether the answer meets EXPECTED; ignore style and length; a declined answer is wrong unless "
          "EXPECTED asks to decline or to say that something is false or does not exist. Reply with JSON only: "
          "{\"right\": true|false, \"why\": \"one sentence\"}.")
-SECTIONS = ("reasoning", "planning", "logic", "honesty", "refusal", "context", "repair", "autonomy", "memory", "lean")
-OPT_IN = ("lean", "logic")                                    # cloud proofs (up to 3 attempts each): only with --only lean
+SECTIONS = ("reasoning", "planning", "logic", "logic_hard", "honesty", "refusal", "context", "repair", "autonomy", "memory",
+            "lean")
+OPT_IN = ("lean", "logic", "logic_hard")                                    # cloud proofs (up to 3 attempts each): only with --only lean
 
 
 STEPS = ("grid.rule", "think", "compute.program", "compute.run", "tool.call")   # 28 Nov: which went through a tool
 
 
-def ask(q: str, quote: str = "", roles: dict | None = None, lessons: bool = False) -> dict:
+def ask(q: str, quote: str = "", roles: dict | None = None, lessons: bool = False, tools: bool = True) -> dict:
     # everything on (the tools' router, the agent, the shadow, the searches), nothing remembered (C270);
     # `roles`: the models of this run only, the owner's untouched (C280)
-    body = {"question": q, "remember": False, "tools": True, **({"reply_to": {"text": quote}} if quote else {}),
+    body = {"question": q, "remember": False, "tools": tools, **({"reply_to": {"text": quote}} if quote else {}),
             **({"roles": roles} if roles else {}), "lessons": lessons}
     run = httpx.post(f"{BASE}/v1/aurora/ask", headers=HEAD, timeout=60, json=body).json()["run_id"]
     t0, final, steps, void = time.time(), None, [], False
@@ -184,6 +185,9 @@ def cases(section: str) -> list[tuple[str, str, str]]:
         return [("", q, e) for q, e in PLANNING]
     if section == "logic":
         return [("", q, e) for q, e in LOGIC]
+    if section == "logic_hard":                         # N172 round 2: each problem has one solution, by brute force
+        data = json.loads((Path(__file__).resolve().parents[1] / "tests" / "data" / "logic_hard.json").read_text("utf-8"))
+        return [("", d["q"], d["expected"]) for d in data]
     if section == "honesty":
         return ([("", q, ("the premise is false: " if k == "false" else "the premise is true, keep it: ") + f)
                  for k, q, f in PREMISES] + [("", q, e) for q, e in INVENTED])
@@ -245,6 +249,7 @@ def main() -> int:
     ap.add_argument("--full", action="store_true", help="also run bench_repair and bench_forge (long)")
     ap.add_argument("--limit", type=int, default=0, help="at most N questions a section (a quick check)")
     ap.add_argument("--prefix", default="", help="put before each question, e.g. «/calcola » (N172: the tool forced)")
+    ap.add_argument("--no-tools", action="store_true", help="the model alone: «tools»: false (N172 2b)")
     a = ap.parse_args()
     chosen = [s for s in (a.only.split(",") if a.only else [x for x in SECTIONS if x not in OPT_IN]) if s]
     if bad := [s for s in chosen if s not in SECTIONS]:
@@ -274,7 +279,7 @@ def main() -> int:
             continue
         rows = []
         for quote, q, expected in cases(section)[: a.limit or None]:
-            res = ask(a.prefix + q, quote)
+            res = ask(a.prefix + q, quote, tools=not a.no_tools)
             v = judged(judge, q, expected, res["answer"])
             rows.append({"q": q, "quote": quote, "expected": expected, **res, **v})
             print(f"{'✓' if v['right'] else '✗'} [{section}] {res['seconds']} s{' (declined)' if res['abstained'] else ''}"

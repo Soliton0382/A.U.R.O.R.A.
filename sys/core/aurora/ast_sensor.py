@@ -214,7 +214,7 @@ def measure(cfg, frames_dir: str) -> dict:
     from aurora import ast_inventory as A
     d = A.folder(cfg)
     snap = d / "sensor.json"
-    root, why = F.local(frames_dir) if frames_dir else (None, "")
+    root, why = F.place(cfg, frames_dir) if frames_dir else (None, "")
     if root is not None and not root.is_absolute():
         root = cfg.root / root
     if not frames_dir or root is None or not root.is_dir():

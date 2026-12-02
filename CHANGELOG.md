@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.91 — 2026-12-03
+
+1 publications since v0.3.90.
+
+- 2026-12-03 C817, C818: the cage hides the status folder whole; the audit's eleven low points closed (the forge's peek and revert, the proxy's TLS name, the call's socket, the seal keys, install.sh); N179 part B: the actions' memory from the programs' manuals; N176's static baseline
+
 ## v0.3.90 — 2026-12-02
 
 9 publications since v0.3.81.

@@ -11,28 +11,13 @@ CORE = Path(__file__).resolve().parents[1]
 ROOTS = (CORE, CORE.parent / "evidentia")
 SKIP = {"tests", "node_modules", "vendor", "build", "__pycache__", ".venv"}
 OVER = {                                    # the ceiling each may not pass, until it is split
-    "core/aurora/mdl_router.py": 859,
-    "core/aurora/agt_loop.py": 736,
     "core/script/sys_root.py": 709,
     "core/script/svc_harvester.py": 639,
-    "evidentia/evidentia/api.py": 624,
     "core/script/sys_install_services.py": 611,
-    "core/aurora/api/agents.py": 605,
-    "core/aurora/api/users.py": 587,
     "core/aurora/agt_forge.py": 578,
-    "core/aurora/api/core.py": 572,
-    "core/aurora/prj_longrun.py": 562,
-    "core/aurora/sys_backup.py": 556,
-    "core/aurora/local/net_vpn.py": 546,
+    "core/aurora/local/net_vpn.py": 546,                  # parked by the owner (3 Dec): left as it is
     "core/script/sys_restore.py": 542,
-    "core/aurora/sys_config.py": 531,
-    "core/webui/js/modules/chat.js": 529,
     "core/script/sys_root_desk.py": 528,
-    "core/aurora/prj_discover.py": 519,
-    "core/aurora/api/routines.py": 517,
-    "core/aurora/net_certs.py": 509,
-    "core/webui/js/modules/dj_player.js": 504,
-    "core/desk/app/recorder.py": 502,
 }
 
 

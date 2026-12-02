@@ -33,6 +33,7 @@ from . import sys_config, sys_log
 
 EFFECTS = ("read", "write_local", "external", "code_change")
 # the sealed stores a caged plugin may open with its own key (N64): its manifest asks for them in «seal_keys»
+SEAL_SECRET = "SEAL_KEY_"                       # C818: a seal key's name among the plugin's secrets
 SEAL_KEYS = ("calendar", "health", "diary", "push", "expenses", "routines", "network",
              "firewalls")   # the security plugin's network map and the other firewalls' passwords (C480)
 _lock = threading.Lock()
@@ -273,17 +274,19 @@ class PluginHost:
             if mine(k):
                 env[v] = str(self.cfg.values.get(k, "") or "")
         env.update(fixed)                                # what Aurora sets herself is never a manifest's to change
-        # N64: the cage holds neither Aurora's key nor the user's key files; a plugin keeping sealed data of its own
-        # gets that one key, opened — only the purposes below, never the memory's or the state's
-        from . import sys_seal
-        for purpose in [] if plg_sandbox.forged(p.manifest) else p.manifest.get("seal_keys", []):   # never a forged one's
-            if purpose in SEAL_KEYS:
-                env[f"AURORA_SEAL_KEY_{purpose.upper()}"] = sys_seal._key(self.cfg, self.cfg.user, purpose).hex()
-        filtered = plg_sandbox.env_file(p.name, p.manifest, self.cfg)    # only this plugin's own secrets, by name
         # C677: only a program of Aurora's own Python reads these (sys_config.plugin_secret) and empties the launcher's
         # file; another program (the github plugin's) gets its values by the names it expects (env_as) and would have
         # left the file full in its cage for its whole life
         ours = str((p.manifest.get("command") or [""])[0]) == "{python}"
+        # N64: the cage holds neither Aurora's key nor the user's key files; a plugin keeping sealed data of its own
+        # gets that one key, opened — only the purposes below, never the memory's or the state's. C818: as a secret of
+        # its own (the launcher's file, never an environment), and only to Aurora's Python, the one that uses it
+        from . import sys_seal
+        for purpose in [] if plg_sandbox.forged(p.manifest) or not ours else p.manifest.get("seal_keys", []):
+            if purpose in SEAL_KEYS:                     # never a forged one's
+                env[sys_config.PLUGIN_SECRET + SEAL_SECRET + purpose.upper()] = sys_seal._key(
+                    self.cfg, self.cfg.user, purpose).hex()
+        filtered = plg_sandbox.env_file(p.name, p.manifest, self.cfg)    # only this plugin's own secrets, by name
         for k in plg_sandbox._declared(p.manifest):      # their values in its environment, never on the disk (C463)
             if ours and specs.get(k, {}).get("secret"):
                 env[sys_config.PLUGIN_SECRET + k] = str(self.cfg.raw.get(k, "") or "")

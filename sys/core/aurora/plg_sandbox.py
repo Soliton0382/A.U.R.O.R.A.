@@ -255,6 +255,31 @@ def _others_hidden(cfg: sys_config.Config) -> list[str]:
     return out
 
 
+# C817: what of the status folder a plugin's code reads (strace of every plugin's start, 3 Dec, and a reading of their
+# servers and the core modules they call) — never a key, a token, a database or a log. The machine's, then its user's
+SHOWN = ("users_layout.json", "plugins.json", "linkcheck.json", "incidents.json", "usage", "security/honeypot.json",
+         "security/cf_blocks.json", "backup/last.json", "backup/cache.json", "backup/nas.json", "backup/astro.json",
+         "backup/certs.json", "backup/verify_cycle.json")
+SHOWN_MINE = ("routines.json", "push", "projects", "calendar_fired.json", "diary.sealed", "mask_learned.json")
+
+
+def _status_shown(cfg: sys_config.Config, status: Path) -> list[str]:
+    from . import sys_users_layout as L
+    base = cfg.base or cfg
+    places = [status / rel for rel in SHOWN]
+    m = L.migrated(base)
+    if m:
+        mine = L.place(base, "state", cfg.user or m["admin"])
+        places += [mine / rel for rel in SHOWN_MINE]
+    out = []
+    for p in places:
+        # never a link (it would show what it points to) nor anything outside the status folder
+        if p.exists() and not any(q.is_symlink() for q in (p, *p.parents) if q.is_relative_to(status)) \
+                and p.resolve().is_relative_to(status.resolve()):
+            out += ["--ro-bind", str(p), str(p)]
+    return out
+
+
 def _devices(manifest: dict) -> bool:
     """The host's devices only for a plugin that says it needs them (a camera, the GPU, sound): the others get a
     minimal /dev, no shared /dev/shm (C420)."""
@@ -287,6 +312,10 @@ def wrap(cmd: list[str], folder: Path, manifest: dict, filtered_env: Path, cfg: 
             args += ["--ro-bind", str(python), str(python)]
     if home != Path("/") and home.is_relative_to(root):
         args += ["--tmpfs", str(home)]
+    # C817 (audit 1 Dec): the status folder hidden whole, then only what a plugin's code reads shown again, read-only —
+    # it was hidden by a list, and what the list missed (the firewalls' secrets, the approvals, the databases, the keys
+    # a restore set aside) every plugin read. Before the folders it writes (the security plugin's is in it)
+    args += ["--tmpfs", str(status), *_status_shown(cfg, status)]
     # C571: the folders it writes first, everything hidden after — a write folder above a hidden one (the state, with
     # its keys inside) would have shown it again, and the real .env under the filtered one
     from . import sys_users_layout as L

@@ -4113,5 +4113,22 @@
  "cred.cleared": "Tolte {n} copie.",
  "phoneapp.desk_title": "Aurora sul computer",
  "phoneapp.desk_hint": "Su un computer Linux dove Aurora non è installata: la stessa finestra di Aurora Desktop, con le notifiche. Scarica il pacchetto, poi nel terminale lancia il comando qui sotto. La prima volta ti chiede l'indirizzo della tua Aurora (come l'app Android) e l'accesso. Sulla macchina di Aurora non serve: c'è già.",
- "phoneapp.desk_download": "Scarica il pacchetto per il computer"
+ "phoneapp.desk_download": "Scarica il pacchetto per il computer",
+ "nav.manuals": "Manuali",
+ "manuals.title": "Manuali dei programmi",
+ "manuals.hint": "I manuali dei programmi trovati su questo computer. Aurora li legge una sezione alla volta e tiene solo come si usa il programma, ogni passo con la sezione da cui viene. «Cloud» per i manuali pubblici, «Locale» per quelli fatti in casa: il testo resta qui.",
+ "manuals.try": "Prova: cosa vuoi fare sul computer?",
+ "manuals.search": "Cerca",
+ "manuals.none": "Niente: Aurora non lo sa fare né lo trova nei manuali.",
+ "manuals.program": "Programma",
+ "manuals.sources": "Manuali trovati",
+ "manuals.card": "Scheda",
+ "manuals.cloud": "Leggi (cloud)",
+ "manuals.local": "Leggi (locale)",
+ "manuals.view": "Vedi",
+ "manuals.absent": "(non installato)",
+ "manuals.running": "Sto leggendo {program} ({where}): sezione {done} di {of}",
+ "manuals.actions": "Azioni nella memoria: {n}",
+ "manuals.cardinfo": "{tasks} compiti, {dropped} righe scartate ({where})",
+ "gd.p.manuals": "I manuali dei programmi su questo computer: Aurora ne tiene solo come si usano, per le azioni sul desktop."
 }

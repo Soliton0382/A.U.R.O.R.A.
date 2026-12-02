@@ -18,17 +18,7 @@ import { bus } from "../bus.js";
 import { styleSelects } from "./dj_set.js";
 import { milkdrop, PRESETS } from "./dj_milk.js";
 import { beat } from "../beat.js";
-
-const MODES = ["spectrum", "scope", "milk"];
-const PRESET_S = 14;                                   // a MilkDrop preset this long, then the next
-const mmss = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "--:--");
-const nice = (name) => name.replace(/\.(mp3|wav|flac|ogg|m4a|aac|opus|webm)$/i, "").replace(/-\d{8}-\d{4}$/, "").replace(/[-_]+/g, " ");
-const kindOf = (it) => (it.song ? "song" : it.set ? "set" : it.kind === "mixes" ? "mix" : "mine");
-const ICON = { song: "🎤", set: "🎛️", mix: "💿", mine: "🎵" };
-// rows shown before the playlist scrolls (owner, 27 Oct: «un massimo di X brani visualizzati in base a chi siamo sul
-// cellulare (pwa o app) o browser»): the phone app, an installed PWA or a narrow screen 6; a computer's browser 12
-const ROWS = () => (/AuroraApp/.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches
-  || matchMedia("(max-width: 700px)").matches ? 6 : 12);
+import { ICON, MODES, PRESET_S, ROWS, kindOf, mmss, nice } from "./dj_util.js";
 
 export function djPlayer({ reload, onSelect, onConsole }) {
   const box = el("section", "wa");

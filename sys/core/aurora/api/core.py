@@ -141,8 +141,6 @@ def _push(event: str, payload: dict) -> None:
         sys_context.start(sys_push.send, msg, cfg.now(), name="push")     # to the devices of the event's user
 
 
-
-
 async def in_thread(fn, *args):
     """asyncio.to_thread for a job that may read the vault: the pooled thread lives on, its connections are
     closed at the end of the job (C103)."""
@@ -389,45 +387,6 @@ def pipeline(user=_NOBODY):
     return pipes[user]
 
 
-def self_facts() -> dict:
-    """Aurora's state as measured by the API now: services, uptime, GPU memory."""
-    import subprocess
-    import httpx
-    facts = {"api_uptime_minutes": round((time.time() - STARTED) / 60), "runs_served": len(_runs)}
-    from aurora import kno_mood                        # 💗 how she feels, measured at the REM's last look (roadmap 52)
-    facts["my_emotions_measured"] = kno_mood.compact(kno_mood.with_anger(cfg, kno_mood.last(cfg)))
-    try:
-        from aurora import sys_health
-        h = health_all()
-        facts["health"] = {"level": h["level"], "problems": h["problems"] or "none"}
-    except Exception as e:                            # never break an answer for a health check
-        facts["health"] = f"not measured ({type(e).__name__})"
-    for name, url in (("models_service", f"http://{cfg['AURORA_MODELS_HOST']}:{cfg['AURORA_MODELS_PORT']}/health"),
-                      ("reasoner_service", f"http://{cfg['AURORA_LLM_HOST']}:{cfg['AURORA_LLM_PORT']}/health")):
-        if name == "reasoner_service" and str(cfg["AURORA_LLM_BACKEND"]) == "cloud":
-            facts[name] = f"none: cloud reasoner {cfg['AURORA_CLOUD_PROVIDER']} {cfg['AURORA_CLOUD_MODEL'] or ''}".strip()
-            continue
-        try:
-            facts[name] = httpx.get(url, timeout=2).json().get("status", "?")
-        except httpx.HTTPError:
-            facts[name] = "down"
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,memory.total", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=5).stdout
-        facts["gpu_memory_mib"] = {f"gpu{i.strip()}": f"{u.strip()}/{t.strip()}" for i, u, t in
-                                   (l.split(",") for l in out.strip().splitlines())}
-    except (OSError, subprocess.SubprocessError, ValueError):
-        facts["gpu_memory_mib"] = "not measured"
-    return facts
-
-
-def text_of(content) -> str:
-    """OpenAI message content: a string or a list of parts; only text parts are read for now."""
-    if isinstance(content, str):
-        return content
-    return "\n".join(p.get("text", "") for p in content or [] if isinstance(p, dict) and p.get("type") == "text")
-
-
 def give_way() -> None:
     """Between two pieces of a long batch run under the run lock: whoever is waiting goes first (C487, M236: a question
     waited about 74 s behind three answers of a review). Called only by the thread holding the lock."""
@@ -529,44 +488,10 @@ def wait_events(run: dict, after: int, timeout: float = 15.0) -> tuple[list[dict
         return run["events"][after:], run["done"]
 
 
-LABELS = {"acquire.confirmed": "🛰️", "acquire.round": "🛰️", "acquire.paper": "📥", "route": "🧭", "self.state": "🩺", "attach.image": "🖼️", "attach.document": "📄", "translate": "🌐", "retrieval.hits": "🔎", "retrieval.filter": "🧹", "memory.recent": "🧠", "gate": "🚪",
-          "synthesis.domain": "🧩", "verify.keep": "✅", "verify.drop": "✂️", "memory.write": "💾", "error": "⛔"}
-
-
-def trace_line(e: dict) -> str | None:
-    """One readable line per event, for the reasoning panel of third-party clients."""
-    p, name = e["payload"], e["event"]
-    icon = LABELS.get(name)
-    if name == "synthesis.delta":
-        return p["text"] if p["kind"] == "thought" else None
-    if name == "route":
-        return f"{icon} " + (_t("domanda su di me", "a question about me") if p["mode"] == "self" else _t("domanda di conoscenza", "a question of knowledge")) + "\n"
-    if name == "translate":
-        return f"{icon} {_t('traduzione', 'translation')}: {p['translation']}\n"
-    if name == "retrieval.hits":
-        return f"{icon} {len(p['hits'])} {_t('passaggi', 'passages')}: " + ", ".join(f"[{h['n']}] {h['domain']}" for h in p["hits"]) + "\n"
-    if name == "gate":
-        return f"{icon} " + (_t("cancello aperto: ", "gate open: ") + str(p["passages"]) if p["open"] else _t("cancello chiuso: nessun passaggio risponde", "gate closed: no passage answers")) + "\n"
-    if name == "synthesis.domain":
-        return f"{icon} {p['domain']}: " + (_t("estratto", "extracted") if p["kept"] else _t("niente di rilevante", "nothing relevant")) + "\n"
-    if name in ("verify.drop",):
-        return f"{icon} {_t('tolta', 'removed')}: {p['sentence'][:120]} ({p['reason']})\n"
-    if icon:
-        return f"{icon} {name}\n"
-    return None
-
-
-def final_text(ans) -> str:
-    if ans is None:
-        return _t("Si è verificato un errore: vedi la traccia.", "An error happened: see the trace.")
-    text = ans.text
-    if ans.sources:
-        text += _t("\n\nFonti:\n", "\n\nSources:\n") + "\n".join(f"[{s['n']}] {s['title'] or s['source']} ({s['domain']})" for s in ans.sources)
-    return text
-
-
 # names of sibling modules, looked up only when called: imported last, so that modules that use each
 # other (routines, forge, agents) load in any order
+from .core_text import LABELS, final_text, text_of, trace_line  # noqa: E402,F401  (moved out: the size rule)
+from .core_self import self_facts  # noqa: E402  (moved out: the size rule)
 from .activity import health_all  # noqa: E402
 from .core_route import (answer_or_acquire, edit_pictures, gpu_busy, make_video, picture_intent,  # noqa: E402,F401
                          shadow_answer, video_busy_answer, wants_tools)

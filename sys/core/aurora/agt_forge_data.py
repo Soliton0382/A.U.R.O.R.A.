@@ -28,24 +28,59 @@ def _others(cfg: sys_config.Config, p: Path) -> bool:
     return any(p == h or h in p.parents for h in homes)
 
 
+# C818: a credential by its name — whatever folder holds it (sys/status/keys, the accounts' tokens, a certificate's key)
+CREDENTIAL = re.compile(r"key|secret|token|passw|credential|cookie|escrow|recovery|account|\.pem$|\.sealed$|\.sig$",
+                        re.I)
+
+
+def _places(cfg: sys_config.Config) -> list[Path]:
+    """The data places (data_places), resolved: the only folders the forge looks into."""
+    out = []
+    for s in sys_config.load_schema()["settings"]:
+        if s.get("type") == "path" and not s.get("secret"):
+            try:
+                out.append(cfg.path(s["key"]).resolve())
+            except (KeyError, ValueError):
+                continue
+    return out
+
+
+def _credential(root: Path, p: Path) -> bool:
+    try:
+        parts = p.relative_to(root).parts
+    except ValueError:
+        return True
+    return any(CREDENTIAL.search(x) for x in parts)
+
+
+def _refused(cfg: sys_config.Config, root: Path, rel: str, p: Path, places: list[Path]) -> bool:
+    """C818: outside Aurora's folder, NEVER, another user's, a credential, or in no data place."""
+    return (root not in p.parents and p != root or any(rel == n or rel.startswith(n + "/") or n in p.parts for n in NEVER)
+            or _others(cfg, p) or _credential(root, p) or not any(p == d or d in p.parents for d in places))
+
+
 def peek(cfg: sys_config.Config, paths: list[str], hours: float = 24) -> str:
     """What the forge may look at: a folder's listing or a file's first lines, inside Aurora's folder, never NEVER.
     A log's kinds are counted over the need's window (`hours`), its rotated copies included (A20)."""
     root = cfg.root.resolve()
+    places = _places(cfg)
+
+    def shown(x: Path) -> bool:                              # what a folder's listing may open or name
+        return not _refused(cfg, root, str(x.relative_to(root)), x.resolve(), places)
     out = []
     for rel in paths[:3]:
         rel = str(rel).strip().lstrip("/")
         p = (root / rel).resolve()
-        if (root not in p.parents and p != root or any(rel == n or rel.startswith(n + "/") or n in p.parts for n in NEVER)
-                or _others(cfg, p)):
+        if _refused(cfg, root, rel, p, places):
             out.append(f"## {rel}\n(not allowed)")
             continue
         if p.is_dir() and any(x.is_dir() for x in p.iterdir()):
             # a folder of folders (sys/logs: one per component): each one's newest file, its rotated copies of the
             # window included, counted by level over the need's window, and one example line per format (A20)
             rows, formats = [], {}
-            for sub in sorted(x for x in p.iterdir() if x.is_dir())[:30]:
-                files = sorted((x for x in sub.iterdir() if x.is_file() and not x.name.endswith(".gz")), key=lambda x: -x.stat().st_mtime)
+            for sub in sorted(x for x in p.iterdir() if x.is_dir() and shown(x))[:30]:
+                files = sorted((x for x in sub.iterdir() if x.is_file() and not x.name.endswith(".gz") and shown(x)),
+                               key=lambda x: -x.stat().st_mtime)
                 if not files:
                     continue
                 newest = files[0]
@@ -61,7 +96,7 @@ def peek(cfg: sys_config.Config, paths: list[str], hours: float = 24) -> str:
                        + "\n".join(list(formats.values())[:8]))
             continue
         if p.is_dir():
-            items = sorted(p.iterdir(), key=lambda x: -x.stat().st_mtime)[:25]
+            items = sorted((x for x in p.iterdir() if shown(x)), key=lambda x: -x.stat().st_mtime)[:25]
             out.append(f"## {rel}/ (newest first)\n" + "\n".join(f"{x.name}{'/' if x.is_dir() else ''} {x.stat().st_size} B" for x in items))
             newest = next((x for x in items if x.is_file()), None)
             if newest is not None:                           # the real line format, not only the names (M53)
@@ -216,7 +251,7 @@ def data_places(cfg: sys_config.Config) -> str:
                 rel = shown(cfg.path(s["key"]))
             except (ValueError, KeyError):                  # outside Aurora's folder, or a key this config predates
                 continue
-            if not any(rel.startswith(n) for n in NEVER):
+            if not any(rel.startswith(n) for n in NEVER) and not CREDENTIAL.search(rel):   # C818: no private key
                 rows.append(f"- {rel} — in code cfg.path(\"{s['key']}\"): {s.get('en', '')[:140]}")
     # a user's own state (routines, approvals) is sealed and the core's: never offered to a plugin (C509)
     return "\n".join(rows[:41])
