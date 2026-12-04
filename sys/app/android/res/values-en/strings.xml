@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- C980 (C958): the English of values/strings.xml (Italian, the default), key by key; Android picks it for a phone
+     set to English. Same keys and the same %N$ placeholders: test_app_android.py checks both. -->
+<resources>
+    <string name="app_name">Aurora</string>
+    <!-- N157: the desktop's approvals -->
+    <string name="desk_tap">Tap to open: the app checks it, not the page.</string>
+    <string name="desk_pair_title">Pair the PC for actions on the desktop</string>
+    <string name="desk_pair_compare">Compare this fingerprint with the one «sudo aurora-root desk pair» printed in the PC\'s terminal. They must be identical, character by character.</string>
+    <string name="desk_pair_same">They are identical</string>
+    <string name="desk_pair_differ">They are not identical</string>
+    <string name="desk_pair_refused">Pairing refused: it is not your PC\'s key. Nothing was saved.</string>
+    <string name="desk_pair_making">Making the phone\'s key (it stays on the phone)…</string>
+    <string name="desk_pair_done">Done. Now in the PC\'s terminal: «sudo aurora-root desk phone», and compare this phone fingerprint with the one it shows:</string>
+    <string name="desk_pair_failed">Pairing failed: %1$s</string>
+    <string name="desk_pair_bad">Pairing data not valid: ignored.</string>
+    <string name="desk_old_android">The desktop\'s approvals need Android 11 or newer.</string>
+    <string name="desk_paired_title">✅ Phone paired with the PC</string>
+    <string name="desk_paired_done">✅ Paired: the PC (root) checked the phone\'s key and uses it from now on. When Aurora wants to act on the desktop you will get a notification to approve. Phone fingerprint:</string>
+    <string name="desk_paired_waiting">Waiting for the PC: in the terminal «sudo aurora-root desk phone», then compare this phone fingerprint with the one it shows. This screen updates by itself.</string>
+    <string name="desk_approve_title">Aurora wants to act on the PC</string>
+    <string name="desk_not_paired">The phone is not paired with the PC.</string>
+    <string name="desk_bad_signature">the verifier\'s signature does not match</string>
+    <string name="desk_stale">request expired or already seen</string>
+    <string name="desk_dropped">Request dropped: %1$s. Nothing was sent.</string>
+    <string name="desk_wants">Aurora asks to do on the PC:</string>
+    <string name="desk_program">Program: %1$s</string>
+    <string name="desk_expires">Expires in %1$d s · %2$s · no. %3$d</string>
+    <string name="desk_which_program">To approve, tap the program you read above:</string>
+    <string name="desk_wrong_program">Wrong program: request refused, nothing was sent.</string>
+    <string name="desk_refuse">Refuse</string>
+    <string name="desk_close">Close</string>
+    <string name="desk_where_virtual">Where: the virtual desktop, in a window on your PC</string>
+    <string name="desk_where_real">Where: YOUR real desktop</string>
+    <string name="desk_refused">Refused: nothing was sent.</string>
+    <string name="desk_key_gone">The phone\'s key is no longer valid (a new fingerprint registered?): pair again.</string>
+    <string name="desk_sending">Sending the approval…</string>
+    <string name="desk_sent">Approved: the PC runs only this action, once.</string>
+    <string name="desk_not_sent">Approval not delivered (HTTP %1$d): nothing happens.</string>
+    <string name="welcome_text">Aurora on your phone. You need your Aurora\'s address and, the first time only, the key to get in: then the app gets in by itself.</string>
+    <string name="start">Start</string>
+    <string name="host_label">Address (IP or name)</string>
+    <string name="host_hint">aurora.example</string>
+    <string name="port_label">Port</string>
+    <string name="port_hint">443</string>
+    <string name="setup_title">Aurora\'s address</string>
+    <string name="setup_help">HTTPS is always used. Empty port = 443.</string>
+    <string name="shortcut_setup">Change address</string>
+    <string name="setup_go">Connect</string>
+    <string name="bad_address">An IP address or a name is needed, and a port between 1 and 65535 (or empty).</string>
+    <string name="unreachable">Aurora does not answer at this address: %1$s</string>
+    <string name="untrusted">Aurora\'s certificate is not trusted. Install aurora-ca.crt on the phone (Settings → Security → Certificates), then try again.</string>
+    <string name="mic_denied">Without the microphone the voice and the interpreter do not work.</string>
+    <string name="no_app">No app to open this file.</string>
+    <string name="ch_line">Line with Aurora</string>
+    <string name="ch_news">Aurora\'s notifications</string>
+    <string name="line_on">Aurora is online</string>
+    <string name="ch_calls">Aurora\'s calls</string>
+    <string name="call_title">Aurora is calling you</string>
+    <string name="call_ringing">Calling you…</string>
+    <string name="call_out">You are calling Aurora</string>
+    <string name="call_connecting">Connecting…</string>
+    <string name="call_in">In call %1$d:%2$02d</string>
+    <string name="call_over">Call ended</string>
+    <string name="call_failed">Call interrupted: %1$s</string>
+    <string name="call_answer">Answer</string>
+    <string name="call_decline">Decline</string>
+    <string name="call_hangup">Hang up</string>
+    <string name="call_mute">Mute</string>
+    <string name="call_speaker">Speaker</string>
+    <string name="full_screen">To let Aurora\'s calls ring on a locked phone, allow full-screen notifications.</string>
+    <string name="download">Download started: %1$s</string>
+    <string name="shortcut_talk">Talk to Aurora</string>
+    <string name="contacts_ok">Contacts allowed: ask Aurora again.</string>
+    <string name="contacts_denied">Without the contacts Aurora can call or text only a number you tell her.</string>
+</resources>

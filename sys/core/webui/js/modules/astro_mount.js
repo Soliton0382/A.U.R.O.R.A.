@@ -47,8 +47,8 @@ export function drawSky(canvas, m) {
 
 export function mountBox(box, onData = null) {   // onData: N.I.N.A.'s state, for the shooting box
   box.innerHTML = `<div class="am-state muted"></div>
-    <div class="am-views"><figure><canvas class="am-mount" aria-label="mount"></canvas><figcaption data-i18n="am.mount"></figcaption></figure>
-    <figure><canvas class="am-sky" aria-label="sky"></canvas><figcaption data-i18n="am.sky"></figcaption></figure></div>
+    <div class="am-views"><figure><canvas class="am-mount" aria-label="${t("am.mount")}"></canvas><figcaption data-i18n="am.mount"></figcaption></figure>
+    <figure><canvas class="am-sky" aria-label="${t("am.sky")}"></canvas><figcaption data-i18n="am.sky"></figcaption></figure></div>
     <ul class="am-lines"></ul>`;
   box.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = t(e.dataset.i18n); });
   const draw3d = mount3d(box.querySelector(".am-mount"));

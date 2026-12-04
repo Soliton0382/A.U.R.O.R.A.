@@ -328,7 +328,7 @@ export default {
     const bad = (h.items || []).filter((x) => x.level !== "ok");
     if (!bad.length) return this.tile(t("today.all_well"), el("p", "muted", t("today.all_well_text")));
     const list = el("ul", "td-bad");
-    list.append(...bad.slice(0, 4).map((x) => el("li", x.level === "error" ? "error" : "", `${x.name}: ${x.text}`)));
+    list.append(...bad.slice(0, 4).map((x) => el("li", x.level === "error" ? "error" : "", `${x.label || x.name}: ${x.text}`)));
     return this.tile(t("today.attention"), list, this.link(t("today.open_status"), "status"));
   },
 };

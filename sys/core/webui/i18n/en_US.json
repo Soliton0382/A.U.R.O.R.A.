@@ -1,4 +1,5 @@
 {
+ "ui.lang": "Language",
  "login.hint": "Enter Aurora's key (AURORA_API_KEY in the .env file). Needed once: this device will be registered.",
  "login.key": "Key",
  "login.enter": "Enter",
@@ -3579,6 +3580,12 @@
  "prj.sim_bad": "The file cannot be used: {m}",
  "prj.sim_reset": "↺ First values",
  "prj.sim_copy": "📋 Copy the values",
+ "prj.sim_err_parse": "formula not understood at «{at}»",
+ "prj.sim_err_expected": "«{op}» expected in {src}",
+ "prj.sim_err_short": "formula ends too soon: {src}",
+ "prj.sim_err_func": "unknown function {name}",
+ "prj.sim_err_name": "unknown name {name}",
+ "prj.sim_err_place": "«{op}» out of place in {src}",
  "prj.sim_copied": "✅ Copied",
  "prj.sim_notes": "📝 What the model leaves out",
  "nav.phoneapp": "Phone app",

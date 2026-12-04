@@ -164,9 +164,11 @@ def test_a2_real_mode_never_imports_p4_measure_and_stops_before_the_bench(tmp_pa
     proc = (LIB / "linux" / "kcalc" / "calcola.json").read_text(encoding="utf-8")
     r, w = os.pipe()
     outs = []
-    for job in ([{"proc_json": proc, "params": {}, "input": "keys"}], [{"proc_json": proc, "params": {}}]):
+    # C976: the system's Python and this one (no gi on GitHub's runner, nor in a .venv): the refusal needs no AT-SPI
+    for py, job in [(py, job) for py in ("/usr/bin/python3", sys.executable)
+                    for job in ([{"proc_json": proc, "params": {}, "input": "keys"}], [{"proc_json": proc, "params": {}}])]:
         (tmp_path / "job.json").write_text(json.dumps(job))
-        p = subprocess.run(["/usr/bin/python3", "-I", "-B", "-X", "importtime", str(CORE / "desk" / "bench" / "lib_run.py"),
+        p = subprocess.run([py, "-I", "-B", "-X", "importtime", str(CORE / "desk" / "bench" / "lib_run.py"),
                             "--scratch", str(tmp_path / "scratch"), "--job", str(tmp_path / "job.json"),
                             "--mode", "real", "--sha256", "c" * 64, "--brake-fd", str(r),
                             "--expires", str(time.time() + 30)], capture_output=True, text=True, pass_fds=(r,),
@@ -174,8 +176,8 @@ def test_a2_real_mode_never_imports_p4_measure_and_stops_before_the_bench(tmp_pa
         outs.append(p)
     os.close(r)
     os.close(w)
-    assert [p.returncode for p in outs] == [3, 3]
-    assert "no bench keys" in outs[0].stderr and M.NO_DESKTOP in outs[1].stderr
+    assert [p.returncode for p in outs] == [3, 3, 3, 3], [p.stderr[-300:] for p in outs]
+    assert all("no bench keys" in o.stderr for o in outs[0::2]) and all(M.NO_DESKTOP in o.stderr for o in outs[1::2])
     assert all("p4_measure" not in p.stderr and "ei_input" not in p.stderr for p in outs)
     assert not (tmp_path / "scratch").exists()                                     # the bench never prepared
 

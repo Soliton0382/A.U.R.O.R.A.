@@ -173,12 +173,18 @@ def venv_line(venv: Path, now: float | None = None) -> tuple[str, str, str]:
     return out
 
 
+# C981 (C958): the Italian names a check keeps as its key (the alerts', C526), shown in the reader's language
+LABELS = {"disco": ("disco", "disk"), "funzioni": ("funzioni", "features"),
+          "configurazione": ("configurazione", "configuration"), "firma del codice": ("firma del codice", "code signature")}
+
+
 def check(cfg: sys_config.Config | None = None) -> dict:
     cfg = cfg or sys_config.get()
     items = []
 
-    def add(name, level, text, detail=""):
-        items.append({"name": name, "level": level, "text": text, "detail": detail})
+    def add(name, level, text, detail=""):            # C981: the name stays the alerts' key, the label is the reader's
+        label = _t(*LABELS[name]) if name in LABELS else name
+        items.append({"name": name, "label": label, "level": level, "text": text, "detail": detail})
 
     web = [("aurora-api", f"http://{cfg['AURORA_API_HOST']}:{cfg['AURORA_API_PORT']}/health"),
            ("aurora-models", f"http://{cfg['AURORA_MODELS_HOST']}:{cfg['AURORA_MODELS_PORT']}/health"),

@@ -213,11 +213,12 @@ class DiskWatch(threading.Thread):
                              hold=lambda: B.hold(self.proc.pid, getattr(self.meter, "dir", None)))
 
     def measure(self, root: Path) -> tuple[int, int]:
-        """C700: the processes read again now (the supervisor's list is up to 15 s old), its cgroup's too."""
+        """C700: the processes read again now, its cgroup's too. C978: the supervisor's list (up to 15 s old) only
+        while the cage's process is not known — the cage has its own PID namespace, so every process of the run is
+        below it, and an old number may name another process by now (a kernel thread: unreadable, counted as a
+        hidden holder, and the other writers' bytes stopped a run that wrote nothing)."""
         from . import prj_run_box as B
-        pids = set(self.pids)
-        if self.proc is not None:
-            pids.update(B.tree(self.proc.pid))
+        pids = set(self.pids) if self.proc is None else set(B.tree(self.proc.pid))
         pids.update(B.cgroup_procs(getattr(self.meter, "dir", None)))
         b, hidden = B.held(pids, root)
         return disk_bytes(root) + b, hidden

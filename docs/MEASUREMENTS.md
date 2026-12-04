@@ -7699,3 +7699,56 @@ The earlier runs of the day: 0/1 (53 tests failing in every sandbox, C965), 0/1 
 15–19 minutes each plus two whole suites); case 4 run again alone. Not measured: the cloud agent's variance between runs;
 a bug in a file the tests do not cover.
 
+
+
+## M450 — The Install workflow of v0.3.92: what failed, and the cloud job's four tests reproduced (4 December 2026)
+Read from the run's public notices (api.github.com, no login): **Mac** (job 145302830741) — step 9 printed a
+FileNotFoundError for `ip` (sys_root_sync, C973) and still ended «OK: intact; code: every file as signed»; the install
+stopped at step 10: «FAIL aurora-models, aurora-api, aurora-https (active)», none answering in 300 s (C974, cause not
+read: the agents' logs are in the run's log, behind a login). v0.3.89's Mac job passed; v0.3.90 and v0.3.91's were never
+acquired by a Mac runner (cancelled at 15 min). **Linux, no GPU** (job 145302830296): 3621 passed, 4 failed.
+Reproduced here before any fix: a runner-like Python — a copy of /usr/bin/python3.14 at mode 0775 with its own prefix
+(lib/python3.14 linked to the system's), a venv of it with the .venv's site-packages behind a .pth — gives the same 3
+failures of test_c849_root_venv (11 → 8 passed); lib_run with a Python without gi (the .venv's) gives rc 1 for 3
+(test_desk_4ba). After C975 and C976: 11/11 and the desk test 4/4 runs at rc 3, with that Python and with the .venv's.
+Not measured: the hosted runner's own tool cache modes (0775 assumed from the message «not root's alone»); a run of
+the workflow (the owner publishes).
+
+## M451 — C915: the cage's disk and the long runs' tests under load (4 December 2026)
+test_longrun.py + test_c688_machine_limits.py, 5 rounds each. Alone: 5/5. 48 CPU burners (load average up to 41): 5/5
+— load alone did not reproduce it. 16 burners + another writer on the same tmpfs (300 MB written and deleted in a
+loop, as other suites do): **0/5 clean** with the code of the morning — 953.9 MB at test_c688:95 (the flood unseen: the
+writer's deletions cancelled its growth in `ref - free`), and the resumed long run «stopped: grew by 53.9–75.3 MB > 50 MB
+(1 holder)». A probe of every exact measure: the «holder» was a process unreadable through /proc/<pid>/fd — once a PID of
+the supervisor's 15 s old list reused by another process (C978), every other time bwrap's ended child in state Z
+(C979); with the old trigger the measures came rarely, with the summed falls (C977) at every churn — 17 measures a
+run, 0 hidden after C978 and C979 (34 measures). The ledger mode of the long runs' meter read the whole shell's cgroup:
+«CPU time 60 s of the whole run used (868.9 s)» for a `sleep` while the burners ran (the tests now count the run's own
+processes; the API's unit is its own cgroup). After the four: **3/5 clean** under the writer and 16 burners; left: once
+the flood at 953.9 MB (the guard's 2 ms look starved; the stop came, exit 95), once test_cpu_limit (reason not read).
+Not measured: the same on the reference machine with other agents' suites (the original condition), a priority for
+the guard's thread.
+
+## M452 — C913: the command line's options beside the desktop's actions (4 December 2026)
+Against docs/local/PRED_C913.md (04c6e5f9), frozen before the change ran on any question: the scratch store s3 of M431,
+aurora-models (Qwen3-Embedding-0.6B, bge-reranker-v2-m3), kno_actions.search flat, k 8, installed_here; right = a
+shown result of the question's program whose text or command names the label's option.
+
+| # | predicted | measured |
+|---|---|---|
+| Q0 | the old code 5/10, the same five | ✅ 5/10: ls -S, tar -z, find -mtime, rsync --delete, df -h |
+| Q1 | with the change ≥ 7/10 (expected 8) | ✅ **7/10**: + cp -r, + du -s; grep -r (Kate and Dolphin keep 6 places), curl -L, tar -C (Ark's) still out |
+| Q2 | desktop questions losing a result of their own program ≤ 6 of 80 | ❌ **54/80** (28 lose two, 20 one, 6 three or four) — the 7th and 8th places; C985 |
+| Q3 | A2 unchanged for a judge | not measured (no judge run) |
+| Q4 | a terminal request keeps 4 places (unit test) | ✅ test_c913_cli_places (3) |
+
+Read: two places of the eight for the command line bring the right option for 7 of 10 command-line questions, at the
+price of the desktop's last two places in most desktop questions; whether those were right answers needs the judge (C985).
+
+## M453 — C948 and C958: the watcher of root's venv, the other language's leftovers (4 December 2026)
+A venv built by plg_rootvenv_build from an invented .venv (test_c948_venv_watch): `import fakelib, unused, json` prints
+exactly one line, «aurora-venv-fallback: unused» (fakelib is root's copy, json the standard library); the import itself
+unchanged. Recorded per plugin and named on the health line; the next build copied «unused» into that plugin's
+libraries. The Android app: 70 strings in values-en with the same keys and placeholders as values/ (the APK not built:
+`sudo aurora-root app build`, the owner's). Not measured: a real plugin on the real root venv (it needs the owner's
+signature and the API's restart), a phone set to English.

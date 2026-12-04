@@ -76,13 +76,20 @@ def _key(k: str) -> str:
     return site(k) if k.lower().startswith(("http://", "https://")) else k
 
 
+def _lkey(k: str) -> str:
+    """C982 (C958): the key with the reader's language — a verdict's reasons are words, kept a day: the first reader's
+    language was everyone's until the next day."""
+    from .sys_lang import reader
+    return f"{_key(k)}|{reader()}"
+
+
 def _cache_file(cfg) -> Path:
     return cfg.path("AURORA_STATUS_DIR") / "linkcheck.json"
 
 
 def _cached(cfg, url: str) -> dict | None:
     try:
-        d = json.loads(_cache_file(cfg).read_text(encoding="utf-8")).get(_key(url))
+        d = json.loads(_cache_file(cfg).read_text(encoding="utf-8")).get(_lkey(url))
     except (OSError, ValueError):
         return None
     link = _key(url) != url or url.lower().startswith(("http://", "https://"))
@@ -108,7 +115,7 @@ def _write(cfg, url: str, verdict: dict) -> None:
             d = {}
         now = time.time()
         d = {k: v for k, v in d.items() if now - v.get("at", 0) < KEEP_S and k == _key(k)}   # C734: whole links dropped
-        d[_key(url)] = verdict
+        d[_lkey(url)] = verdict
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")

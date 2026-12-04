@@ -59,7 +59,7 @@ export default {
       ...items.map((i) => {
         const row = el("div", "ev");
         row.append(el("span", `pill ${i.level === "ok" ? "ok" : i.level === "warn" ? "warn" : "bad"}`, t(`status.level.${i.level}`)),
-          el("strong", "", i.name), el("span", "", i.text));
+          el("strong", "", i.label || i.name), el("span", "", i.text));
         if (i.detail) row.append(el("span", "muted", i.detail));
         return row;
       }), health && el("div", "muted", t("status.checked", { at: clock(health.checked) })));

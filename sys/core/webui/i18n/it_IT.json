@@ -1,4 +1,5 @@
 {
+ "ui.lang": "Lingua",
  "login.hint": "Inserisci la chiave di Aurora (AURORA_API_KEY nel file .env). Serve una volta sola: questo dispositivo verrà registrato.",
  "login.key": "Chiave",
  "login.enter": "Entra",
@@ -3579,6 +3580,12 @@
  "prj.sim_bad": "Il file non si può usare: {m}",
  "prj.sim_reset": "↺ Valori iniziali",
  "prj.sim_copy": "📋 Copia i valori",
+ "prj.sim_err_parse": "formula non capita a «{at}»",
+ "prj.sim_err_expected": "manca «{op}» in {src}",
+ "prj.sim_err_short": "la formula finisce troppo presto: {src}",
+ "prj.sim_err_func": "funzione sconosciuta {name}",
+ "prj.sim_err_name": "nome sconosciuto {name}",
+ "prj.sim_err_place": "«{op}» fuori posto in {src}",
  "prj.sim_copied": "✅ Copiati",
  "prj.sim_notes": "📝 Cosa il modello non considera",
  "nav.phoneapp": "App per il telefono",

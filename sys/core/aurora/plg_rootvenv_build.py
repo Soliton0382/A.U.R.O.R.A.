@@ -12,7 +12,8 @@ build(source, prefix, files, plugins)
        differs: that distribution is not copied, and the plugins needing it keep the .venv); compiled caches never;
     4. the manifest (aurora-venv.json): Python, source, every file's SHA-256, each plugin's distributions and what is
        missing; a .pth naming the .venv's site-packages after root's copies (a library imported in a way the parsing
-       cannot see is found there, as today, never a plugin broken);
+       cannot see is found there, as today, never a plugin broken) and a watcher that says so on the plugin's stderr
+       (C948: plg_rootvenv.heard records it; the next build adds those modules, plan's `seen`);
     5. everything root's, 0755/0644, then moved into place in one rename (the old one set aside, then removed).
 No network, no pip, nothing of the .venv run: only files read and written. after_sign() is what aurora-root calls: it
 never fails the signature — a venv not built is said, and the plugins keep the .venv (the health page names them).
@@ -94,18 +95,22 @@ def _copy_dist(d: C.Dist, site: Path, dst_site: Path) -> tuple[dict[str, str], i
     return out, total, ""
 
 
-def plan(files: dict[str, bytes], plugins: dict[str, dict], table: dict[str, C.Dist]) -> dict[str, dict]:
-    """Each plugin's distributions (normalised names) and the import names nothing installed provides."""
+def plan(files: dict[str, bytes], plugins: dict[str, dict], table: dict[str, C.Dist],
+         seen: dict[str, list] | None = None) -> dict[str, dict]:
+    """Each plugin's distributions (normalised names) and the import names nothing installed provides; `seen`: the
+    modules each plugin took from the .venv while running (C948, plg_rootvenv.RECORD), added to what the parse found."""
     out, memo = {}, {}
     for name, manifest in sorted(plugins.items()):
         entries, roots = C.plugin_entries(name, manifest, files)
         names, _n = C.modules(files, entries, roots, memo)
+        names = set(names) | {str(m) for m in (seen or {}).get(name) or [] if str(m).isidentifier()}
         want, unknown = C.needed(names, table)
         out[name] = {"dists": sorted(want), "unknown": sorted(unknown)}
     return out
 
 
-def build(source: Path, prefix: Path, files: dict[str, bytes], plugins: dict[str, dict], log=print) -> dict:
+def build(source: Path, prefix: Path, files: dict[str, bytes], plugins: dict[str, dict], log=print,
+          seen: dict[str, list] | None = None) -> dict:
     """Root's venv at `prefix` from the owner's .venv at `source`; {"ok": False, "why": …} and nothing changed when it
     is refused."""
     t0 = time.time()
@@ -123,7 +128,7 @@ def build(source: Path, prefix: Path, files: dict[str, bytes], plugins: dict[str
     if not site.is_dir():
         return {"ok": False, "why": f"no site-packages in {source}"}
     table = C.dists(site)
-    want = plan(files, plugins, table)
+    want = plan(files, plugins, table, seen)
     new = prefix.with_name(prefix.name + ".new")
     if new.exists():
         shutil.rmtree(new)
@@ -140,7 +145,9 @@ def build(source: Path, prefix: Path, files: dict[str, bytes], plugins: dict[str
             continue
         dists[key] = {"name": d.name, "version": d.version, "files": copied}
         size += nbytes
-    (dst_site / plg_rootvenv.FALLBACK_PTH).write_text(f"{site}\n", encoding="utf-8")
+    # C948: the watcher beside it reports a module found in the .venv at run time (plg_rootvenv.heard records it)
+    (dst_site / f"{plg_rootvenv.WATCH}.py").write_text(plg_rootvenv.watcher(site), encoding="utf-8")
+    (dst_site / plg_rootvenv.FALLBACK_PTH).write_text(f"{site}\nimport {plg_rootvenv.WATCH}\n", encoding="utf-8")
     manifest = {"format": 1, "python": sys.version.split()[0], "source": str(source), "built": int(time.time()),
                 "dists": dists, "refused": refused,
                 "plugins": {n: {"dists": w["dists"], "missing": [d for d in w["dists"] if d not in dists],
@@ -185,8 +192,14 @@ def signed_plugins(snap: dict[str, bytes]) -> dict[str, dict]:
 def after_sign(repo: Path, snap: dict[str, bytes], prefix: Path | None = None) -> bool:
     """aurora-root sign's last step: build, and say it in one line. Never raises: the signature stands either way."""
     prefix = plg_rootvenv.PREFIX if prefix is None else prefix
+    try:                                              # C948: what the plugins took from the .venv while running
+        raw = _read_regular(Path(repo) / "sys" / "logs" / "plugins" / plg_rootvenv.RECORD)   # never through a link
+        seen = json.loads(raw) if raw else {}
+        seen = seen if isinstance(seen, dict) else {}
+    except (OSError, ValueError):
+        seen = {}
     try:
-        r = build(Path(repo) / ".venv", prefix, snap, signed_plugins(snap))
+        r = build(Path(repo) / ".venv", prefix, snap, signed_plugins(snap), seen=seen)
     except Exception as e:                            # noqa: BLE001 — the signature is done; the plugins keep the .venv
         print(f"  (venv di root dei plugin non costruita: {type(e).__name__}: {e}; i plugin usano la .venv)")
         return False

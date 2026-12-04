@@ -43,6 +43,8 @@ JOIN_FAILED = 96                 # the cage's cgroup could not be joined (the sa
 EVERY_S = 0.002                  # the disk guard's look (a statvfs: microseconds)
 FLOOR_EVERY_S = 0.05             # with the floor only (the terminal, the package): far from it, a slower look
 CONFIRM_S = 0.25                 # at most four exact measures a second when the cheap trigger keeps firing
+GAP_X = 10                       # C977: sooner when a measure is cheap — at most a tenth of the time spent measuring
+GAP_MIN_S = 0.01
 PREFIX = "cage-"
 try:
     RAM_MB = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // MB
@@ -117,6 +119,8 @@ class Guard:
         self.floor = min(floor_bytes(st.f_blocks * st.f_frsize), free // 2)
         self.ifloor = min(st.f_files // 100, st.f_favail // 2) if st.f_files else 0
         self.ref, self.left, self.last = free, self.budget - max(0, int(grown0)), 0.0
+        self.prev, self.fell = free, 0           # C977: the free space's falls summed, its rises never subtracted
+        self.cost = 0.0                          # C977: how long the last exact measure took
         self.base = base if base is not None or not (self.budget and measure) else self._size(measure())[0]
         self.grown = max(0, int(grown0))
         self.clean = (free, self.grown)          # C700: (free, grown) at the last measure without hidden files
@@ -133,12 +137,16 @@ class Guard:
                     "a command may not take (C688)")
         if self.ifloor and st.f_favail < self.ifloor:
             return f"stopped: the machine's disk has {st.f_favail} free inodes, under the floor of {self.ifloor} (C688)"
-        if not self.budget or self.ref - free <= self.left:
+        # C977: another writer freeing space on the same disk at the same time (a test suite, a cache) masked a fast
+        # writer in `ref - free` (953.9 MB on a budget of 20); the falls between two looks are summed instead
+        self.fell += max(0, self.prev - free)
+        self.prev = free
+        if not self.budget or self.fell <= self.left:
             return ""
         now = time.monotonic()
-        if now - self.last < CONFIRM_S:
-            return ""
-        self.last = now
+        if now - self.last < min(CONFIRM_S, max(GAP_MIN_S, GAP_X * self.cost)):
+            return ""                                  # C977: others' writes keep it measuring; a fast writer then
+        self.last = now                                # waited out a fixed 0.25 s gap (953.9 MB on a budget of 20)
         thaw = self.hold() if self.hold else None      # frozen while it is measured: no writes meanwhile
         try:                                           # O1: thawed whatever happens, unless it is stopped now
             try:
@@ -160,9 +168,10 @@ class Guard:
             if grown > self.budget:
                 thaw = None
                 return f"stopped: the project grew by {grown / MB:.1f} MB > {self.budget // MB} MB{note} (C688, C700)"
-            self.ref, self.left = free, self.budget - grown
+            self.ref, self.left, self.fell = free, self.budget - grown, 0
             return ""
         finally:
+            self.cost = time.monotonic() - now
             if thaw:
                 thaw()
 

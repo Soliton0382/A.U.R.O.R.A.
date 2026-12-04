@@ -12,6 +12,9 @@ python(cfg, name, manifest)  the interpreter for «{python}»: root's venv, or t
                              anything missing, changed or unreadable is a fallback, never an error.
 owner_prefix()               the owner's .venv even inside a plugin on root's venv (prj_run binds it in its cage).
 health_line(cfg)             «plugin: venv» on the health page: ok, or yellow naming the plugins on the .venv and why.
+heard(path, line)            C948: plg_host's stderr pump; a module a plugin on root's venv took from the .venv at run
+                             time (root's watcher said it) recorded per plugin, named on the health line, kept for
+                             the next signature (RECORD beside the plugins' logs).
 
 Not on root's venv by design: the plugins Aurora made (their code is the services' account's anyway), and OWNER_VENV —
 the plugins whose tools run pip, a project's environment or the tests on Aurora's own environment. The ports (Mac,
@@ -39,6 +42,57 @@ _lock = threading.Lock()
 _hashed: dict[str, tuple] = {}                # file -> the stat it had when its SHA-256 matched the manifest
 _manifest: dict = {"key": None, "data": None}
 _why: dict[str, str] = {}                     # plugin -> why it last started on the .venv ("" on root's venv)
+WATCH = "aurora_venv_watch"                   # C948: root's venv's own module, named in the .pth after the fallback
+WATCH_MARK = "aurora-venv-fallback:"          # its line on a plugin's stderr: a module found in the .venv at run time
+RECORD = "venv_fallback.json"                 # beside the plugins' stderr logs: what the next signature adds
+_fallback: dict[str, set[str]] = {}           # plugin -> the modules it took from the .venv since the API started
+
+
+def heard(path: Path, line: str) -> str:
+    """plg_host's stderr pump, for each line of a plugin's (its log `<name>.stderr.log`): the watcher's line recorded
+    for that plugin and kept in RECORD (C948); the line itself goes on to the log unchanged."""
+    if not line.startswith(WATCH_MARK):
+        return line
+    name, mod = Path(path).name.removesuffix(".stderr.log"), line[len(WATCH_MARK):].strip()
+    if not mod.isidentifier():
+        return line
+    with _lock:
+        if mod in _fallback.setdefault(name, set()):
+            return line
+        _fallback[name].add(mod)
+        f = Path(path).with_name(RECORD)
+        try:
+            old = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+            old = old if isinstance(old, dict) else {}
+        except (OSError, ValueError):
+            old = {}
+        for n, mods in _fallback.items():
+            old[n] = sorted(set(old.get(n) or []) | mods)
+        try:
+            f.write_text(json.dumps(old, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return line
+
+
+def watcher(fallback_site: Path) -> str:
+    """The module root's venv carries beside the .pth: it reports, once per module, a top-level import found in the
+    owner's .venv behind root's copies (never changes what is imported: it only looks)."""
+    return (f'"""C948: a module root\'s venv lacks, found in the owner\'s .venv behind it: one line on stderr."""\n'
+            "import sys\nfrom importlib.machinery import PathFinder\n\n"
+            f"FALLBACK = {str(fallback_site).rstrip('/') + '/'!r}\nMARK = {WATCH_MARK!r}\n\n\n"
+            "class _Watch:\n    seen = set()\n\n    @classmethod\n"
+            "    def find_spec(cls, name, path=None, target=None):\n"
+            "        if path is None and name not in cls.seen:\n"
+            "            cls.seen.add(name)\n"
+            "            spec = PathFinder.find_spec(name, None, target)\n"
+            "            where = [getattr(spec, 'origin', None) or '', *(getattr(spec, 'submodule_search_locations', None) or [])]\n"
+            "            where = [str(w) for w in where if w]\n"
+            "            # only what root's venv lacks: a namespace package split between the two is not a miss (C986)\n"
+            "            if where and all(w.startswith(FALLBACK) for w in where):\n"
+            "                print(MARK, name, file=sys.stderr, flush=True)\n"
+            "        return None\n\n\n"
+            "sys.meta_path.insert(0, _Watch)\n")
 
 
 def _root_only(p: Path, kind=stat.S_ISDIR) -> bool:
@@ -200,6 +254,13 @@ def health_line(cfg, launcher: Path | None = None, prefix: Path | None = None) -
         if why:
             fallen[name] = why
     keep = ", ".join(sorted(OWNER_VENV))
+    with _lock:                                       # C948: what a plugin on root's venv took from the .venv
+        late = {n: sorted(m) for n, m in _fallback.items() if m and n not in fallen}
+    if late:
+        said = "; ".join(f"{n}: {', '.join(m[:4])}" for n, m in list(late.items())[:5])
+        return ("warn", _t(f"{len(late)} plugin hanno preso librerie dalla .venv mentre giravano — {said}",
+                           f"{len(late)} plugins took libraries from the .venv while running — {said}"),
+                "sudo aurora-root sign: the next venv includes them (C948)")
     if not fallen:
         return ("ok", _t(f"{len(names)} plugin firmati sulla venv di root; sulla .venv per scelta: {keep} e quelli di "
                          "Aurora", f"{len(names)} signed plugins on root's venv; on the .venv by design: {keep} and "

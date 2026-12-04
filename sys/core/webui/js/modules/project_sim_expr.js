@@ -4,6 +4,9 @@
 // CSP forbids it, and a project's file must never run code). Numbers, names, + − * / ^ (power, right to left), unary
 // minus, one comparison (< <= > >=, giving 1 or 0), and the functions the server allows (prj_sim.FUNCS);
 // if(c, a, b) picks a when c is not 0. compile(text) gives a function of the scope (name → number).
+import { t } from "../i18n.js";
+
+// C983 (C958): the formula's errors in the reader's language (they reach the page through project_sim)
 const FUNCS = {
   sqrt: Math.sqrt, abs: Math.abs, min: Math.min, max: Math.max, sin: Math.sin, cos: Math.cos, tan: Math.tan,
   asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2, exp: Math.exp, log: Math.log,
@@ -20,7 +23,7 @@ function tokens(src) {
     const at = rx.lastIndex;
     if (!(m = rx.exec(src))) {
       if (/^\s*$/.test(src.slice(at))) break;
-      throw new Error(`formula not understood at «${src.slice(at, at + 8)}»`);
+      throw new Error(t("prj.sim_err_parse", { at: src.slice(at, at + 8) }));
     }
     out.push(m[1] !== undefined ? { n: parseFloat(m[1]) } : m[2] !== undefined ? { id: m[2] } : { op: m[3] });
   }
@@ -31,7 +34,7 @@ export function compile(src) {
   const ts = tokens(String(src));
   let i = 0;
   const peek = (op) => ts[i] && ts[i].op === op;
-  const take = (op) => { if (!peek(op)) throw new Error(`«${op}» expected in ${src}`); i++; };
+  const take = (op) => { if (!peek(op)) throw new Error(t("prj.sim_err_expected", { op, src })); i++; };
   const cmp = () => {
     const a = sum();
     for (const op of ["<=", ">=", "<", ">"]) {
@@ -71,13 +74,13 @@ export function compile(src) {
   };
   const atom = () => {
     const tk = ts[i++];
-    if (!tk) throw new Error(`formula ends too soon: ${src}`);
+    if (!tk) throw new Error(t("prj.sim_err_short", { src }));
     if (tk.n !== undefined) return () => tk.n;
     if (tk.op === "(") { const a = cmp(); take(")"); return a; }
     if (tk.id !== undefined) {
       if (peek("(")) {
         const f = FUNCS[tk.id];
-        if (!f) throw new Error(`unknown function ${tk.id}`);
+        if (!f) throw new Error(t("prj.sim_err_func", { name: tk.id }));
         i++;
         const args = [];
         if (!peek(")")) { args.push(cmp()); while (peek(",")) { i++; args.push(cmp()); } }
@@ -87,14 +90,14 @@ export function compile(src) {
       const id = tk.id;
       return (s) => {
         const v = id in s ? s[id] : CONSTS[id];
-        if (v === undefined) throw new Error(`unknown name ${id}`);
+        if (v === undefined) throw new Error(t("prj.sim_err_name", { name: id }));
         return v;
       };
     }
-    throw new Error(`«${tk.op}» out of place in ${src}`);
+    throw new Error(t("prj.sim_err_place", { op: tk.op, src }));
   };
   const f = cmp();
-  if (i < ts.length) throw new Error(`«${ts[i].op ?? ts[i].id ?? ts[i].n}» out of place in ${src}`);
+  if (i < ts.length) throw new Error(t("prj.sim_err_place", { op: ts[i].op ?? ts[i].id ?? ts[i].n, src }));
   return f;
 }
 

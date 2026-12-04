@@ -15,11 +15,13 @@ export async function load(code) {
   apply(document);
 }
 
-// Static labels: data-i18n (text), data-i18n-placeholder, data-i18n-title.
+// Static labels: data-i18n (text), data-i18n-placeholder, data-i18n-title, data-i18n-aria.
 export function apply(root) {
   root.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = t(e.dataset.i18n); });
   root.querySelectorAll("[data-i18n-placeholder]").forEach((e) => { e.placeholder = t(e.dataset.i18nPlaceholder); });
   root.querySelectorAll("[data-i18n-title]").forEach((e) => { e.title = t(e.dataset.i18nTitle); });
+  // C984 (C958): a label only a screen reader says, in the reader's language too
+  root.querySelectorAll("[data-i18n-aria]").forEach((e) => { e.setAttribute("aria-label", t(e.dataset.i18nAria)); });
 }
 
 export function extend(strings) {

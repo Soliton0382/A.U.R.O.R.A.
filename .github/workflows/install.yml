@@ -174,3 +174,15 @@ jobs:
           tail -n 60 install-mac.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | split -l 12 - part.
           for f in part.*; do [ -f "$f" ] && echo "::notice title=install-mac.log ($f)::$(sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g' "$f")"; done
           [ -f install-mac.log ] || echo "::notice title=install-mac.log::missing: install.sh stopped before writing it"
+      - name: The agents' own logs as public notices (why a service did not answer its health check)
+        if: failure()
+        run: |
+          # C974: v0.3.92 «FAIL aurora-api (active)» and nothing readable without a login: each agent's own words
+          n=0
+          for u in api models https sentinel; do
+            for f in ~/Aurora/sys/logs/$u/launchd.err.log ~/Aurora/sys/logs/$u/$u.log; do
+              [ -s "$f" ] && [ "$n" -lt 10 ] || continue
+              n=$((n + 1))
+              echo "::notice title=$u/$(basename "$f")::$(tail -n 12 "$f" | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g')"
+            done
+          done

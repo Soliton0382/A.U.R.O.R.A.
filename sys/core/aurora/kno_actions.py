@@ -229,12 +229,45 @@ def search(query: str, embedder, reranker, cfg: sys_config.Config | None = None,
     order = [i for i in np.argsort(-dense) if (installed is None or any(installed(p) for p in of(i)))
              and (programs is None or rows[i].extra.get("level") == "procedura" or programs & set(of(i)))]
     order = order[:candidates]
-    if not order:
+    # C913 (PRED_C913): the command line's options, a pool of their own beside the desktop's (the router's program
+    # filter does not apply): «copia una cartella con tutto» is also `cp -r`, which lost every place to Dolphin's
+    cli = [i for i in np.argsort(-dense) if _cli(rows[i]) and i not in order
+           and (installed is None or any(installed(p) for p in of(i)))][:CLI_POOL]
+    if not order and not cli:
         return []
-    scores = reranker.score([(query, rows[i].text) for i in order])
-    ranked = sorted(zip(order, scores), key=lambda x: -float(x[1]))[:k]
+    scores = reranker.score([(query, rows[i].text) for i in order + cli])
+    ranked = sorted(zip(order + cli, scores), key=lambda x: -float(x[1]))
+    shown = ranked[:k]
+    lack = min(_cli_places(query, rows), k) - sum(_cli(rows[i]) for i, _ in shown)
+    if lack > 0:                                      # the best options take the last places, in the reranker's order
+        extra = [r for r in ranked[k:] if _cli(rows[r[0]])][:lack]
+        gui = [r for r in shown if not _cli(rows[r[0]])]
+        shown = sorted([r for r in shown if _cli(rows[r[0]])] + gui[:len(gui) - len(extra)] + extra,
+                       key=lambda x: -float(x[1]))
     return [{"text": rows[i].text, "score": round(float(s), 3), "dense": round(float(dense[i]), 3), **rows[i].extra}
-            for i, s in ranked]
+            for i, s in shown]
+
+
+CLI_POOL = 10                     # C913: the command-line options looked at besides the 30 candidates
+CLI_KEEP = 2                      # places kept for them among the shown when the request names no program
+CLI_TERMINAL = 4                  # ... and when it is phrased for a terminal
+TERMINAL = re.compile(r"(?i)\b(terminale|riga di comando|linea di comando|comando|comandi|shell|bash|script|"
+                      r"command line|command|terminal)\b|\s--?[a-z]\w*|\|")
+
+
+def _cli_places(query: str, rows) -> int:
+    """C913: the places kept for the command line — 4 for a request phrased for a terminal, 2 when it names no desktop
+    program, none when it names one (its own actions answer it)."""
+    if TERMINAL.search(f" {query} "):
+        return CLI_TERMINAL
+    words = set(re.findall(r"[\w.+-]+", query.lower()))
+    named = {str(r.extra.get("program") or "").lower() for r in rows if not _cli(r)} & words
+    return 0 if named else CLI_KEEP
+
+
+def _cli(row) -> bool:
+    src = row.extra.get("source") or []
+    return any(x in ("help", "man") for x in (src if isinstance(src, list) else [src]))
 
 
 def answer(hits: list[dict], fit: list[int] | None = None) -> str:

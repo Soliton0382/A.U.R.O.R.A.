@@ -77,7 +77,7 @@ export function liveTab(box, imagingScale) {
   box.innerHTML = `<p class="muted" data-i18n="al.hint"></p>
     <section class="al-sec"><h3>📸 <span data-i18n="sh.title"></span></h3><div class="al-shoot"></div></section>
     <section class="al-sec"><h3>🧭 <span data-i18n="al.guide"></span></h3><div class="al-state"></div>
-      <div class="al-tiles"></div><canvas class="al-chart" aria-label="guiding"></canvas>
+      <div class="al-tiles"></div><canvas class="al-chart" aria-label="${t("al.guide")}"></canvas>
       <div class="al-legend"><span style="color:${RA}">━ RA</span> <span style="color:${DEC}">━ DEC</span></div>
       <h4>👁️ <span data-i18n="al.seen"></span></h4><ul class="al-seen"></ul>
       <details class="al-more"><summary>📋 <span data-i18n="al.events"></span></summary><div class="al-events"></div></details></section>

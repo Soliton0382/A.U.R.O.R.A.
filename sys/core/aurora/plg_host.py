@@ -29,7 +29,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import sys_config, sys_log
+from . import plg_rootvenv, sys_config, sys_log
 
 EFFECTS = ("read", "write_local", "external", "code_change")
 # the sealed stores a caged plugin may open with its own key (N64): its manifest asks for them in «seal_keys»
@@ -92,7 +92,7 @@ def _redacted_log(path: Path):
     def pump():
         with os.fdopen(r, "r", encoding="utf-8", errors="replace") as src, os.fdopen(fd, "a", encoding="utf-8") as out:
             for line in src:
-                out.write(_redact(line))
+                out.write(_redact(plg_rootvenv.heard(path, line)))   # C948: a .venv import said
                 out.flush()
     threading.Thread(target=pump, name=f"stderr-{path.stem}", daemon=True).start()
     return os.fdopen(w, "w", encoding="utf-8")

@@ -44,6 +44,10 @@ def proj(cfg):
 
 @pytest.fixture(autouse=True)
 def _fast(monkeypatch):
+    # C915: the run's own processes only — the ledger reads this shell's whole cgroup, where another suite's or a
+    # burner's CPU stopped a `sleep` for «CPU time 60 s of the whole run used (868.9 s)»; test_longrun_meter has it
+    from aurora import prj_longrun_meter
+    monkeypatch.setattr(prj_longrun_meter, "own", lambda: None)
     monkeypatch.setattr(R, "POLL_S", 0.1)
     monkeypatch.setattr(R, "DISK_EVERY_S", 0.2)
     monkeypatch.setattr(R, "SAVE_EVERY_S", 0.2)
@@ -143,7 +147,7 @@ def test_a_run_cut_by_a_restart_is_resumed_from_its_checkpoint(cfg, proj, monkey
     monkeypatch.undo()
     assert rid in R.sweep(cfg, "lungo")
     st = wait(cfg, rid)
-    assert st["status"] == "ended" and st["attempts"] == 2 and st["used_s"] >= 12.0
+    assert st["status"] == "ended" and st["attempts"] == 2 and st["used_s"] >= 12.0, st.get("why")
     assert (proj / "checkpoints" / rid / "count").read_text().strip() == "2"
     assert (proj / "done.txt").read_text().strip() == "resumed"
 

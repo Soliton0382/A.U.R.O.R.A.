@@ -17,6 +17,8 @@ import pytest
 from aurora import plg_host, plg_rootvenv, plg_rootvenv_build as B, plg_venv_closure as C, sys_health
 
 PYV = f"python{sys.version_info[0]}.{sys.version_info[1]}"
+# where the venv's interpreter really lives (C975: GitHub's runner keeps it in its tool cache, not under /usr)
+INTERPRETER = (Path(sys.base_prefix).resolve(), Path(os.path.realpath(sys.executable)), Path("/usr"))
 # root's venv is aurora-root's, a Linux installation's: a port has none (its layout, Scripts/ and Lib/, never built)
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="root's venv: Linux only")
 
@@ -63,7 +65,8 @@ PLUGINS = {"p": {"name": "p", "command": ["{python}", "server.py"]}, "q": {"name
 
 
 def _as_root(monkeypatch, *roots: Path) -> None:
-    """os.lstat/os.stat in plg_rootvenv see uid 0 under the given folders (the files are the test's own)."""
+    """os.lstat/os.stat in plg_rootvenv see root's alone under the given folders: uid 0 and no group or world write
+    (the files are the test's own; C975: a runner's interpreter is 0775 and its user's, root's on an installation)."""
     real_l, real_s = os.lstat, os.stat
 
     class St:
@@ -71,7 +74,9 @@ def _as_root(monkeypatch, *roots: Path) -> None:
             self._st = st
 
         def __getattr__(self, k):
-            return 0 if k == "st_uid" else getattr(self._st, k)
+            if k == "st_uid":
+                return 0
+            return self._st.st_mode & ~0o022 if k == "st_mode" else getattr(self._st, k)
 
     def wrap(f):
         return lambda p, *a, **k: St(f(p, *a, **k)) if any(str(p).startswith(str(r)) for r in roots) else f(p, *a, **k)
@@ -101,7 +106,7 @@ def test_build_copies_only_what_is_needed_checked(source, tmp_path):
     data = (site / "fakelib/__init__.py").read_bytes()
     assert m["dists"]["fakelib"]["files"]["fakelib/__init__.py"] == hashlib.sha256(data).hexdigest()
     assert not (site / "unused.py").exists() and (prefix / "bin" / "python3").exists()
-    assert (site / plg_rootvenv.FALLBACK_PTH).read_text().strip() == str(source / "lib" / PYV / "site-packages")
+    assert (site / plg_rootvenv.FALLBACK_PTH).read_text().splitlines()[0] == str(source / "lib" / PYV / "site-packages")
     assert not any(os.lstat(p).st_mode & 0o022 for p in prefix.rglob("*") if not p.is_symlink())
     out = subprocess.run([str(prefix / "bin" / "python3"), "-I", "-c", "import fakelib, unused; print(fakelib.__file__, "
                           "unused.__file__)"], capture_output=True, text=True, timeout=60)
@@ -129,7 +134,7 @@ def test_check_per_plugin(source, tmp_path, monkeypatch):
     prefix = tmp_path / "lib" / "aurora-venv"
     B.build(source, prefix, FILES, PLUGINS)
     assert "missing" in plg_rootvenv.check("p", prefix)                  # the test's own files: not root's
-    _as_root(monkeypatch, prefix, Path(sys.base_prefix).resolve(), Path("/usr"))
+    _as_root(monkeypatch, prefix, *INTERPRETER)
     assert plg_rootvenv.check("p", prefix) == "" and plg_rootvenv.check("q", prefix) == ""
     assert "not in root's venv" in plg_rootvenv.check("new", prefix)
     f = prefix / "lib" / PYV / "site-packages" / "fakelib" / "__init__.py"
@@ -158,7 +163,7 @@ def test_plg_host_chooses_root_s_venv_or_falls_back(cfg, source, tmp_path, monke
     monkeypatch.setattr(plg_rootvenv.sys, "platform", "linux")
     assert _host_params(cfg).command == sys.executable                   # not root's: the .venv, the reason kept
     assert "not root's" in plg_rootvenv._why["p"] or "missing" in plg_rootvenv._why["p"]
-    _as_root(monkeypatch, prefix, Path(sys.base_prefix).resolve(), Path("/usr"))
+    _as_root(monkeypatch, prefix, *INTERPRETER)
     assert _host_params(cfg).command == str(prefix / "bin" / "python3") and plg_rootvenv._why["p"] == ""
     assert _host_params(cfg, "new").command == sys.executable            # signed after the build: the .venv
     forged = {"name": "p", "command": ["{python}", "x.py"], "forged": True}
@@ -194,7 +199,7 @@ def test_health_line(cfg, source, tmp_path, monkeypatch):
     level, text, fix = plg_rootvenv.health_line(cfg, launcher, prefix)
     assert level == "warn" and "p:" in text and "sign" in fix                         # no venv yet: each plugin named
     B.build(source, prefix, FILES, PLUGINS)
-    _as_root(monkeypatch, prefix, Path(sys.base_prefix).resolve(), Path("/usr"))
+    _as_root(monkeypatch, prefix, *INTERPRETER)
     assert plg_rootvenv.health_line(cfg, launcher, prefix)[0] == "ok"
     cfg.values[plg_rootvenv.SETTING] = False
     assert plg_rootvenv.health_line(cfg, launcher, prefix)[0] == "warn"

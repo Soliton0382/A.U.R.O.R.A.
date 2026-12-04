@@ -195,6 +195,16 @@ def _tables(pid: int, unread: set) -> list[tuple[str, int]]:
     return out
 
 
+def _zombie(pid: int) -> bool:
+    """C979: a process that has ended and waits for its parent (Z, X): its files and memory are released already, and
+    its /proc/<pid>/fd answers EACCES — measured: bwrap's ended child, counted as a hidden holder at every look."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as fh:
+            return fh.read().rpartition(")")[2].split()[0] in ("Z", "X")
+    except (OSError, IndexError):
+        return False
+
+
 def held(pids, root=None) -> tuple[int, int]:
     """(bytes, hidden) of the files the run deleted but still holds — they take the disk and no folder lists them.
     C662: those it holds open (/proc/<pid>/fd: their size read). C700: those it holds mapped with the descriptor
@@ -216,7 +226,8 @@ def held(pids, root=None) -> tuple[int, int]:
             except FileNotFoundError:                    # gone meanwhile: nothing it holds
                 continue
             except OSError:                              # C710: unreadable (made non-dumpable): what it holds unseen
-                unread.add(tid)
+                if not _zombie(tid):                     # C979: an ended one holds nothing
+                    unread.add(tid)
                 continue
             for fd in fds:
                 try:

@@ -17,7 +17,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 
-from desk.bench import a11y, bench as benchmod, guard, lib_mode  # noqa: E402
+from desk.bench import bench as benchmod, guard, lib_mode  # noqa: E402
+
+try:                   # C976: AT-SPI (gi) only where a desktop is driven; real mode refuses before it is needed
+    from desk.bench import a11y  # noqa: E402
+    A11Y_MISSING: Exception | None = None
+except (ImportError, ValueError) as _e:       # no gi, or no Atspi typelib, on this Python
+    A11Y_MISSING = _e
+
+    class _NoA11y:
+        def __getattr__(self, name):              # the first use says why, as the import would have
+            raise A11Y_MISSING
+    a11y = _NoA11y()
 
 LOCALES = {"it": "it_IT.UTF-8", "en": "C.UTF-8"}
 KEYS = {}              # input by real keys (portal + libei, ei_input.py) when a job asks for it: {"kb": Keyboard}
@@ -470,6 +481,8 @@ def main() -> int:
             return 3
         from desk.bench import lib_real
         return lib_real.main(sys.modules[__name__], a, jobs)
+    if A11Y_MISSING is not None:
+        raise A11Y_MISSING
     if a.inside:
         return inner(a)
     desc = benchmod.prepare(Path(a.scratch))

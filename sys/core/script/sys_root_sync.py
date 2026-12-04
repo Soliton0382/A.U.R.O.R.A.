@@ -30,13 +30,50 @@ def _own(path: Path, mode: int) -> None:
     os.chmod(path, mode)
 
 
+def _out(cmd: list[str]) -> str | None:
+    """A command's output, or None when the program is not on this system or fails (C973: no `ip` on a Mac)."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def own_addresses() -> set[str]:
+    """This machine's IPv4 addresses: psutil (every system), else Linux's `ip`, else `ifconfig` (macOS, BSD)."""
+    try:
+        import psutil
+        import socket
+        return {a.address for addrs in psutil.net_if_addrs().values() for a in addrs if a.family == socket.AF_INET}
+    except Exception:                                    # noqa: BLE001 — no psutil here: the system's own programs
+        pass
+    text = _out(["ip", "-4", "-o", "addr", "show"])
+    if text is not None:
+        return {line.split()[3].split("/")[0] for line in text.splitlines() if len(line.split()) > 3}
+    text = _out(["ifconfig"])
+    if text is not None:
+        return {w[w.index("inet") + 1] for w in (line.split() for line in text.splitlines())
+                if "inet" in w and w.index("inet") + 1 < len(w)}
+    print("  (this machine's addresses not read: neither psutil, `ip` nor `ifconfig` answered)")
+    return set()
+
+
+def gateways() -> set[str]:
+    """The default gateways: Linux's `ip route`, else `route -n get default` (macOS, BSD); none said aloud."""
+    text = _out(["ip", "-4", "route", "show", "default"])
+    if text is not None:
+        return {w[w.index("via") + 1] for w in (line.split() for line in text.splitlines())
+                if "via" in w and w.index("via") + 1 < len(w)}
+    text = _out(["route", "-n", "get", "default"])
+    if text is not None:
+        return {line.split(":", 1)[1].strip() for line in text.splitlines() if line.strip().startswith("gateway:")}
+    print("  (default gateway not read: neither `ip` nor `route` answered)")
+    return set()
+
+
 def never_list() -> list[str]:
     """The addresses never blocked: this machine's, the default gateways, the owner's protected ones and the firewall."""
-    out: set[str] = set()
-    r = subprocess.run(["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True)
-    out |= {line.split()[3].split("/")[0] for line in r.stdout.splitlines() if len(line.split()) > 3}
-    r = subprocess.run(["ip", "-4", "route", "show", "default"], capture_output=True, text=True)
-    out |= {w[w.index("via") + 1] for w in (line.split() for line in r.stdout.splitlines()) if "via" in w}
+    out: set[str] = own_addresses() | gateways()
     sys.path.insert(0, str(ROOT / "sys" / "core"))
     try:
         from aurora import sec_defence, sys_config

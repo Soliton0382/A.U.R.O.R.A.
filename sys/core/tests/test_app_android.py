@@ -150,3 +150,20 @@ def test_the_assistant_is_bound_only_by_the_system_and_opens_its_own_screen():
     assert "PhoneActions.run(this, action)" in call and "a.phoneResult(" in call       # N68: the call does the action
     audio = (ROOT / "android" / "java" / "org" / "aurora" / "app" / "CallAudio.java").read_text()
     assert '"phone".equals(type)' in audio and '"phone_result"' in audio
+
+
+def test_c980_english_strings_have_every_key_and_the_same_placeholders():
+    # C958/C980: the app was Italian only; values-en holds the English, key by key (Android picks it by the phone's
+    # language). The same keys, the same %N$ placeholders, no Italian left untranslated but the names that are such.
+    import xml.etree.ElementTree as ET
+
+    def strings(folder):
+        root = ET.parse(ROOT / "android" / "res" / folder / "strings.xml").getroot()
+        return {e.get("name"): e.text or "" for e in root.iter("string")}
+    it, en = strings("values"), strings("values-en")
+    assert set(en) == set(it) and len(it) > 60
+    ph = re.compile(r"%\d+\$[-0-9]*[sd]")
+    assert {k: sorted(ph.findall(v)) for k, v in en.items()} == {k: sorted(ph.findall(v)) for k, v in it.items()}
+    same = {k for k in it if it[k] == en[k]}
+    assert same <= {"app_name", "host_hint", "port_hint"}, same
+    assert all("'" not in v.replace("\\'", "") for v in en.values())     # aapt2 refuses an unescaped apostrophe
