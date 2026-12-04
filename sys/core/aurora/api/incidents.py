@@ -62,7 +62,7 @@ async def sentinel_incident(request: Request) -> dict:
         if g:                                             # refused already, from a proxy's node: counted (ROADMAP 103)
             told = sec_shared.group(cfg, g)
             if told:
-                note("sentinel", "shared.denied", {"title": f"☁️ {provider}: traffico già rifiutato", "text": told})
+                note("sentinel", "shared.denied", {"title": _t(f"☁️ {provider}: traffico già rifiutato", f"☁️ {provider}: traffic already refused"), "text": told})
             return {"skipped": "shared network, denied", "provider": provider}
     item = Incidents(cfg).add(incident)
     if item.get("merged"):                                # a repeat of an open incident: counted, not said again
@@ -111,7 +111,8 @@ async def sentinel_incident(request: Request) -> dict:
             r = sec_hostfw.block(cfg, item["source"], f"esca toccata (porta {item.get('detail', {}).get('port')})")
             Incidents(cfg).update(item["id"], hostfw="blocked" if r.get("ok") else f"not blocked: {r.get('why')}")
             if r.get("ok"):
-                note("security", "hostfw.block", {"title": f"🧱 {item['source']} bloccato sul computer di Aurora", "text": "esca toccata"})
+                note("security", "hostfw.block", {"title": _t(f"🧱 {item['source']} bloccato sul computer di Aurora", f"🧱 {item['source']} blocked on Aurora's computer"),
+                                                  "text": _t("esca toccata", "decoy touched")})
         threading.Thread(target=keep_out, name="hostfw", daemon=True).start()
     # a known device's routine needs no inquiry — but one of them reaching a threat feed's address does (M161: those
     # were never looked at, the device being known)
@@ -178,17 +179,17 @@ def defend(item: dict) -> None:
                                   "blocked on " + ", ".join(out["firewalls"]) + "; NOT on "
                                   + "; ".join(f"{k}: {v}" for k, v in out["failed"].items())[:300])
             if out.get("failed"):                         # C596: half done across the firewalls: told, never silent
-                note("security", "defence.failed", {"title": f"⚠️ {item['source']} bloccato solo su una parte dei firewall",
+                note("security", "defence.failed", {"title": _t(f"⚠️ {item['source']} bloccato solo su una parte dei firewall", f"⚠️ {item['source']} blocked on some of the firewalls only"),
                                                     "text": "; ".join(out["failed"])[:180]})
             from aurora import sec_autopilot
             if sec_autopilot.on(cfg):                     # 🤖 said once a day with the others (digest)
                 sec_autopilot.settle(item["id"], cfg, "blocked")
                 return
-            note("security", "defence.block", {"title": f"🛡️ {item['source']} bloccato da Aurora",
+            note("security", "defence.block", {"title": _t(f"🛡️ {item['source']} bloccato da Aurora", f"🛡️ {item['source']} blocked by Aurora"),
                                                "text": f"{item['kind']} · {item['severity']} · {cfg['AURORA_DEFENCE_HOURS']} h"})
         except sec_fwapi.FirewallAPIError as e:
             Incidents(cfg).update(item["id"], defence=f"failed: {e}")
-            note("security", "defence.failed", {"title": f"⚠️ {item['source']} non bloccato", "text": str(e)[:180]})
+            note("security", "defence.failed", {"title": _t(f"⚠️ {item['source']} non bloccato", f"⚠️ {item['source']} not blocked"), "text": str(e)[:180]})
     threading.Thread(target=run, name="defence", daemon=True).start()
 
 
@@ -247,7 +248,8 @@ async def incident_verdict(incident_id: str, request: Request) -> dict:
                      "Answer in the Security page.")})
     elif said and said.get("woke"):
         log.info("audit: incidents «%s» awake again: judged right", said["woke"])
-        note("security", "quiet.woke", {"title": "🔔 Tipo di allarme riattivato", "text": f"«{said['label']}»: l'hai giudicato giusto, torna ad avvisarti."})
+        note("security", "quiet.woke", {"title": _t("🔔 Tipo di allarme riattivato", "🔔 Alarm kind awake again"),
+                                        "text": _t(f"«{said['label']}»: l'hai giudicato giusto, torna ad avvisarti.", f"«{said['label']}»: you judged it right, it tells you again.")})
     return {"id": incident_id, "verdict": verdict, **({"quiet": said} if said else {})}
 
 
@@ -329,7 +331,7 @@ def security_digest() -> dict:
     if d:
         for i in d["ids"]:
             Incidents(cfg).update(i, archived=True, archived_at=time.time())
-        note("security", "autopilot.digest", {"title": "🤖 Sicurezza: il riepilogo", "text": sec_autopilot.said(d)})
+        note("security", "autopilot.digest", {"title": _t("🤖 Sicurezza: il riepilogo", "🤖 Security: the digest"), "text": sec_autopilot.said(d)})
     return {"digest": d}
 
 

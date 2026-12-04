@@ -52,6 +52,8 @@ class Tray:
                 a = QAction(text, menu)
                 a.triggered.connect(slot)
                 menu.addAction(a)
+            from desk.app import brake                   # N157 4b: «Ferma», the re-arm, Meta+Alt+Esc, the heartbeat
+            self.brake = brake.install_in_tray(self, menu)
             self.icon.setContextMenu(menu)
             self.menu = menu
             self.icon.activated.connect(self._activated)

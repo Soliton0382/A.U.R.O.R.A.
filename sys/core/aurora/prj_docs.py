@@ -26,6 +26,10 @@ TARGETS = {
     "render": ("Vista realistica (materiali delle parti)", "the CAD model ready for the realistic view (N42)"),
     "simulator": ("Simulatore di dimensionamento", "a sizing simulator in sim/ (N42)"),
 }
+# the choices' names for an English reader (the Italian ones are TARGETS' first item)
+LABEL_EN = {"blueprint": "Dimensioned technical drawings", "patent_IT": "Italian patent (UIBM)",
+            "patent_EP": "European patent (EPO)", "patent_US": "US patent (provisional)",
+            "render": "Realistic view (the parts' materials)", "simulator": "Sizing simulator"}
 SIM_FORMAT = ('{"title": "...", "consts": {"rho": 1.72e-8}, "params": [{"id": "N", "label": "spire", "unit": "", "min": 10, '
               '"max": 400, "step": 5, "value": 100, "group": "Bobine"}], "outputs": [{"id": "R", "label": "resistenza", '
               '"unit": "ohm", "expr": "rho*L/A", "digits": 3, "group": "Fase", "hidden": false}], "plot": {"x": "N", '

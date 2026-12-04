@@ -48,6 +48,7 @@ SYS_AREAS = (
     Area("memory", "AURORA_VAULT_DIR", "memory"),
     Area("memory_index", "AURORA_INDEX_DIR", "memory"),
     Area("state", "AURORA_STATUS_DIR", "", ("routines.json", "approvals.json", "react.json", "plugins_ready.json",
+                                            "printers.json", "spools.json",   # N180: each user's printers, spools
                                             "push/subscriptions.json", "push/prefs.json")),
 )
 BY_NAME = {a.name: a for a in SYS_AREAS}

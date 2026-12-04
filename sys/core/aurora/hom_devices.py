@@ -203,8 +203,9 @@ def welcome(cfg: sys_config.Config, llm, devices: list[dict]) -> dict:
             for p in props:
                 r = sys_routines.create(cfg, {**p["change"], "by": "aurora"})
                 report["created"].append(r.get("title", ""))
-                sys_autonomy.log(cfg, "devices", f"{', '.join(d.get('name', '') for d in group)}: "
-                                                 f"agente «{r.get('title', '')}» creato")
+                names = ', '.join(d.get('name', '') for d in group)
+                sys_autonomy.log(cfg, "devices", _t(f"{names}: agente «{r.get('title', '')}» creato",
+                                                    f"{names}: agent «{r.get('title', '')}» created"))
         elif props:
             report["proposed"] += sys_routine_advice.remember(cfg, props, reviewed=False)
     return report

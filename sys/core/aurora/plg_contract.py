@@ -67,6 +67,7 @@ FIELDS = {
     "routines": (list, False, "routines it proposes"),
     "private": (bool, False, "its data are private: after one of its reads the run uses the local model only"),
     "install": (dict, False, "what it brings: Python libraries pinned by hash, programs by sha256 (plg_deps)"),
+    "program_sha256": (dict, False, "platform (sys.platform-machine) → SHA-256 of the command's program, checked at every start (C881)"),
     "home_commands": (list, False, "tools that command the house's devices (AURORA_HA_COMMANDS)"),
     "owner_only": (list, False, "tools only the owner's own words may start (never a run's idea)"),
     "oauth": (str, False, "the name of its OAuth flow (api/oauth)"),

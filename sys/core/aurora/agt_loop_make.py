@@ -58,6 +58,22 @@ class AgentMakers:
         out = agt_change.apply(sid, emit, self.cfg, expect=prints)
         return f"APPLIED (self-change is set to «by herself»): {json.dumps(out, ensure_ascii=False)[:2000]}"
 
+    def _box_tests(self, args: dict, emit) -> dict:
+        """self.run_tests on a sandbox, answered here, in Aurora's process, with the projects' cage started at the first
+        level (C966): the self plugin runs in a bwrap cage of its own, and on a kernel that restricts unprivileged user
+        namespaces (Ubuntu's AppArmor «unpriv_bwrap») a bwrap started inside it is refused — since 9 Nov (C420) the
+        agent saw «FAILED … No permissions to create a new namespace» and never proposed a repair. The same cage
+        _propose and agt_change.apply use: no network, no home, no .env, no host sockets, the sandbox read only."""
+        sid = str(args.get("sandbox_id", ""))
+        box = self.cfg.path("AURORA_SANDBOX_DIR") / sid
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,63}", sid) or box.is_symlink() or not box.is_dir():   # never «../..»
+            return {"ok": False, "text": f"no sandbox {sid!r}", "seconds": 0}
+        t = sys_tests.run_suite(box, str(args.get("select", "") or ""), caged=True)
+        emit("change.tests.sandbox", {"ok": t["ok"], "summary": t["summary"]})
+        return {"ok": True, "seconds": t["seconds"],                      # the plugin's own wording, unchanged
+                "text": f"{'PASSED' if t['ok'] else 'FAILED'} on sandbox {sid} in {t['seconds']} s: {t['summary']}\n"
+                        + ("" if t["ok"] else t["output"])}
+
     def _artifact(self, args: dict, emit, run_id: str) -> str:
         """An interactive page (doc_artifact), kept with this turn and shown live in the conversation."""
         from . import doc_artifact

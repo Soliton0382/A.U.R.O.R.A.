@@ -138,12 +138,12 @@ export default {
         const n = m.net || {};
         const both = (n.rx_bps ?? 0) + (n.tx_bps ?? 0);
         set(net, (n.pct ?? 0) / 100, `↓${rate(n.rx_bps)} ↑${rate(n.tx_bps)}`,
-          `Rete: ↓ ${rate(n.rx_bps)} · ↑ ${rate(n.tx_bps)}${n.link_mbps ? ` · ${n.pct ?? 0}% di ${n.link_mbps} Mbit/s` : ""}`,
+          t("mtr.net", { rx: rate(n.rx_bps), tx: rate(n.tx_bps) }) + (n.link_mbps ? ` · ${t("mtr.net_link", { pct: n.pct ?? 0, mbps: n.link_mbps })}` : ""),
           n.rx_bps == null ? "…" : rate(both));
         const c = m.cloud || { active: 0, calls: 0, sent: 0, received: 0, providers: [] };
-        set(cloud, Math.min(1, c.calls / 30), c.active ? `${c.active} in corso · ${c.calls}/min` : `${c.calls}/min`,
-          `Cloud: ${c.active} chiamate in corso, ${c.calls} nell'ultimo minuto` +
-          (c.calls ? ` (${c.providers.join(", ")}) · inviati ${Math.round(c.sent / 1000)}k caratteri mascherati, ricevuti ${Math.round(c.received / 1000)}k` : ""),
+        set(cloud, Math.min(1, c.calls / 30), c.active ? `${t("mtr.cloud_now", { n: c.active })} · ${c.calls}/min` : `${c.calls}/min`,
+          t("mtr.cloud", { n: c.active, calls: c.calls }) + (c.calls ? ` (${c.providers.join(", ")}) · ${t("mtr.cloud_chars",
+            { sent: Math.round(c.sent / 1000), got: Math.round(c.received / 1000) })}` : ""),
           c.active ? `${c.active}·${c.calls}/m` : `${c.calls}/m`);
         cloud.classList.toggle("live", c.active > 0);
         net.classList.toggle("live", both > 1e6);

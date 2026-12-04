@@ -21,6 +21,12 @@ router = APIRouter()
 _kept: dict = {}
 
 
+def _say(it: str, en: str) -> str:
+    """The reader's language (C526, C955)."""
+    from aurora import sys_lang
+    return sys_lang.say(it, en, cfg.now())
+
+
 def _cached(key: str, make, seconds: float = 120, again: bool = False):
     from aurora import sys_lang
     key = f"{key}:{sys_lang.reader(cfg.now())}"       # its sentences are in the reader's language (C526)
@@ -113,10 +119,10 @@ async def plan(request: Request) -> dict:
         "publish": lambda: sec_fwwrite.plan_publish(fwc, str(body["name"]), str(body["host"]), str(body["ports"]),
                                                     str(body.get("sources", ""))),
         "unpublish": lambda: sec_fwwrite.plan_unpublish(fwc, str(body["name"])),
-        "quarantine": lambda: sec_fwwrite.plan_quarantine(fwc, str(body["ip"]), str(body.get("reason", "") or "dalla pagina Firewall")),
+        "quarantine": lambda: sec_fwwrite.plan_quarantine(fwc, str(body["ip"]), str(body.get("reason", "") or _say("dalla pagina Firewall", "from the Firewall page"))),
         "release": lambda: sec_fwwrite.plan_release(fwc, str(body["ip"])),
         "portblock": lambda: sec_fwport.plan_port_block(fwc, str(body["ip"]), str(body["ports"]),
-                                                        str(body.get("reason", "") or "dalla pagina Firewall"),
+                                                        str(body.get("reason", "") or _say("dalla pagina Firewall", "from the Firewall page")),
                                                         float(body.get("hours", 24))),
     }
     if kind not in makers:
@@ -188,7 +194,7 @@ async def aurora_block(request: Request) -> dict:
     from aurora import sec_hostfw
     body = await request.json()
     try:
-        out = await asyncio.to_thread(sec_hostfw.block, cfg, str(body.get("ip", "")), str(body.get("why") or "dal proprietario")[:200],
+        out = await asyncio.to_thread(sec_hostfw.block, cfg, str(body.get("ip", "")), str(body.get("why") or _say("dal proprietario", "by the owner"))[:200],
                                       float(body.get("hours") or 24))
     except (ValueError, RuntimeError) as e:
         raise HTTPException(status_code=409, detail=str(e)) from None

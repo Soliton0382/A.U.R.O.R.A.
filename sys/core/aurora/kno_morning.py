@@ -122,10 +122,12 @@ def write(pipeline, cfg: sys_config.Config, emit) -> dict:
     from .kno_rem import Rem
     f = facts(pipeline, cfg)
     from . import kno_mood
+    from . import sys_lang
     m = kno_mood.last(cfg)
+    lang = sys_lang.reader(cfg)                          # the reader's language, not the machine's (C955)
     if m:
-        f["mood"] = kno_mood.feeling(m, str(cfg["AURORA_LANG_DEFAULT"]))
-    text = compose(f, str(cfg["AURORA_OWNER_NAME"] or ""), sys_persona.name(cfg), str(cfg["AURORA_LANG_DEFAULT"]))
+        f["mood"] = kno_mood.feeling(m, lang)
+    text = compose(f, str(cfg["AURORA_OWNER_NAME"] or ""), sys_persona.name(cfg), lang)
     Rem(pipeline, cfg)._write(text, "morning", f"morning:{int(time.time())}",
                               {"day": datetime.now().astimezone().date().isoformat(), "facts": f}, emit)
     return {"text": text, **{k: (len(v) if isinstance(v, list) else v) for k, v in f.items() if k != "dream"}}

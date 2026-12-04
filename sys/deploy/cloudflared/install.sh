@@ -43,19 +43,29 @@ if ! command -v cloudflared >/dev/null; then
 fi
 cloudflared --version
 
-STATUS="$(sudo -u "$USER_NAME" "$ROOT/.venv/bin/python" -c "import sys; sys.path.insert(0, '$ROOT/sys/core'); \
-from aurora import sys_config; print(sys_config.get().path('AURORA_STATUS_DIR'))" 2>/dev/null | tail -1)"
-[ -n "$STATUS" ] || STATUS="$ROOT/sys/status"
+# C897 (N176 L3): the state folder read by root's own copy of the code and the system's Python (-I), as the account
+# (its .env says where): never the account's .venv or tree; then held to a plain path inside Aurora's folder with no
+# link on the way, or the default — root never makes, owns or chowns a place the account named
+LIB="${AURORA_LIB:-/usr/local/lib/aurora}"
+STATUS="$(sudo -u "$USER_NAME" env INSTALL_ROOT="$ROOT" AURORA_ENV_FILE="$ROOT/.env" /usr/bin/python3 -I -c \
+  "import sys; sys.path.insert(0, '$LIB/sys/core'); from aurora import sys_config; \
+print(sys_config.get().path('AURORA_STATUS_DIR'))" 2>/dev/null | tail -1)"
+plain_under_root() {  # $1 a path: inside $ROOT, letters digits . _ - / only, no «..», no link anywhere on the way
+  case "$1" in "$ROOT"/*) ;; *) return 1;; esac
+  case "$1" in *[!A-Za-z0-9._/-]*|*/../*|*/..|*//*) return 1;; esac
+  [ "$(realpath -e -- "$1" 2>/dev/null)" = "$1" ]
+}
+plain_under_root "$STATUS" || STATUS="$ROOT/sys/status"
+plain_under_root "$STATUS" || { echo "✗ the state folder is not a plain folder of Aurora's: refused" >&2; exit 1; }
 TOKEN="$STATUS/cloudflare/tunnel.token"
-# the folder is the service account's: a symlink in its place (or above it) is refused, never followed by root
-for p in "$STATUS" "$STATUS/cloudflare"; do
-  if [ -L "$p" ]; then echo "✗ $p is a symbolic link: refused" >&2; exit 1; fi
-done
-install -d -m 0700 -o "$USER_NAME" "$STATUS/cloudflare"
-# C520: files left by a run on another account given back to this one (-h: a link itself, never what it points to;
-# a hard link to someone else's file cannot be made with fs.protected_hardlinks, the default)
-find "$STATUS/cloudflare" -maxdepth 1 -type f ! -user "$USER_NAME" -exec chown -h "$USER_NAME" {} +
 as_service() { sudo -u "$USER_NAME" -- "$@"; }        # every step on the folder's files: as its owner, not as root
+as_service install -d -m 0700 "$STATUS/cloudflare"    # made by the account itself (C897: no chown by root)
+if [ -L "$STATUS/cloudflare" ] || [ "$(realpath -e -- "$STATUS/cloudflare")" != "$STATUS/cloudflare" ]; then
+  echo "✗ $STATUS/cloudflare is a symbolic link: refused" >&2; exit 1
+fi
+# C520: a file left by a run on another account is said, not taken over (root no longer chowns there, C897)
+others="$(find "$STATUS/cloudflare" -maxdepth 1 -type f ! -user "$USER_NAME" -printf '%f ' 2>/dev/null || true)"
+[ -z "$others" ] || echo "note: not the account's, the tunnel may not read them: $others (remove them, run again)"
 for f in "$TOKEN" "$TOKEN.new" "$TOKEN.cred" "$TOKEN.cred.tmp" "$TOKEN.sha256"; do   # and no link among them at all
   if [ -L "$f" ]; then echo "✗ $f is a symbolic link: refused (remove it and run again)" >&2; exit 1; fi
 done
@@ -64,7 +74,7 @@ done
 # systemd for cloudflared alone at each start, in a folder of its own; the file in clear removed, its SHA-256 left for
 # Aurora to know the same token again. A new token Aurora fetched (tunnel.token.new) is sealed here the same way.
 CRED="$TOKEN.cred"
-SOURCE_ARGS="--token-file $TOKEN"
+SOURCE_ARGS="--token-file \"$TOKEN\""                # C897: one argument, whatever the path holds
 CREDENTIAL=""
 SYSTEMD_V="$(systemctl --version | sed -n '1s/^systemd \([0-9]*\).*/\1/p')"
 if command -v systemd-creds >/dev/null && [ "${SYSTEMD_V:-0}" -ge 254 ]; then     # %d: the credentials' folder
@@ -92,6 +102,10 @@ if command -v systemd-creds >/dev/null && [ "${SYSTEMD_V:-0}" -ge 254 ]; then   
   fi
 fi
 
+# M1 (C900): the sealed token comes in the credentials' folder, so the homes are an empty tmpfs; a token in clear
+# under the installation (no systemd-creds) still needs them read-only
+HOME_MODE=read-only
+[ -n "$CREDENTIAL" ] && HOME_MODE=tmpfs
 cat > "$UNIT" <<UNIT_EOF
 # Installed by sys/deploy/cloudflared/install.sh — the token is written by the cloudflare plugin's «Salva»
 [Unit]
@@ -109,7 +123,7 @@ Restart=on-failure
 RestartSec=10
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=read-only
+ProtectHome=$HOME_MODE
 PrivateTmp=yes
 CapabilityBoundingSet=
 RestrictSUIDSGID=yes

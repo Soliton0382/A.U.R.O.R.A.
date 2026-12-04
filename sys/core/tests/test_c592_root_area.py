@@ -263,7 +263,6 @@ def test_uninstall_deletes_only_a_credential_of_its_own_name():
 def _snapshot(tmp_path, monkeypatch, mode=0o4755):
     import hashlib
     import hmac
-    import json
     from aurora import sys_backup as B, sys_backup_crypto as C
     root, nas = tmp_path / "root", tmp_path / "nas"
     (root / "sys/status/backup").mkdir(parents=True)
@@ -274,9 +273,9 @@ def _snapshot(tmp_path, monkeypatch, mode=0o4755):
     bid = hmac.new(idkey, payload, hashlib.sha256).hexdigest()
     bp = B._blob_path(nas, bid)
     bp.parent.mkdir(parents=True)
-    bp.write_bytes(C._encrypt_bytes(payload, enc))
-    snap = {"files": [["x.conf", len(payload), 0, mode, bid]], "formats": {}}
-    (nas / "snapshots" / "20990101-000000.snap").write_bytes(C._encrypt_bytes(json.dumps(snap).encode(), enc))
+    bp.write_bytes(C._encrypt_bytes(payload, enc, C.blob_ad(bid)))          # C841: bound to its name and kind
+    snap = {"created": "20990101-000000", "files": [["x.conf", len(payload), 0, mode, bid]], "formats": {}}
+    (nas / "snapshots" / "20990101-000000.snap").write_bytes(C.seal_snapshot(snap, enc))
 
     class Cfg:
         def path(self, key):

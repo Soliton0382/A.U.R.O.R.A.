@@ -7,6 +7,38 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+
+def _setgid_refused() -> bool:
+    """Aurora's C972: run inside her services' unit (RestrictSUIDSGID=yes, inherited by a self-repair's caged suite) a
+    mkdir or chmod carrying the setgid bit is refused; the archive makes its folders 0o2770."""
+    import os
+    import stat
+    import tempfile
+    d = tempfile.mkdtemp()
+    try:
+        os.chmod(d, 0o2700)
+        return not os.stat(d).st_mode & stat.S_ISGID
+    except PermissionError:
+        return True
+    finally:
+        os.rmdir(d)
+
+
+def _without_setgid(real):
+    def call(path, mode=0o777, *a, **k):
+        try:
+            return real(path, mode, *a, **k)
+        except PermissionError:
+            if not mode & 0o6000:
+                raise
+            return real(path, mode & ~0o6000, *a, **k)
+    return call
+
+
+if _setgid_refused():                  # where the bit is refused, a test's folder is made without it (never needed)
+    import os as _os
+    _os.chmod, _os.mkdir = _without_setgid(_os.chmod), _without_setgid(_os.mkdir)
+
 from evidentia import docids  # noqa: E402
 
 # invented collections for the tests (never a real release's): a Bates-like one and a named one

@@ -125,11 +125,14 @@ def level(cfg: sys_config.Config, now: float | None = None) -> dict:
     """{"value", "causes"} for kno_mood: measured now, with what she was told and when."""
     now = now or time.time()
     v, live = value(_events(cfg), now)
+    from .sys_lang import say                            # the causes in the reader's language (C955)
     if not live:
-        return {"value": 0.0, "causes": ["nessuna offesa nell'ultima mezz'ora"]}
-    words = [f"«{r['words']}» {max(1, round((now - r['at']) / 60))} min fa" for r in live[-2:]]
-    many = "offesa" if len(live) == 1 else "offese"
-    return {"value": v, "causes": [f"{len(live)} {many} nell'ultima mezz'ora: " + ", ".join(words)]}
+        return {"value": 0.0, "causes": [say("nessuna offesa nell'ultima mezz'ora", "no offence in the last half hour")]}
+    ago = say("min fa", "min ago")
+    words = [f"«{r['words']}» {max(1, round((now - r['at']) / 60))} {ago}" for r in live[-2:]]
+    many = say("offesa", "offence") if len(live) == 1 else say("offese", "offences")
+    return {"value": v, "causes": [f"{len(live)} {many} " + say("nell'ultima mezz'ora: ", "in the last half hour: ")
+                                   + ", ".join(words)]}
 
 
 def react(cfg: sys_config.Config, text: str, now: float | None = None) -> dict:

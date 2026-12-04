@@ -89,7 +89,7 @@ def test_the_bridge_serves_a_proposed_host_as_public_only(cfg, monkeypatch):
                 break
             import time
             time.sleep(0.01)
-        assert seen == {"owner": [], "public": ["api.example.org", "files.example.org"]}
+        assert seen == {"owner": {}, "public": ["api.example.org", "files.example.org"]}   # C882: by rule, a dict
     finally:
         plg_netproxy._served.clear()
         shutil.rmtree(short, ignore_errors=True)

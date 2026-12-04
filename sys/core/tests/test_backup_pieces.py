@@ -72,7 +72,10 @@ def test_a_snapshot_made_before_pieces_is_restored_and_its_blobs_kept(small, tmp
     whole = _entry(old, "big/0001.db")[4]
     assert isinstance(whole, str)
     s = B.snapshots(dest)[-1]                                     # made yesterday: retention keeps one a day
-    s.rename(s.with_name(time.strftime("%Y%m%d", time.localtime(time.time() - 86400)) + s.name[8:]))
+    snap = B.read_snapshot(s, B._subkeys(B.load_key(cfg))[0])     # (sealed again under that name: C841 binds it)
+    snap["created"] = time.strftime("%Y%m%d", time.localtime(time.time() - 86400)) + s.stem[8:]
+    (s.parent / f"{snap['created']}.snap").write_bytes(B.seal_snapshot(snap, B._subkeys(B.load_key(cfg))[0]))
+    s.rename(tmp_path_factory.mktemp("aside") / s.name)
     monkeypatch.setattr(P, "MIN_SIZE", 256 * 1024)
     time.sleep(1.1)
     B.run(cfg)                                                    # the database again: now in pieces, beside
@@ -91,20 +94,20 @@ def test_a_piece_swapped_for_another_is_refused_at_restore_and_at_verify(small, 
     ref = _entry(_snap(cfg, dest), "big/0001.db")[4]
     a, b = B._blob_path(dest, ref[0]), B._blob_path(dest, ref[1])
     a.write_bytes(b.read_bytes())                                  # well encrypted, another piece's content
-    with pytest.raises(B.BackupError, match="does not match"):
+    with pytest.raises(B.BackupError, match="does not match|not what its name says"):   # C841: refused at its frames
         B.restore(cfg, tmp_path_factory.mktemp("restored"))
-    with pytest.raises(B.BackupError, match="does not match"):
+    with pytest.raises(B.BackupError, match="does not match|not what its name says"):
         B.verify(cfg)
 
 
 def test_a_piece_s_write_that_fails_once_is_tried_again(tmp_path, monkeypatch):
     calls = []
     real = B.encrypt_stream
-    def flaky(src, dst, key):
+    def flaky(src, dst, key, ad=b""):
         calls.append(1)
         if len(calls) == 1:
             raise OSError(14, "Bad address")
-        real(src, dst, key)
+        real(src, dst, key, ad)
     monkeypatch.setattr(B, "encrypt_stream", flaky)
     monkeypatch.setattr(B.time, "sleep", lambda s: None)
     bp = tmp_path / "ab" / "piece"
@@ -112,7 +115,7 @@ def test_a_piece_s_write_that_fails_once_is_tried_again(tmp_path, monkeypatch):
     B._write_blob(b"a piece of data", bp, b"k" * 32, B.sys_log.get_logger("backup"))
     import io
     out = io.BytesIO()
-    B.decrypt_stream(io.BytesIO(bp.read_bytes()), out, b"k" * 32)
+    B.decrypt_stream(io.BytesIO(bp.read_bytes()), out, b"k" * 32, B.blob_ad(bp.name))
     assert out.getvalue() == b"a piece of data" and len(calls) == 2 and not list(tmp_path.glob("ab/*.part"))
 
 
@@ -137,7 +140,8 @@ def test_evidentia_keeps_its_large_database_in_pieces_too(tmp_path, monkeypatch)
     key = tmp_path / "k"
     key.write_bytes(os.urandom(32))
     env = tmp_path / "evidentia.env"
-    env.write_text(f"EVD_DATA_DIR={data}\nEVD_BACKUP_DIR={nas / 'evidentia'}\nEVD_BACKUP_KEY_FILE={key}\n")
+    env.write_text(f"EVD_DATA_DIR={data}\nEVD_BACKUP_DIR={nas / 'evidentia'}\nEVD_BACKUP_KEY_FILE={key}\n"
+                   f"EVD_ARCHIVE_DIR={tmp_path / 'archives'}\n")   # C972: never the machine's real archives' folder
     monkeypatch.setattr(m, "ENV", env)
     monkeypatch.setattr(m, "STATE", tmp_path / "state")
     monkeypatch.setattr(m, "STATUS", tmp_path / "status" / "backup.json")

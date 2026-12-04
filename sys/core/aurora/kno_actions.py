@@ -65,10 +65,14 @@ def _norm(s: str) -> str:
     return " ".join(re.sub(r"[^\w+›]", " ", s.lower()).split())
 
 
-def from_cards(cards: list[tuple[str, dict]], lang: str = "it", roles=None) -> list[Soliton]:
+def from_cards(cards: list[tuple[str, dict]], lang: str = "it", roles=None, menus: list | None = None,
+               stats: dict | None = None, meaning=None) -> list[Soliton]:
     """One soliton per action; the same action in several programs (task and steps, or keys and what they do, the
     same once normalized) is ONE soliton naming all of them (B2: «così evitiamo ripetizioni»). The same aim with
-    other steps stays apart: its steps would be wrong for the other program."""
+    other steps stays apart: its steps would be wrong for the other program. `menus` (part C): the programs' own
+    menus, each item joined to the manual's action that speaks of it or kept as an action of source «menu»; part D:
+    also their context menus, toolbars and settings pages, and `meaning` (kno_menus_meaning.Meaning, C860) checks
+    the merges by meaning."""
     roles = roles or role
     groups: dict[tuple, dict] = {}
     for os_, card in cards:
@@ -78,11 +82,18 @@ def from_cards(cards: list[tuple[str, dict]], lang: str = "it", roles=None) -> l
             items += [(s["does"], [s["keys"]], s.get("asks") or []) for s in sec.get("shortcuts", [])]
             for title, how, asks in items:
                 g = groups.setdefault((os_, _norm(title), tuple(_norm(h) for h in how)),
-                                      {"os": os_, "title": title, "how": how, "programs": [], "where": [], "asks": []})
+                                      {"os": os_, "title": title, "how": how, "programs": [], "where": [], "asks": [],
+                                       "kind": card.get("source") if card.get("source") in ("man", "help")
+                                       else "manuale"})
                 g["asks"] += [a for a in asks if a not in g["asks"]]
                 if program not in g["programs"]:
                     g["programs"].append(program)
                     g["where"].append([program, sec["section"]])
+    if menus:
+        from . import kno_menus
+        got = kno_menus.attach(groups, menus, meaning)
+        if stats is not None:
+            stats.update(got)
     out = []
     for g in groups.values():
         progs = g["programs"]
@@ -90,10 +101,23 @@ def from_cards(cards: list[tuple[str, dict]], lang: str = "it", roles=None) -> l
         head = ", ".join(progs) + (f" — {'; '.join(said)}" if said else "")
         tail = f" ({g['how'][0]})" if len(g["how"]) == 1 and len(g["how"][0]) <= 25 else ". " + " ; ".join(g["how"])
         asked = f" — si chiede: {' | '.join(g['asks'])}" if g["asks"] else ""      # B3: only to be found by
+        srcs = g.get("srcs") or (["menu"] if g.get("menu") else [])
+        if g.get("only_menu"):                          # part C: what the program's own menu says, nothing more
+            from . import kno_menus
+            tail = f" ({kno_menus.SOURCES.get(srcs[0], 'menu')} {' , '.join(g['how'])})"
+            tail += f" — {g['tip']}" if g.get("tip") else ""
+            tail += f" — scelte: {', '.join(g['choices'])}" if g.get("choices") else ""
+        elif g.get("menu"):
+            from . import kno_menus
+            tail += kno_menus.said(g)
+        source = srcs if g.get("only_menu") else [g.get("kind", "manuale"), *srcs]   # phase 2: «man», «help»
+        extra = {"level": "manuale", "os": g["os"], "program": progs[0], "programs": progs, "how": g["how"],
+                 "section": g["where"][0][1], "where": g["where"], "source": source}
+        if g.get("menu"):
+            extra["menu"] = g["menu"]
         out.append(Soliton.new(f"{head}: {g['title']}{tail}{asked}", "desktop_actions", "knowledge", lang,
-                               f"manual:{g['os']}/{progs[0]}", title=g["title"],
-                               extra={"level": "manuale", "os": g["os"], "program": progs[0], "programs": progs,
-                                      "how": g["how"], "section": g["where"][0][1], "where": g["where"]}))
+                               f"{'menu' if g.get('only_menu') else 'manual'}:{g['os']}/{progs[0]}", title=g["title"],
+                               extra=extra))
     return out
 
 
@@ -158,17 +182,33 @@ def cards_dir(cfg: sys_config.Config | None = None) -> Path:
     return folder(cfg).with_name("desk_manuals")
 
 
-def rebuild(embedder, procs: list[dict], cfg: sys_config.Config | None = None) -> int:
-    """The store from every card kept (one per program) and the procedures of today."""
+def menus_dir(cfg: sys_config.Config | None = None) -> Path:
+    return folder(cfg).with_name("desk_menus")
+
+
+def commands_dir(cfg: sys_config.Config | None = None) -> Path:
+    """Phase 2: the command-line programs' options (kno_cli cards, from --help or man), one per program."""
+    return folder(cfg).with_name("desk_commands")
+
+
+def rebuild(embedder, procs: list[dict], cfg: sys_config.Config | None = None, reranker=None) -> int:
+    """The store from every card kept (one per program), the programs' menus read (part C) and the procedures; with
+    the search's reranker the menus' merge is checked by meaning (part D, C860)."""
     cards = []
-    for f in sorted(cards_dir(cfg).glob("*/*.json")):
+    for f in sorted(cards_dir(cfg).glob("*/*.json")) + sorted(commands_dir(cfg).glob("*/*.json")):
         try:
             card = json.loads(f.read_text(encoding="utf-8"))
             from_card(card)                               # a broken card is said here, and left out
             cards.append((f.parent.name, card))
         except (OSError, ValueError, KeyError, TypeError) as e:
             sys_log.get_logger("manuals").warning("card %s: %s", f.name, e)
-    n = save(from_procedures(procs) + from_cards(cards), embedder, cfg)
+    from . import kno_menus
+    meaning = None
+    if reranker is not None:
+        from .kno_menus_meaning import Meaning
+        meaning = Meaning(embedder, reranker)
+    n = save(from_procedures(procs) + from_cards(cards, menus=kno_menus.load_all(menus_dir(cfg)), meaning=meaning),
+             embedder, cfg)
     from . import kno_action_route                     # B5: one text per program, for the desktop's own router
     kno_action_route.write(cards, cfg)
     return n
@@ -214,7 +254,10 @@ def answer(hits: list[dict], fit: list[int] | None = None) -> str:
                          f"she can do it with desk_run — {h['text']}")
         else:
             where = "; ".join(f"{p} «{s}»" for p, s in h.get("where") or [[h["program"], h["section"]]])
-            lines.append(f"- FROM THE MANUAL of {where}: {h['text']} — she knows how it is "
+            src = h.get("source") or ["manuale"]
+            said = "THE MANUAL" if "manuale" in src else "THE PROGRAM'S OWN MENU" if src == ["menu"] else \
+                "THE COMMAND'S OWN HELP" if src[0] in ("man", "help") else f"THE PROGRAM ITSELF ({', '.join(src)})"
+            lines.append(f"- FROM {said} of {where}: {h['text']} — she knows how it is "
                          f"done, not learned as a procedure: explain it, or ask to be taught it in Aurora Desktop")
     head = "" if fit is not None else ("NOT CHECKED: the closest found; use one only if it truly does what was asked, "
                                        "otherwise say it is not known.\n")

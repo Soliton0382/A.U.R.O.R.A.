@@ -289,6 +289,10 @@ def main() -> int:
                     log.warning("certificate: %s", c.text[:300])
             except (httpx.HTTPError, ValueError) as e:
                 log.warning("certificate check failed: %s", e)
+            try:                                      # 🖨️ the slicer's releases, weekly (if_due: caught up by day, N139)
+                client.post(f"{BASE}/v1/aurora/printers/slicer/check", params={"if_due": "true"}).raise_for_status()
+            except httpx.HTTPError as e:
+                log.warning("slicer check not started: %s", e)
             try:                                      # 🤖 security at 🚀: one line a day of what she decided
                 client.post(f"{BASE}/v1/aurora/security/digest", timeout=60).raise_for_status()
             except httpx.HTTPError as e:

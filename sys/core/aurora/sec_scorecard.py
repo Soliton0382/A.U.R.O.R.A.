@@ -92,9 +92,11 @@ def passes(w: dict) -> list[str]:
     """What keeps a week under the bar (empty: it passes)."""
     why = []
     if w["reviewed"] < BAR["min_reviewed"]:
-        why.append(f"giudicati {w['reviewed']} incidenti (ne servono almeno {BAR['min_reviewed']})")
+        why.append(_t(f"giudicati {w['reviewed']} incidenti (ne servono almeno {BAR['min_reviewed']})",
+                      f"{w['reviewed']} incidents judged (at least {BAR['min_reviewed']} are needed)"))
     if w["reviewed_share"] is not None and w["reviewed_share"] < BAR["reviewed"]:
-        why.append(f"giudicato il {w['reviewed_share']:.0%} dei medi e gravi (serve l'{BAR['reviewed']:.0%})")
+        why.append(_t(f"giudicato il {w['reviewed_share']:.0%} dei medi e gravi (serve l'{BAR['reviewed']:.0%})",
+                      f"{w['reviewed_share']:.0%} of the medium and high ones judged ({BAR['reviewed']:.0%} is needed)"))
     if w["precision"] is not None and w["precision"] < BAR["precision"]:
         why.append(_t(f"precisione {w['precision']:.0%} (serve il {BAR['precision']:.0%})", f"precision {w['precision']:.0%} ({BAR['precision']:.0%} is needed)"))
     if w["blind_min"] > BAR["blind_min"]:

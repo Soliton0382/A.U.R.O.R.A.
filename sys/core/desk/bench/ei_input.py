@@ -54,7 +54,8 @@ CAPS = {"POINTER": 1 << 0, "POINTER_ABSOLUTE": 1 << 1, "KEYBOARD": 1 << 2, "TOUC
 
 # evdev key codes (linux/input-event-codes.h), US layout
 _KEYS = {"Esc": 1, "Tab": 15, "Enter": 28, "Ctrl": 29, "Shift": 42, "Alt": 56, "Space": 57, "Backspace": 14,
-         "Up": 103, "Left": 105, "Right": 106, "Down": 108, "F10": 68}
+         "Up": 103, "Left": 105, "Right": 106, "Down": 108, "F10": 68,
+         "Meta": 125}                                              # N157 4b (b): the brake, Meta+Alt+Esc
 _ROWS = [("1234567890-=", 2), ("qwertyuiop[]", 16), ("asdfghjkl;'", 30), ("zxcvbnm,./", 44)]
 _SHIFTED = {"!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
             "_": "-", "+": "=", "{": "[", "}": "]", ":": ";", '"': "'", "<": ",", ">": ".", "?": "/", "~": "`",

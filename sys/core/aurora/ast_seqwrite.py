@@ -176,7 +176,7 @@ def write(folder: Path, kind: str, templates: dict, target: dict, exposure_s: fl
           cool_c: float | None = None) -> dict:
     """The sequence written next to the templates: {file, template, notes, sequence (read back), checks}."""
     if not 1 <= int(count) <= 2000 or not 0 < float(exposure_s) <= 3600:
-        raise ValueError("pose: da 1 a 2000, da 0 a 3600 s")
+        raise ValueError(_t("pose: da 1 a 2000, da 0 a 3600 s", "frames: 1 to 2000, 0 to 3600 s"))
     src = template_for(folder, kind, templates)
     seq, notes = build(json.loads(src.read_text(encoding="utf-8-sig")), target, exposure_s, count, gain, offset,
                        dither_every, cool_c)

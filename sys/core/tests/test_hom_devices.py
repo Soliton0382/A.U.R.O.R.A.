@@ -163,7 +163,15 @@ def test_a_server_that_is_off_is_said_unreachable_not_a_device_fault(monkeypatch
 
     def off(*a, **kw):
         raise httpx.ConnectTimeout("timed out")
-    monkeypatch.setattr(mod.httpx, "request", off)
+    from aurora import net_pinned                    # C816: the call goes through the pinned connection
+    monkeypatch.setattr(net_pinned, "request", off)
+    with pytest.raises(ToolError) as e:
+        mod._call("GET", "/states")
+    assert str(e.value).startswith("UNREACHABLE") and "do not retry" in str(e.value)
+
+    def asleep(*a, **kw):                            # its name does not resolve either (a NAS's local name)
+        raise net_pinned.Unresolved("cannot resolve ha.example.invalid")
+    monkeypatch.setattr(net_pinned, "request", asleep)
     with pytest.raises(ToolError) as e:
         mod._call("GET", "/states")
     assert str(e.value).startswith("UNREACHABLE") and "do not retry" in str(e.value)

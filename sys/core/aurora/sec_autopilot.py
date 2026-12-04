@@ -99,6 +99,12 @@ def digest(cfg: sys_config.Config, items: list[dict], now: float | None = None) 
 
 
 def said(d: dict) -> str:
+    """The digest's line, in the reader's language (C955)."""
+    from aurora import sys_lang
+    if sys_lang.reader() == "en":
+        edge = f"☁️ {d['edge']} scanners blocked at Cloudflare · " if d.get("edge") else ""
+        return (f"🛡️ {d['blocked']} attacks blocked · {edge}🔇 {d['quiet'] + d['judged']} house alarms closed · "
+                f"👀 {d['left']} left to you")
     edge = f"☁️ {d['edge']} scanner bloccati su Cloudflare · " if d.get("edge") else ""
     return (f"🛡️ {d['blocked']} attacchi bloccati · {edge}🔇 {d['quiet'] + d['judged']} allarmi di casa chiusi · "
             f"👀 {d['left']} lasciati a te")

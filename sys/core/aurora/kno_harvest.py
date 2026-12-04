@@ -53,7 +53,9 @@ def parse_items(text: str) -> tuple[list[str], list[str]]:
         found = _NEW.findall(line) or _OLD.findall(line)
         bad = [f for f in found if not possible(f)]
         if bad:
-            unsupported.append(f"{line[:180]} — id impossibile: {', '.join(bad)}")
+            from .sys_lang import say                   # the reader's language (C955)
+            unsupported.append(say(f"{line[:180]} — id impossibile: {', '.join(bad)}",
+                                   f"{line[:180]} — impossible id: {', '.join(bad)}"))
             found = [f for f in found if possible(f)]
             if not found:
                 continue

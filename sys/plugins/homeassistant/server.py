@@ -36,9 +36,15 @@ DEVICES = ("{%- for s in states -%}{%- set d = device_id(s.entity_id) -%}"
 def _call(method: str, path: str, **kw) -> httpx.Response:
     if not URL or not TOKEN:
         raise ToolError("AURORA_HA_URL and AURORA_HA_TOKEN are needed")
+    from aurora import net_pinned                        # C816: connected to the address checked now (rebinding)
     try:
-        r = httpx.request(method, f"{URL}/api{path}", headers={"Authorization": f"Bearer {TOKEN}"},
-                          timeout=httpx.Timeout(30, connect=5), **kw)
+        r = net_pinned.request(method, f"{URL}/api{path}", "AURORA_HA_URL", headers={"Authorization": f"Bearer {TOKEN}"},
+                               timeout=httpx.Timeout(30, connect=5), **kw)
+    except net_pinned.Unresolved as e:                   # C352: a sleeping server's name, as unreachable as the server
+        raise ToolError(f"UNREACHABLE: Home Assistant does not answer ({e}): the server is off or out of the network. "
+                        "This says nothing about the devices: do not retry, report only that it was unreachable.") from None
+    except net_pinned.Refused as e:
+        raise ToolError(f"AURORA_HA_URL: {e}") from None
     except httpx.TransportError as e:
         # C352: the server off (a NAS that sleeps at night) said as such — before, «Error executing tool» and nothing
         # more, and a night routine tried four times and wrote a report of failures about the devices

@@ -11,6 +11,7 @@ Only the admin switches.
 from __future__ import annotations
 
 from . import sys_config, sys_users_layout as L
+from .sys_lang import say   # the refusals the page shows, in the reader's language (C955)
 
 MULTI_READY = True           # U5: the login (name, password, TOTP) and the Users page exist
 MODES = ("single", "multi")
@@ -46,13 +47,17 @@ def switch(cfg: sys_config.Config, to: str, user: str | None, admin: str | None,
         if not L.migrated(base):
             raise ModeError("multi-user needs the per-user layout first: sys/core/script/sys_users_migrate.py")
         if not MULTI_READY:
-            raise ModeError("il multi-utente si attiva quando l'accesso con password e codice Authenticator sarà pronto "
-                            "(fase U5): per ora Aurora resta single")
+            raise ModeError(say("il multi-utente si attiva quando l'accesso con password e codice Authenticator sarà "
+                                "pronto (fase U5): per ora Aurora resta single",
+                                "multi-user turns on when the sign-in with password and Authenticator code is ready "
+                                "(phase U5): for now Aurora stays single"))
         from .sys_users import Users
         a = Users(base).by_name(admin or "") if admin else None
         if not a or not a["has_password"] or (base["AURORA_USERS_MFA"] and not a["totp_on"]):
-            raise ModeError("prima imposta la tua password e collega l'app Authenticator (⚙️ Impostazioni → Il mio "
-                            "account): in multi-utente si entra solo così, altrimenti resteresti fuori")
+            raise ModeError(say("prima imposta la tua password e collega l'app Authenticator (⚙️ Impostazioni → Il mio "
+                                "account): in multi-utente si entra solo così, altrimenti resteresti fuori",
+                                "first set your password and link the Authenticator app (⚙️ Settings → My account): in "
+                                "multi-user that is the only way in, otherwise you would be locked out"))
         return {"removed": []}
     gone = others(base, admin)
     if not gone:

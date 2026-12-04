@@ -189,33 +189,40 @@ def check(dest: Path, ro: bool, user) -> None:
     probe.unlink()
 
 
-def admin_name(cfg) -> str:
-    """The admin's name, read from the users' store without ever writing it: this runs as root on a file the service
-    owns (opened read only and «immutable»: no journal replayed, nothing created). "" when there is none."""
+def admin_name(cfg, handed: dict | None = None) -> str:
+    """The admin's name: the one the API handed over with the request (C894, N176 L12: root then parses no database
+    of the account's), else read from the users' store without ever writing it — opened read only and «immutable»
+    (no journal replayed, nothing created), in SQLite's defensive mode with the schema untrusted, and only from a real
+    table «users» (a view or a trigger the account planted is not run). "" when there is none."""
     import sqlite3
     from urllib.parse import quote
+    name = str((handed or {}).get("admin") or "")
     f = cfg.path("AURORA_STATUS_DIR") / "users.db"
-    if f.is_symlink() or not f.is_file():
-        return ""
-    try:
-        con = sqlite3.connect(f"file:{quote(str(f))}?mode=ro&immutable=1", uri=True, timeout=5)
+    if not name and not f.is_symlink() and f.is_file():
         try:
-            r = con.execute("SELECT name FROM users WHERE role='admin' ORDER BY created LIMIT 1").fetchone()
-        finally:
-            con.close()
-    except sqlite3.Error:
-        return ""
-    name = str(r[0]) if r else ""
+            con = sqlite3.connect(f"file:{quote(str(f))}?mode=ro&immutable=1", uri=True, timeout=5)
+            try:
+                if hasattr(con, "setconfig"):
+                    con.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)
+                con.execute("PRAGMA trusted_schema=OFF")
+                kind = con.execute("SELECT type FROM sqlite_schema WHERE name='users'").fetchone()
+                r = con.execute("SELECT name FROM users WHERE role='admin' ORDER BY created LIMIT 1").fetchone() \
+                    if kind == ("table",) else None
+            finally:
+                con.close()
+        except sqlite3.Error:
+            return ""
+        name = str(r[0]) if r else ""
     return name if re.fullmatch(r"[\w.-]{1,40}", name) and name not in (".", "..") else ""
 
 
-def astro_url(cfg) -> str:
+def astro_url(cfg, handed: dict | None = None) -> str:
     """The NAS frames folder: the machine's AURORA_ASTRO_FRAMES_DIR, else the admin's own (usr/<admin>/.env). Never
     another person's (C595: every person's smb://… was looked at and the first one mounted — by root, with the
     house's NAS login: a user chose which share of which server that login was sent to)."""
     from aurora import sys_user_config as U
     urls = [str(cfg["AURORA_ASTRO_FRAMES_DIR"] or "").strip()]
-    admin = admin_name(cfg)
+    admin = admin_name(cfg, handed) if (handed or {}).get("admin") else admin_name(cfg)
     if admin:
         try:
             urls.append(str(U._own(cfg, admin).get("AURORA_ASTRO_FRAMES_DIR", "")).strip())
@@ -269,13 +276,14 @@ def main() -> int:
     except OSError as e:
         print(f"status folder: {e}", file=sys.stderr)
     user = pwd.getpwnam(sys_config.service_user(cfg))
-    astro = astro_url(cfg)
+    handed = taken(status)
+    astro = astro_url(cfg, handed)
     jobs = [("AURORA_BACKUP_DIR", MOUNT, MARK, False, "nas.json")]
     if astro:                                                   # the frames on the NAS too (read only)
         jobs.append(("AURORA_ASTRO_FRAMES_DIR", ASTRO, ASTRO_MARK, True, "astro.json"))
     if str(cfg["AURORA_CERTS_COPY_DIR"] or "").strip().startswith("smb://"):   # the certificates' copy (read and write)
         jobs.append(("AURORA_CERTS_COPY_DIR", CERTS, CERTS_MARK, False, "certs.json"))
-    ok, handed = True, taken(status)
+    ok = True
     for key, mount, mark, ro, name in jobs:
         out = {"at": time.time(), "ok": False, "mount": str(mount)}
         try:

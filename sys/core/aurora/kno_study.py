@@ -115,7 +115,11 @@ def study(pipeline, cfg: sys_config.Config, emit, limit: int, between=None) -> d
         ok = not ans.abstained
         learned += ok
         sources = [{"title": s.get("title"), "source": s.get("source"), "domain": s.get("domain")} for s in (ans.sources or [])]
-        text = (f"Domanda: {item['question']}\n\n" + (ans.text if ok else "Ho cercato, ma non ho ancora trovato fonti che rispondano."))
+        from . import txt_lang                            # in the question's language, as the answers are (C955)
+        if txt_lang.detect(item["question"]) == "en":
+            text = f"Question: {item['question']}\n\n" + (ans.text if ok else "I searched, but found no sources that answer yet.")
+        else:
+            text = f"Domanda: {item['question']}\n\n" + (ans.text if ok else "Ho cercato, ma non ho ancora trovato fonti che rispondano.")
         Rem(pipeline, cfg)._write(text, "study", f"study:{item['run_id']}",
                                   {"question": item["question"], "learned": ok, "asked": item["asked"], "sources": sources[:8],
                                    "seconds": round(time.time() - t0, 1)}, emit)

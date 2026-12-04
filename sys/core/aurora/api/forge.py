@@ -91,7 +91,8 @@ def _forge_job(raw: dict, cloud: bool = False):
         # N149: «by herself» only when the review ran and found nothing, certain points included; else she asks
         alone = agt_forge.installs_alone(m, cfg) and rv["clean"]
         if alone:                                       # read only or a project's tool, the forge «by herself» (C559)
-            agt_forge.install(cfg, res["stage"], expect=rv["sha256"])     # the bytes reviewed, no others
+            from aurora import plg_pin                  # C815: its manifest pinned as it goes live
+            plg_pin.install(cfg, res["stage"], expect=rv["sha256"], how="auto")     # the bytes reviewed, no others
             agt_review.outcome(cfg, rv["id"], "installed_alone", "aurora")
             log.info("audit: forged plugin %s installed (%s)", m["name"],
                      "read only, no network" if agt_forge.read_only(m) else "a project's tool: projects folder, local model")
@@ -102,26 +103,30 @@ def _forge_job(raw: dict, cloud: bool = False):
             note("forge", "forge.alone", {"id": req["id"], "plugin": m["name"], "review": rv["id"],
                                           "text": _t(f"Ho installato da sola «{m['name']}»: nessun punto trovato da un revisore IA ({rv['model']}); traccia {rv['id']} in Approvazioni › Revisioni.",
                                                      f"I installed «{m['name']}» by myself: no point found by an AI reviewer ({rv['model']}); trace {rv['id']} in Approvals › Reviews.")})
-            text = (f"Plugin «{m['name']}» costruito, provato nella gabbia, rivisto e acceso ("
-                    + ("sola lettura, senza rete)." if agt_forge.read_only(m) else "scrive solo nei progetti, rete solo verso il modello locale)."))
+            text = _t(f"Plugin «{m['name']}» costruito, provato nella gabbia, rivisto e acceso ("
+                      + ("sola lettura, senza rete)." if agt_forge.read_only(m) else "scrive solo nei progetti, rete solo verso il modello locale)."),
+                      f"Plugin «{m['name']}» built, tried in the cage, reviewed and turned on ("
+                      + ("read only, no network)." if agt_forge.read_only(m) else "writes only in the projects, network only to the local model)."))
         else:
             from aurora import agt_forge_label
             from aurora.sys_approvals import Approvals
             code = (Path(res["stage"]) / "server.py").read_text(encoding="utf-8")
-            item = Approvals(cfg).request("plugin_install", agt_forge_label.install_effect(m), f"Installare il plugin «{m['name']}»?",
-                                          f"{seen['need']}\n\nMotivo: {seen.get('why', '')}",
+            item = Approvals(cfg).request("plugin_install", agt_forge_label.install_effect(m), _t(f"Installare il plugin «{m['name']}»?", f"Install the plugin «{m['name']}»?"),
+                                          f"{seen['need']}\n\n" + _t("Motivo: ", "Why: ") + str(seen.get('why', '')),
                                           {"revisione": agt_review.card(rv, sys_lang_of()),     # N149: first, unfolded
-                                           "cosa potrà fare": "\n".join(agt_forge.powers(m, "it")),   # plainly, first (9 Nov)
+                                           "cosa potrà fare": "\n".join(agt_forge.powers(m, sys_lang_of())),   # plainly, first (9 Nov)
                                            "manifest": m, "server.py": code},      # whole: what is installed (C573)
                                           {"request": req["id"], "stage": res["stage"], "name": m["name"],
                                            "hash": rv["sha256"], "review": rv["id"]}, run_id)   # C540: what is approved = what was reviewed
             agt_forge.update(cfg, req["id"], status="proposed", plugin=m["name"], approval=item["id"])
             note("forge", "approval.pending", {"id": item["id"], "kind": "plugin_install", "title": item["title"]})
-            text = (f"Plugin «{m['name']}» costruito e provato: "
-                    + ("la revisione ha trovato punti o non è stata eseguita, quindi" if agt_forge.installs_alone(m, cfg)
-                       else "la forgia è su «chiede», quindi" if agt_forge.installs_alone(m)
-                       else "scrive, invia o usa la rete, quindi")
-                    + " aspetta la tua approvazione.")
+            why = (0 if agt_forge.installs_alone(m, cfg) else 1 if agt_forge.installs_alone(m) else 2)
+            text = _t(f"Plugin «{m['name']}» costruito e provato: "
+                      + ("la revisione ha trovato punti o non è stata eseguita, quindi", "la forgia è su «chiede», quindi",
+                         "scrive, invia o usa la rete, quindi")[why] + " aspetta la tua approvazione.",
+                      f"Plugin «{m['name']}» built and tried: "
+                      + ("the review found points or did not run, so", "the forge is on «asks», so",
+                         "it writes, sends or uses the network, so")[why] + " it waits for your approval.")
         return Answer(run_id, q, text, False, mode="agent")
     return job
 

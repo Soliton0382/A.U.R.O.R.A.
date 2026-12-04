@@ -19,10 +19,12 @@ STRANGER = ec.generate_private_key(ec.SECP256R1())
 PROC = b'{"id": "gen:linux/kcalc/calcola", "steps": []}'
 
 
-def _delivery(*, kind="record", target="virtual", sha=None, signer=ROOT, seal=True, proc=PROC):
-    rec = json.dumps({"type": kind, "number": 7, "procedure": "gen:linux/kcalc/calcola",
-                      "sha256": sha or hashlib.sha256(PROC).hexdigest(), "values": {"espressione": "6*7"},
-                      "target": target, "nonce": "n"}, sort_keys=True).encode()
+def _delivery(*, kind="record", target="virtual", sha=None, signer=ROOT, seal=True, proc=PROC, expires=None, number=7):
+    import time
+    rec = json.dumps({"type": kind, "number": number, "procedure": "gen:linux/kcalc/calcola",
+                      "sha256": sha or hashlib.sha256(proc).hexdigest(), "values": {"espressione": "6*7"},
+                      "target": target, "nonce": "n", "expires": time.time() + 30 if expires is None else expires},
+                     sort_keys=True).encode()
     sig = signer.sign(rec, ec.ECDSA(hashes.SHA256()))
     body = json.dumps({"record": rec.decode(), "sig": sig.hex(), "procedure": proc.decode()}).encode()
     if seal:
@@ -44,8 +46,9 @@ def test_a_good_delivery_reads():
     (dict(signer=STRANGER), "not root's"),
     (dict(kind="r"), "not a record"),
     (dict(kind="done"), "not a record"),
-    (dict(proc=b'{"id": "other", "steps": []}'), "not the one root checked"),
-    (dict(target="desktop"), "only the virtual desktop"),
+    (dict(sha="0" * 64), "not the one root checked"),
+    (dict(target="elsewhere"), "unknown"),
+    (dict(target="desktop"), "on the real desktop not: no steps"),
 ])
 def test_a_changed_delivery_is_refused(change, why):
     fd = _delivery(**change)

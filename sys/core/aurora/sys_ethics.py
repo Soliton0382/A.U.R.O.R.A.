@@ -45,6 +45,8 @@ PROTECTED = ("sys/core/ethics/CODE.md", "sys/core/aurora/sys_ethics.py", "sys/co
              "sys/core/aurora/agt_forge.py", "sys/core/aurora/sys_tests.py",
              "sys/core/aurora/agt_forge_update.py",          # N175: it rewrites a plugin's tool
              "sys/core/aurora/agt_review.py",                # N149: the reviewer «auto» trusts
+             "sys/core/aurora/plg_pin.py",                   # C815: a forged plugin's approved manifest, checked at load
+             "sys/core/aurora/net_pinned.py",                # C816: the signed plugins' connection to a user's address
              "sys/core/desk/verifier.py",                    # N157: root's check before the desktop
              "sys/core/desk/verifier_service.py", "sys/core/desk/library_check.py",   # N157 stage 2: its socket,
              "sys/core/desk/safe_open.py",                   # the format it trusts, the runner's open
@@ -60,8 +62,16 @@ PROTECTED = ("sys/core/ethics/CODE.md", "sys/core/aurora/sys_ethics.py", "sys/co
              "sys/core/aurora/sys_seal.py", "sys/core/aurora/sys_backup_crypto.py", "sys/core/aurora/sec_mask.py",
              "sys/core/aurora/plg_access.py", "sys/core/aurora/api/access.py",
              "sys/core/script/sys_root_desk.py", "sys/core/script/sys_root_desk_trust.py", "sys/core/script/sys_root_evidentia.py",
+             "sys/core/script/sys_root_desk_units.py",       # N157 4b: the verifier's units, moved out of sys_root_desk
              "sys/core/script/sys_root_evidentia_nas.py", "sys/core/script/sys_service_account.py",
-             "sys/core/script/sys_nvidia.sh", "sys/core/script/shadow_seed.py")
+             "sys/core/script/sys_nvidia.sh", "sys/core/script/shadow_seed.py",
+             # N176 phase 3: what a restore from the page may write (root runs it), the units' confinement block
+             "sys/core/aurora/sys_restore_gate.py", "sys/core/aurora/sys_unit_hardening.py",
+             # N180 C: the slicer's root step, and what it runs as root (the release's checks, the presets' builder)
+             "sys/core/script/sys_root_slicer.py", "sys/core/aurora/prt_release.py", "sys/core/aurora/prt_profiles.py",
+             # C849: the plugins' venv root builds (what it copies and how) and the check before a plugin runs on it
+             "sys/core/aurora/plg_rootvenv.py", "sys/core/aurora/plg_rootvenv_build.py",
+             "sys/core/aurora/plg_venv_closure.py", "sys/core/aurora/sys_native_build.py")
 MANIFEST = "sys/core/ethics/MANIFEST.json"
 FORBIDDEN = {"offensive_scan", "exploit", "denial_of_service", "person_lookup", "person_tracking",
              "credential_attack", "malware", "unauthorized_access", "impersonation"}

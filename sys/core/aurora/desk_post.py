@@ -156,9 +156,12 @@ def watch(status_dir: Path, roots_file: Path, tell, get=_get_json) -> dict:
             _write(roots_file, (json.dumps(mine, indent=1) + "\n").encode())
             os.chmod(roots_file, 0o664)
             out["roots"] = "written"
-            tell("desk.roots_changed", {"text": "Google ha cambiato le radici dell'attestazione Android: le ho scritte "
-                                                "in desk/attest_roots.json, valgono dopo la tua firma "
-                                                "(sudo aurora-root sign)."})
+            from .sys_lang import say                  # the reader's language (C955)
+            tell("desk.roots_changed", {"text": say("Google ha cambiato le radici dell'attestazione Android: le ho "
+                                                    "scritte in desk/attest_roots.json, valgono dopo la tua firma "
+                                                    "(sudo aurora-root sign).", "Google changed the Android "
+                                                    "attestation's roots: I wrote them in desk/attest_roots.json, they "
+                                                    "count after your signature (sudo aurora-root sign).")})
     except (OSError, ValueError, KeyError, TypeError) as e:
         out["roots"] = "invalid" if isinstance(e, (ValueError, KeyError, TypeError)) else "unreachable"
     try:
@@ -171,9 +174,12 @@ def watch(status_dir: Path, roots_file: Path, tell, get=_get_json) -> dict:
             if serial in entries:
                 out["revoked"].append(serial)
         if out["revoked"]:
-            tell("desk.phone_revoked", {"text": "Google ha revocato un certificato della chiave del tuo telefono: le "
-                                                "approvazioni del desktop non sono più affidabili. Rifai "
-                                                "l'appaiamento (sudo aurora-root desk pair)."})
+            from .sys_lang import say                  # the reader's language (C955)
+            tell("desk.phone_revoked", {"text": say("Google ha revocato un certificato della chiave del tuo telefono: "
+                                                    "le approvazioni del desktop non sono più affidabili. Rifai "
+                                                    "l'appaiamento (sudo aurora-root desk pair).", "Google revoked a "
+                                                    "certificate of your phone's key: the desktop's approvals are no "
+                                                    "longer reliable. Pair again (sudo aurora-root desk pair).")})
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     _write(folder(status_dir) / "attest_watch.json", json.dumps({**out, "at": round(time.time())}).encode())

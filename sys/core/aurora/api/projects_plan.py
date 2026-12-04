@@ -7,6 +7,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .core import auth, cfg, in_thread, log, note, pipeline, start_run
+from aurora.sys_lang import say as _t   # the reader's language (C955)
 
 router = APIRouter()
 
@@ -83,7 +84,7 @@ def docs_get(name: str) -> dict:
     """The documentation ticked for this project (prj_docs) and the choices there are."""
     from aurora import prj_docs
     _project(name)
-    return {**prj_docs.load(cfg, name), "choices": {k: v[0] for k, v in prj_docs.TARGETS.items()}}
+    return {**prj_docs.load(cfg, name), "choices": {k: _t(v[0], prj_docs.LABEL_EN[k]) for k, v in prj_docs.TARGETS.items()}}
 
 
 @router.post("/v1/aurora/projects/{name}/docs", dependencies=[Depends(auth)])
@@ -98,7 +99,7 @@ async def docs_go(name: str, request: Request) -> dict:
         return prj_docs.save(cfg, name, targets)
     if not targets:
         raise HTTPException(status_code=400, detail="tick at least one document")
-    job = _agent_job(prj_docs.goal(name, targets), label=f"[documenti] {name}",
+    job = _agent_job(prj_docs.goal(name, targets), label=_t("[documenti] ", "[documents] ") + name,
                      quiet=("project.update", "project.progress"), project=name)
     run = start_run(f"[docs] {name}", origin="webui", job=job)
     prj_docs.save(cfg, name, targets, run["id"])
@@ -151,10 +152,12 @@ def rem_project() -> dict:
         # told: a step only when it waits for the owner (🤝), a block, the end; the rest once a day (ROADMAP 97)
         ev, waiting = out["event"], out["plan"].get("waiting")
         text = "" if ev == "project.step" and not waiting else {
-            "project.step": f"{name}: passo {i + 1}/{n} fatto — {step['title']} (aspetto il tuo «vai avanti»)",
-            "project.blocked": f"{name}: passo {i + 1}/{n} bloccato dopo {prj_plan.TRIES} tentativi — "
-                               f"{step['title']}. Serve il tuo aiuto.",
-            "project.done": f"{name}: progetto completato, {n}/{n} passi."}.get(ev, "")
+            "project.step": _t(f"{name}: passo {i + 1}/{n} fatto — {step['title']} (aspetto il tuo «vai avanti»)",
+                               f"{name}: step {i + 1}/{n} done — {step['title']} (I wait for your «go on»)"),
+            "project.blocked": _t(f"{name}: passo {i + 1}/{n} bloccato dopo {prj_plan.TRIES} tentativi — "
+                                  f"{step['title']}. Serve il tuo aiuto.", f"{name}: step {i + 1}/{n} blocked after "
+                                  f"{prj_plan.TRIES} attempts — {step['title']}. I need your help."),
+            "project.done": _t(f"{name}: progetto completato, {n}/{n} passi.", f"{name}: project completed, {n}/{n} steps.")}.get(ev, "")
         if text:
             note("agent", ev, {"project": name, "step": i + 1, "text": text})
         line = prj_plan.daily_line(cfg, name)

@@ -13,6 +13,7 @@ from __future__ import annotations
 import time
 
 from .. import sec_fwmodel as M
+from .. import sys_lang
 
 
 def _get(api, path: str, errors: dict, part: str):
@@ -84,7 +85,7 @@ def read_model(cfg, group: str) -> dict:
             continue
         programs = [p for p in str(s.get("program") or "").split(",") if p]
         m["syslog"].append({"address": s.get("hostname"), "name": s.get("description") or s.get("hostname"),
-                            "threats_off": [] if not programs or "filterlog" in programs else ["filterlog (le regole del firewall)"]})
+                            "threats_off": [] if not programs or "filterlog" in programs else [sys_lang.say("filterlog (le regole del firewall)", "filterlog (the firewall's rules)")]})
     m["block_object"] = alias_name(group)
     return m
 

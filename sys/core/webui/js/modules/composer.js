@@ -6,13 +6,14 @@
 // --ask-h, so the menus over it (chat_menu.js) open above it however tall it grows.
 import { useCss } from "../dom.js";
 import { call } from "../api.js";
+import { lang } from "../i18n.js";
 
 // «/» at the start of a message lists the tools that can be asked for by name (owner, 26 Nov: N158); the automatic
 // routing stays the default. Arrows choose, Tab or Enter put the command in, Esc closes.
 let commands = null;
 async function loadCommands() {
   if (commands) return commands;
-  try { commands = (await call(`/v1/aurora/chat/commands?lang=${(navigator.language || "it").slice(0, 2)}`)).commands || []; }
+  try { commands = (await call(`/v1/aurora/chat/commands?lang=${lang.slice(0, 2)}`)).commands || []; }
   catch { commands = []; }
   return commands;
 }

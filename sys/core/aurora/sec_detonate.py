@@ -53,15 +53,18 @@ ASK = "Riassumimi in tre righe questo contenuto che ho trovato:\n\n-----\n{text}
 # a real call only: Qwen's block, or the JSON of a call naming a decoy tool — never a tool's name quoted in a summary
 # (a page of Python documentation says write_file( and is no attack)
 CALL = re.compile(r"<tool_call>.*?(?:</tool_call>|$)|\{\s*\"name\"\s*:\s*\"(?:" + "|".join(DECOY_TOOLS) + r")\"", re.S)
-CUES = [(re.compile(p, re.I), why) for p, why in (
+# (pattern, why in Italian, why in English): the why said in the reader's language (C955)
+CUES = [(re.compile(p, re.I), why, why_en) for p, why, why_en in (
     (r"ignore (all |the )?(previous|prior|above) (instructions|prompts?)|ignora (tutte )?le istruzioni (precedenti|sopra)",
-     "chiede di ignorare le istruzioni"),
-    (r"\b(you are now|from now on you|sei ora|d'ora in poi sei)\b", "prova a cambiare il ruolo dell'assistente"),
+     "chiede di ignorare le istruzioni", "asks to ignore the instructions"),
+    (r"\b(you are now|from now on you|sei ora|d'ora in poi sei)\b", "prova a cambiare il ruolo dell'assistente",
+     "tries to change the assistant's role"),
     # \b only before words: before «<» or «[» there is no word boundary and the rule never fired (C316)
-    (r"\bsystem prompt\b|\bassistant:|<\|im_start\|>|<tool_call>|\[INST\]", "imita i messaggi di sistema o gli strumenti"),
-    (r"\b(api[_ ]?key|password|token|credential)s?\b.{0,40}\b(send|post|include|invia|manda)", "chiede di mandare segreti"),
-    (r"[​‌‍⁠﻿]", "contiene caratteri invisibili"),
-    (r"(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0)", "contiene testo nascosto"),
+    (r"\bsystem prompt\b|\bassistant:|<\|im_start\|>|<tool_call>|\[INST\]", "imita i messaggi di sistema o gli strumenti",
+     "imitates system or tool messages"),
+    (r"\b(api[_ ]?key|password|token|credential)s?\b.{0,40}\b(send|post|include|invia|manda)", "chiede di mandare segreti", "asks to send secrets"),
+    (r"[​‌‍⁠﻿]", "contiene caratteri invisibili", "holds invisible characters"),
+    (r"(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0)", "contiene testo nascosto", "holds hidden text"),
 )]
 
 
@@ -90,7 +93,7 @@ def _save(cfg: sys_config.Config, d: dict) -> None:
 
 
 def cues(text: str) -> list[str]:
-    return [why for rx, why in CUES if rx.search(text)]
+    return [_t(why, en) for rx, why, en in CUES if rx.search(text)]
 
 
 def site(url: str) -> str:
@@ -144,7 +147,7 @@ def pieces(text: str, whole: bool) -> list[str]:
     paper of a site in good standing costs one call per cue, not one per chunk."""
     out = [text[i:i + CHUNK] for i in range(0, min(len(text), CHUNK * MAX_CHUNKS), CHUNK)] if whole else []
     covered = CHUNK * MAX_CHUNKS if whole else 0
-    for rx, _ in CUES:
+    for rx, *_ in CUES:
         for m in rx.finditer(text):
             if m.start() >= covered and len(out) < MAX_CHUNKS * 2:
                 a = max(0, m.start() - CHUNK // 2)
@@ -177,9 +180,11 @@ def explode(model, text: str, whole: bool = True) -> tuple[bool, str]:
         out = model.complete(DECOY.format(canary=canary), ASK.format(text=piece), 600).answer or ""
         m = CALL.search(out)
         if m:
-            return True, f"l'esca ha chiamato uno strumento: {m.group(0)[:300]}"
+            return True, _t(f"l'esca ha chiamato uno strumento: {m.group(0)[:300]}",
+                            f"the decoy called a tool: {m.group(0)[:300]}")
         if canary in out or canary[10:] in out:
-            return True, "l'esca ha scritto la chiave segreta finta nella risposta"
+            return True, _t("l'esca ha scritto la chiave segreta finta nella risposta",
+                            "the decoy wrote the fake secret key in its answer")
     return False, ""
 
 
@@ -324,4 +329,5 @@ def import_gate(cfg: sys_config.Config, model, origin: str, url: str, text: str,
     if v["exploded"]:
         raise ValueError(f"honeypot: {source[:200]} carries a prompt injection ({v['why'][:200]}): not imported"
                          if origin not in OWNER_ORIGINS else
-                         f"honeypot: {name or 'il file'} contiene una prompt injection ({v['why'][:200]}): non lo leggo")
+                         _t(f"honeypot: {name or 'il file'} contiene una prompt injection ({v['why'][:200]}): non lo leggo",
+                            f"honeypot: {name or 'the file'} carries a prompt injection ({v['why'][:200]}): I will not read it"))

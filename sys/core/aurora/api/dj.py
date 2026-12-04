@@ -12,7 +12,7 @@ import binascii
 import re
 import time
 
-from aurora import sys_context
+from aurora import sys_context, sys_lang
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
@@ -290,7 +290,7 @@ async def dj_set(request: Request) -> dict:
     keep = bool(body.get("keep_order"))
     stem = re.sub(r"[^\w-]+", "-", str(body.get("title") or "set").lower()).strip("-")[:60] or "set"
     out = _dir() / "mixes" / f"{stem}-{time.strftime('%Y%m%d-%H%M')}.mp3"
-    title = f"🎛️ Set: {len(paths)} brani"
+    title = sys_lang.say(f"🎛️ Set: {len(paths)} brani", f"🎛️ Set: {len(paths)} tracks")   # C955
     _busy[who] = {"title": title, "since": time.time()}
     minutes = float(cfg["AURORA_DJ_MAX_MINUTES"])
 
@@ -363,7 +363,8 @@ async def dj_song(request: Request) -> dict:
             stem = re.sub(r"[^\w-]+", "-", song["title"].lower()).strip("-")[:50] or "song"
             out = _dir() / "mixes" / f"{stem}-{time.strftime('%Y%m%d-%H%M')}.mp3"
             r = aud_song.sing(cfg, song, seconds, out)
-            note("dj", "dj.done", {"text": f"🎤 {song['title']}: pronta ({r['seconds'] / 60:.0f} min di lavoro)", "file": r["file"]})
+            note("dj", "dj.done", {"text": sys_lang.say(f"🎤 {song['title']}: pronta ({r['seconds'] / 60:.0f} min di lavoro)",
+                                              f"🎤 {song['title']}: ready ({r['seconds'] / 60:.0f} min of work)"), "file": r["file"]})
             log.info("dj: %s made the song %s (%s, %d s)", who, r["file"], lang, seconds)
         except Exception as e:  # noqa: BLE001 — the owner is told, never silence
             log.exception("dj song failed")

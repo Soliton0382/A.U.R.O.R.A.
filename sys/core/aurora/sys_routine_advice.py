@@ -261,13 +261,13 @@ def checks(routines: list[dict], ready: set[str], pub: dict[str, set[str]] | Non
     for (at, _), rs in slots.items():
         if len(rs) >= 3:
             for n, r in enumerate(rs[1:], 1):
-                out.append({"action": "change", "routine": r["id"], "title": f"Sposta «{r['title']}» di {30 * n} minuti",
-                            "why": f"{len(rs)} routine partono alle {at}: si mettono in coda e l'ultima finisce tardi.",
+                out.append({"action": "change", "routine": r["id"], "title": _t(f"Sposta «{r['title']}» di {30 * n} minuti", f"Move «{r['title']}» by {30 * n} minutes"),
+                            "why": _t(f"{len(rs)} routine partono alle {at}: si mettono in coda e l'ultima finisce tardi.", f"{len(rs)} routines start at {at}: they queue up and the last ends late."),
                             "change": {"schedule": _shifted(r["schedule"], 30 * n)}})
     for r in on:                                              # the last run failed
         if r.get("last_ok") is False:
-            out.append({"action": "run", "routine": r["id"], "title": f"Riprova «{r['title']}»",
-                        "why": "L'ultimo giro è fallito: " + (r.get("last_text") or "")[:220]})
+            out.append({"action": "run", "routine": r["id"], "title": _t(f"Riprova «{r['title']}»", f"Retry «{r['title']}»"),
+                        "why": _t("L'ultimo giro è fallito: ", "The last run failed: ") + (r.get("last_text") or "")[:220]})
     return out
 
 

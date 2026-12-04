@@ -17,7 +17,6 @@ OVER = {                                    # the ceiling each may not pass, unt
     "core/aurora/agt_forge.py": 578,
     "core/aurora/local/net_vpn.py": 546,                  # parked by the owner (3 Dec): left as it is
     "core/script/sys_restore.py": 542,
-    "core/script/sys_root_desk.py": 528,
 }
 
 

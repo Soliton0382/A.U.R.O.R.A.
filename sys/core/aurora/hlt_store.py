@@ -47,7 +47,8 @@ def add_document(cfg: sys_config.Config, area: str, name: str, data: bytes, titl
         text, found = read_text(name, data, cfg)
     except Exception as e:  # noqa: BLE001 — a document without readable text is kept anyway
         text, found = "", Path(name).stem
-        text = f"(testo non leggibile: {type(e).__name__})"
+        from .sys_lang import say                       # the reader's language (C955)
+        text = say(f"(testo non leggibile: {type(e).__name__})", f"(text not readable: {type(e).__name__})")
     iid = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
     ext = re.sub(r"[^a-z0-9.]", "", Path(name).suffix.lower())[:8]
     d = _dir(cfg, area)

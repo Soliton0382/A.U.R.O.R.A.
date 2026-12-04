@@ -92,8 +92,11 @@ async def https_acme_renew(force: bool = False) -> dict:
         raise HTTPException(status_code=422, detail=str(e)) from None
     if out.get("waiting") and not force:                 # by hand: the admin told what to add, once a day at most
         from .core import note
-        note("https", "certificate.dns", {"title": f"🔏 Certificato da rinnovare ({out['why']}): aggiungi "
-                                                   f"{len(out['waiting']['records'])} record TXT e verifica in 🔒 HTTPS"})
+        from aurora import sys_lang
+        n = len(out['waiting']['records'])
+        note("https", "certificate.dns", {"title": sys_lang.say(
+            f"🔏 Certificato da rinnovare ({out['why']}): aggiungi {n} record TXT e verifica in 🔒 HTTPS",
+            f"🔏 Certificate to renew ({out['why']}): add {n} TXT record(s) and verify in 🔒 HTTPS", cfg.now())})
     return out
 
 

@@ -26,17 +26,24 @@ server = MCPServer("nextcloud", version="1.0")
 
 
 def _url(path: str) -> str:
-    from aurora import net_public                        # C426: a user's address never this machine's own services
-    try:
-        net_public.check(BASE, lan=True)
-    except net_public.Refused as e:
-        raise ToolError(f"AURORA_WEBDAV_URL: {e}") from None
+    # C426: a user's address never this machine's own services — checked at the connection itself (_req, C816)
     if "?" in BASE or "#" in BASE:
         raise ToolError("AURORA_WEBDAV_URL: an address without ? or #")
     parts = [p for p in path.strip().strip("/").split("/") if p]
     if any(p in (".", "..") for p in parts):
         raise ToolError("a path inside the files root")
     return BASE + "/".join(quote(p) for p in parts)
+
+
+def _req(method: str, url: str, **kw) -> httpx.Response:
+    """C816: connected to the address checked at this call (a name answering otherwise a moment later is never asked
+    again); this machine never, the house only for the admin or the admin's own address (net_pinned)."""
+    from aurora import net_pinned
+    rule = net_pinned.policy("AURORA_WEBDAV_URL")
+    try:
+        return net_pinned.request(method, url, "AURORA_WEBDAV_URL", rule="house" if rule == "own" else rule, **kw)
+    except net_pinned.Refused as e:
+        raise ToolError(f"AURORA_WEBDAV_URL: {e}") from None
 
 
 def _check(r: httpx.Response) -> httpx.Response:
@@ -53,7 +60,7 @@ def files_list(path: str = "") -> str:
     """The files and folders of a folder (name, size, date)."""
     if BASE == "/":
         raise ToolError("no WebDAV address: set it in the plugin's card")
-    r = _check(httpx.request("PROPFIND", _url(path), auth=AUTH, headers={"Depth": "1"}, timeout=30))
+    r = _check(_req("PROPFIND", _url(path), auth=AUTH, headers={"Depth": "1"}, timeout=30))
     root = urlparse(_url(path)).path.rstrip("/")
     rows = []
     for block in re.findall(r"<[a-z]*:?response>(.*?)</[a-z]*:?response>", r.text, re.S | re.I):
@@ -74,7 +81,7 @@ def files_read(path: str) -> str:
     """A text file's content (txt, md, csv, json…), at most 50 KB."""
     if not path.lower().endswith(TEXT):
         raise ToolError("only text files are read here")
-    r = _check(httpx.get(_url(path), auth=AUTH, timeout=60))
+    r = _check(_req("GET", _url(path), auth=AUTH, timeout=60))
     return r.text[:50_000] + ("\n…(cut)" if len(r.text) > 50_000 else "")
 
 
@@ -87,9 +94,9 @@ def files_upload(document: str, folder: str = "Aurora") -> str:
     src = cfg.path("AURORA_DOCUMENTS_DIR") / document
     if not src.is_file():
         raise ToolError(f"no document {document}")
-    httpx.request("MKCOL", _url(folder), auth=AUTH, timeout=30)          # 405 when it exists already: fine
+    _req("MKCOL", _url(folder), auth=AUTH, timeout=30)          # 405 when it exists already: fine
     target = _url(f"{folder}/{Path(document).name}")
-    r = httpx.put(target, content=src.read_bytes(), auth=AUTH, timeout=300, headers={"If-None-Match": "*"})
+    r = _req("PUT", target, content=src.read_bytes(), auth=AUTH, timeout=300, headers={"If-None-Match": "*"})
     if r.status_code == 412:
         raise ToolError("a file with that name is already there: not overwritten")
     _check(r)

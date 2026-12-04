@@ -12,8 +12,9 @@ from pathlib import Path
 
 
 # what the live code's tests read of the installation (the same a sandbox copies: the self plugin's ROOT_FILES)
-LIVE_READ = ("sys/core", "sys/plugins", "sys/app", "pyproject.toml", "install.sh", "uninstall.sh", ".env.example",
-             "CHANGELOG.md", "README.md", "README.en.md", ".github")
+# C967: sys/evidentia and sys/deploy too — copied into a sandbox since C965, hidden by the cage, their tests failed there
+LIVE_READ = ("sys/core", "sys/plugins", "sys/app", "sys/evidentia", "sys/deploy", "pyproject.toml", "install.sh",
+             "uninstall.sh", ".env.example", "CHANGELOG.md", "README.md", "README.en.md", ".github")
 LIVE_HIDDEN = ("sys/app/keys", "sys/app/tools", "sys/app/build", "sys/app/out")
 
 
@@ -55,7 +56,8 @@ def run_suite(base: Path, select: str = "", timeout: int = 1800, caged: bool = F
         import tempfile
         scratch = Path(tempfile.mkdtemp(prefix="aurora-live-tests-" if live else "aurora-box-tests-"))
         try:
-            r = subprocess.run(live_cage(base, line, scratch), capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run(live_cage(base, line, scratch), stdin=subprocess.DEVNULL,   # C966: never the caller's pipe
+                               capture_output=True, text=True, timeout=timeout)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
     else:

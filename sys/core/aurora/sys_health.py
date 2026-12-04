@@ -133,7 +133,44 @@ def pip_line(version: str | None = None) -> tuple[str, str, str]:
     if parts[:2] >= PIP_FLOOR:
         return "ok", f"pip {version}", ""
     return ("warn", _t(f"pip {version} ha vulnerabilità note: aggiornalo", f"pip {version} has known vulnerabilities: upgrade it"),
-            ".venv/bin/python -m pip install --upgrade pip (C676)")
+            "(umask 022; .venv/bin/python -m pip install --upgrade pip) (C676, C876)")
+
+
+_venv_seen: dict[str, tuple[float, tuple[str, str, str]]] = {}
+
+
+def plugins_core_line(cfg, launcher=None) -> tuple[str, str, str] | None:
+    """C901 (N176, C849): where aurora-root is installed, the plugins import root's signed copy of the core; the
+    tree's (the services' account writes it) is a warning. None where there is no root's launcher (ports, Docker)."""
+    from pathlib import Path
+    from . import plg_sandbox
+    if not Path(launcher or "/usr/local/sbin/aurora-root").exists():
+        return None
+    if plg_sandbox.core_path(cfg)[0] == str(plg_sandbox.LIB_CORE):
+        return ("ok", _t("i plugin importano la copia firmata di root", "the plugins import root's signed copy"), "")
+    return ("warn", _t("i plugin importano il nucleo dall'albero, che l'account dei servizi scrive: manca la copia di "
+                       "root", "the plugins import the core from the tree, which the services' account writes: root's "
+                       "copy is missing"), "sudo aurora-root sign (C901)")
+
+
+def venv_line(venv: Path, now: float | None = None) -> tuple[str, str, str]:
+    """C876 (N176 H1): red when a file of the .venv is group- or world-writable (the services could change the code the
+    owner runs); walked at most every 10 minutes (47 thousand entries)."""
+    from . import sys_venv_modes
+    now = time.time() if now is None else now
+    seen = _venv_seen.get(str(venv))
+    if seen and now - seen[0] < 600:
+        return seen[1]
+    n, first = sys_venv_modes.problems(venv)
+    if not n:
+        out = ("ok", _t(".venv: nessun file scrivibile dal gruppo o da tutti", ".venv: no file writable by the group or by all"), "")
+    else:
+        ex = ", ".join(first[:3])
+        out = ("down", _t(f".venv: {n} file scrivibili dal gruppo o da tutti (es. {ex}): i servizi potrebbero cambiare il "
+                          "codice che il proprietario esegue", f".venv: {n} files writable by the group or by all (e.g. {ex}): "
+                          "the services could change the code the owner runs"), f"{sys_venv_modes.FIX} (C876)")
+    _venv_seen[str(venv)] = (now, out)
+    return out
 
 
 def check(cfg: sys_config.Config | None = None) -> dict:
@@ -181,7 +218,7 @@ def check(cfg: sys_config.Config | None = None) -> dict:
             add(unit, "warn", _t(f"attivo ma senza battito da {age:.0f} min" if age is not None else "attivo, nessun battito", f"active but no heartbeat for {age:.0f} min" if age is not None else "active, no heartbeat"),
                 _t(f"atteso ogni {limit_min:.0f} min", f"expected every {limit_min:.0f} min"))
         else:
-            add(unit, "ok", "attivo", _t(f"battito {age * 60:.0f} s fa", f"heartbeat {age * 60:.0f} s ago"))
+            add(unit, "ok", _t("attivo", "active"), _t(f"battito {age * 60:.0f} s fa", f"heartbeat {age * 60:.0f} s ago"))
     silent = syslog_silence(cfg)
     if silent:
         add("syslog firewall", "down", silent[0], silent[1])          # blind: an alert, as a service down is
@@ -215,16 +252,19 @@ def check(cfg: sys_config.Config | None = None) -> dict:
     b = sys_backup.status(cfg)
     last = b.get("last") or {}
     age_h = (time.time() - last["at"]) / 3600 if last.get("at") else None
+    fail = (b.get("failure") or {}).get("why")           # owner, 4 Dec: the reason, and which backup (not Evidentia's)
+    why = _t(f"; ultimo tentativo fallito: {fail}", f"; the last attempt failed: {fail}") if fail else ""
+    name = "backup aurora"
     if not b["configured"] and age_h is not None and age_h <= 30:      # the NAS asleep now, the last copy recent
-        add("backup", "warn", _t(f"ultimo {age_h:.0f} h fa; ora il NAS non risponde", f"the last {age_h:.0f} h ago; the NAS does not answer now"), b["problem"])
+        add(name, "warn", _t(f"ultimo {age_h:.0f} h fa; ora il NAS non risponde", f"the last {age_h:.0f} h ago; the NAS does not answer now"), b["problem"])
     elif not b["configured"]:
-        add("backup", "warn", _t(f"nessun backup: {b['problem']}", f"no backup: {b['problem']}"), "AURORA_BACKUP_DIR + svc_backup.py init")
+        add(name, "warn", _t(f"nessun backup: {b['problem']}", f"no backup: {b['problem']}"), "AURORA_BACKUP_DIR + svc_backup.py init")
     elif age_h is None or age_h > 30:
-        add("backup", "warn", _t("nessun backup riuscito" + (f" da {age_h:.0f} ore" if age_h else " ancora"), "no backup succeeded" + (f" for {age_h:.0f} hours" if age_h else " yet")), b.get("dest", ""))
-    elif (why := sys_backup.unit_failure(after=last.get("at"))):
-        add("backup", "warn", _t(f"ultimo tentativo fallito: {why}", f"the last attempt failed: {why}"), b.get("dest", ""))
+        add(name, "warn", _t("nessun backup riuscito" + (f" da {age_h:.0f} ore" if age_h else " ancora"), "no backup succeeded" + (f" for {age_h:.0f} hours" if age_h else " yet")) + why, b.get("dest", ""))
+    elif fail:
+        add(name, "warn", _t(f"ultimo tentativo fallito: {fail}", f"the last attempt failed: {fail}"), b.get("dest", ""))
     else:
-        add("backup", "ok", _t(f"ultimo {age_h:.0f} h fa: {last.get('files')} file, {last.get('bytes', 0) / 1e9:.1f} GB, "
+        add(name, "ok", _t(f"ultimo {age_h:.0f} h fa: {last.get('files')} file, {last.get('bytes', 0) / 1e9:.1f} GB, "
             f"{len(b['snapshots'])} copie", f"the last {age_h:.0f} h ago: {last.get('files')} files, {last.get('bytes', 0) / 1e9:.1f} GB, "
             f"{len(b['snapshots'])} copies"), b.get("dest", ""))
 
@@ -243,7 +283,18 @@ def check(cfg: sys_config.Config | None = None) -> dict:
     except ImportError:
         pass
 
+    try:                                                 # N180 C: the slicer the services print with (or the command)
+        from . import prt_update
+        add("slicer", *prt_update.health_line(cfg, _t))
+    except Exception as e:                               # noqa: BLE001 — a line of its own, never a broken page
+        add("slicer", "warn", _t(f"controllo non riuscito: {type(e).__name__}", f"check failed: {type(e).__name__}"))
     add("pip", *pip_line())                              # C676: Aurora runs pip for the projects
+    add(".venv", *venv_line(cfg.root / ".venv"))       # C876: the owner's Python, never the services' to write
+    if (line := plugins_core_line(cfg)) is not None:
+        add("plugin: core", *line)                       # C901: the core the plugins import
+    from . import plg_rootvenv                           # C849: the venv they run on — root's, or the .venv and why
+    if (line := plg_rootvenv.health_line(cfg)) is not None:
+        add("plugin: venv", *line)
 
     from . import sys_ethics                             # the code as the owner signed it (second tier)
     drift = sys_ethics.drift_summary(sys_ethics.code_drift(cfg.root))

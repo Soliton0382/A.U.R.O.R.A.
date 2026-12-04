@@ -22,7 +22,7 @@ import subprocess
 from pathlib import Path
 from string import Template
 
-from . import sys_config, sys_log
+from . import net_edge, sys_config, sys_log
 
 CA_PATH = "/aurora-ca.crt"
 CADDYFILE = Template("""# Generated from .env by sys/core/aurora/net_https.py — edit .env (or the 🔒 HTTPS page), not this file.
@@ -51,7 +51,7 @@ $sites {
 	request_body @bounded {
 		max_size 256MiB
 	}
-	reverse_proxy $api {
+	reverse_proxy $api {$lb
 		transport http {
 			dial_timeout 10s
 			read_timeout 900s
@@ -165,7 +165,7 @@ def render(cfg: sys_config.Config, **over) -> str:
         http_sites=", ".join(f"http://{_host(h)}:{http_port}" for h in hosts),
         ca=ca,
         tls=(f"tls {_q(cfg.path('AURORA_TLS_CERT'))} {_q(cfg.path('AURORA_TLS_KEY'))}" if mode == "files" else "tls internal"),
-        api=f"{cfg['AURORA_API_HOST']}:{cfg['AURORA_API_PORT']}")
+        **net_edge.upstreams(cfg, _q))                   # C896: the edge's socket first, the port after
 
 
 def _q(path) -> str:

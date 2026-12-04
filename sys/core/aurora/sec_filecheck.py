@@ -25,27 +25,29 @@ from .sys_lang import say as _t   # each sentence in the reader's language (C526
 def virustotal(c: httpx.Client, cfg, sha: str) -> tuple[str, str]:
     key = L._val(cfg, "AURORA_LINKCHECK_VIRUSTOTAL_KEY")
     if not key:
-        return "unknown", "VirusTotal: nessuna chiave"
+        return "unknown", _t("VirusTotal: nessuna chiave", "VirusTotal: no key")
     r = c.get(f"https://www.virustotal.com/api/v3/files/{sha}", headers={"x-apikey": key})
     if r.status_code == 404:
-        return "unknown", "VirusTotal: file mai analizzato"
+        return "unknown", _t("VirusTotal: file mai analizzato", "VirusTotal: file never analysed")
     r.raise_for_status()
     s = r.json()["data"]["attributes"].get("last_analysis_stats", {})
     bad, sus = int(s.get("malicious", 0)), int(s.get("suspicious", 0))
     level = "malicious" if bad >= 2 else "suspicious" if bad or sus else "clean"
-    return level, f"VirusTotal: {bad} motori lo dicono malevolo, {sus} sospetto"
+    return level, _t(f"VirusTotal: {bad} motori lo dicono malevolo, {sus} sospetto",
+                     f"VirusTotal: {bad} engines call it malicious, {sus} suspicious")
 
 
 def urlhaus(c: httpx.Client, cfg, sha: str) -> tuple[str, str]:
     key = L._val(cfg, "AURORA_LINKCHECK_URLHAUS_KEY")
     if not key:
-        return "unknown", "URLhaus: nessuna chiave (abuse.ch, gratuita)"
+        return "unknown", _t("URLhaus: nessuna chiave (abuse.ch, gratuita)", "URLhaus: no key (abuse.ch, free)")
     r = c.post("https://urlhaus-api.abuse.ch/v1/payload/", data={"sha256_hash": sha}, headers={"Auth-Key": key})
     r.raise_for_status()
     d = r.json()
     if d.get("query_status") == "ok":
-        return "malicious", f"URLhaus: file di malware noto ({d.get('signature') or d.get('file_type') or 'malware'})"
-    return "clean", "URLhaus: non presente"
+        what = d.get('signature') or d.get('file_type') or 'malware'
+        return "malicious", _t(f"URLhaus: file di malware noto ({what})", f"URLhaus: known malware file ({what})")
+    return "clean", _t("URLhaus: non presente", "URLhaus: not listed")
 
 
 CHECKS = {"virustotal": virustotal, "urlhaus": urlhaus}
@@ -56,7 +58,7 @@ def check(data: bytes, name: str = "", cfg: sys_config.Config | None = None, cli
     cfg = cfg or sys_config.get()
     sha = hashlib.sha256(data).hexdigest()
     if not L.enabled(cfg):
-        return {"sha256": sha, "name": name, "blocked": False, "level": "unknown", "reasons": ["controllo spento"],
+        return {"sha256": sha, "name": name, "blocked": False, "level": "unknown", "reasons": [_t("controllo spento", "check off")],
                 "checked": []}
     hit = L._cached(cfg, "file:" + sha)
     if hit:
@@ -71,7 +73,7 @@ def check(data: bytes, name: str = "", cfg: sys_config.Config | None = None, cli
             try:
                 lv, why = CHECKS[svc](c, cfg, sha)
             except Exception as e:                    # noqa: BLE001 — a service down: «not checked», never «clean»
-                lv, why = "unknown", f"{svc}: non risponde ({type(e).__name__})"
+                lv, why = "unknown", _t(f"{svc}: non risponde ({type(e).__name__})", f"{svc}: no answer ({type(e).__name__})")
             reasons.append(why)
             if lv != "unknown":
                 checked.append(svc)
@@ -90,7 +92,7 @@ def check(data: bytes, name: str = "", cfg: sys_config.Config | None = None, cli
 
 
 def refusal(v: dict) -> str:
-    """The words of a refusal, in Italian, with the services' reasons."""
+    """The words of a refusal, in the reader's language, with the services' reasons."""
     quiet = ("nessuna chiave", "(abuse.ch, gratuita)", "non presente", "mai analizzato",   # no verdict: not a reason
              "no key", "(abuse.ch, free)", "not listed", "never analysed")
     bad = [r for r in v["reasons"] if not r.endswith(quiet)]

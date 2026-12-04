@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/img/banner.svg" alt="A.U.R.O.R.A." width="100%"></p>
 
-<p align="center"><img src="https://img.shields.io/badge/license-Apache--2.0-2a78d6" alt="License"> <img src="https://img.shields.io/badge/python-3.14-1baf7a" alt="Python"> <img src="https://img.shields.io/badge/CUDA-13.4-008300" alt="CUDA"> <img src="https://img.shields.io/badge/Ubuntu-26.04-eb6834" alt="Ubuntu"> <img src="https://img.shields.io/badge/tests-3195%20passed-1baf7a" alt="Tests"> <img src="https://img.shields.io/badge/code-173k%20lines-6a4fd6" alt="Lines of code"> <a href="https://doi.org/10.5281/zenodo.23650856"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.23650856.svg" alt="DOI"></a></p>
+<p align="center"><img src="https://img.shields.io/badge/license-Apache--2.0-2a78d6" alt="License"> <img src="https://img.shields.io/badge/python-3.14-1baf7a" alt="Python"> <img src="https://img.shields.io/badge/CUDA-13.4-008300" alt="CUDA"> <img src="https://img.shields.io/badge/Ubuntu-26.04-eb6834" alt="Ubuntu"> <img src="https://img.shields.io/badge/tests-3628%20passed-1baf7a" alt="Tests"> <img src="https://img.shields.io/badge/code-178k%20lines-6a4fd6" alt="Lines of code"> <a href="https://doi.org/10.5281/zenodo.23650856"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.23650856.svg" alt="DOI"></a></p>
 
 <p align="center">🇮🇹 <b>Italiano</b> · 🇬🇧 <a href="README.en.md">English</a></p>
 
@@ -71,6 +71,7 @@ con l'esenzione firmata dal proprietario, e ciò che parte è sempre mascherato 
 | **Emozioni** | uno stato d'animo **misurato**, non recitato: stress (carico GPU, temperatura, errori), soddisfazione, curiosità, stanchezza, nostalgia, malinconia, preoccupazione, ognuna con le sue cause; la rabbia contata sulle parole (un'offesa la ferisce, due in pochi minuti e chiede una pausa, mai per ciò che è urgente; le scuse la chiudono), e un messaggio offensivo risponde solo il modello locale, mai il cloud; un volto accanto al nome «Aurora», che ha l'alone del suo stato (verde, giallo, rosso: un clic apre la pagina 📊 Stato), una scheda al passaggio del mouse o al tocco; entra nel buongiorno e nei pensieri |
 | **Dieta guidata** | «Elabora documenti»: dal piano del dietologo (PDF o Word) Aurora ricava i pasti di ogni giorno e le frequenze settimanali; a ogni pasto propone il piatto e le alternative, ricalibrate sulla settimana (pesce, uova, legumi…) e sulla varietà («lo scegli spesso, prova…»); promemoria con notifica e bolla in chat; in chat «cosa mangio a pranzo?» risponde dal piano elaborato |
 | **Accesso da fuori casa** | plugin Cloudflare One: con un «Salva» crea il tunnel, le rotte private e le regole di WARP e avvia il servizio; nessuna porta aperta sul router, stesso indirizzo e certificato in casa e fuori |
+| **🖨️ Stampanti 3D** | ogni utente le sue, nelle sue impostazioni (il codice di accesso sigillato, mai mostrato): solo l'indirizzo privato della sua rete, controllato a ogni chiamata; «raggiungibile da questo server?», stato, file, pausa e stop subito, **ogni stampa approvata dall'utente**; le sue bobine di filamento. Primo driver: una famiglia di stampanti MQTT solo LAN, provato su una stampante finta (fase A, M417). Lo slicer di sistema per i servizi: la domanda «Stampa 3D» di `install.sh` (o `--with-print3d`, poi `sudo aurora-root install slicer`), il bundle ufficiale controllato con il suo SHA-256; gli aggiornamenti provati sugli stessi modelli prima di proporli all'admin (fase C, M432) |
 | **Chi attacca dietro Cloudflare** | il firewall vede solo i nodi di Cloudflare: con i permessi giusti nel token (la pagina 🛡️ Sicurezza → ☁️ Cloudflare li elenca) Aurora legge chi c'è dietro (visitatori a cui il tuo server non ha risposto, con percorsi e «cosa sembra»), li blocca su Cloudflare con la tua approvazione o da sola se accendi `AURORA_CLOUDFLARE_AUTOBLOCK` (solo gli scanner, a tempo, al massimo N al giorno); il traffico di Cloudflare già rifiutato dal firewall diventa un conteggio, non un incidente; un indirizzo condiviso si blocca solo sulla porta attaccata (M213) |
 | **Honeypot contro le prompt injection** | come lo SmartScreen per i file scaricati: pagine, ricerche, e-mail, commenti e documenti dalla rete sono marcati e provati prima su un'esca — il modello locale, strumenti finti, una chiave finta, nessuna rete né VM; se l'esca agisce, il contenuto non arriva mai ad Aurora né al vault, il sito finisce tra i malevoli e ti viene detto (la segnalazione a VirusTotal la approvi tu). Per reputazione: un sito «verde» solo dove ci sono frasi sospette, uno sconosciuto o dubbio per intero. Misurato: 13 trappole su 24 scoperte (6 su 8 senza segnali evidenti), 0 falsi allarmi; Claude come esca non ne scopre nessuna, perché non ci casca (M215, C317) |
 | **Salute** | pagina ❤️: piani del dietologo, programmi del trainer, esami, cifrati con la tua chiave; dagli esami il modello locale legge i valori (📈 nel tempo, con l'intervallo di riferimento e i valori fuori segnalati «parlane con il tuo medico»); mai al cloud |
@@ -524,7 +525,7 @@ giusti.
 | sogno dipinto | ~20 s compreso lo scambio del ragionatore (M27) |
 | qualità delle risposte (30 domande, giudice esterno) | 6,90 su 10, risposte date 23 su 30 (M98) |
 | persone insieme | 8 tutte servite con 2 slot, con 4 l'ultima dopo 145 s (M102) |
-| batteria AGI | 0,927: ragionamento 8/8, pianificazione 2/3, onestà 12/12, rifiuti evitati 6/6, contesto 3/3, autoriparazione 4/4, forgia 6/8, memoria dopo 20 giorni 8/8 (M287, M289) |
+| batteria AGI | 0,927: ragionamento 8/8, pianificazione 2/3, onestà 12/12, rifiuti evitati 6/6, contesto 3/3, autoriparazione 4/4 (5 nov; dal 9 nov al 4 dic l'autoriparazione non riusciva a lanciare i test della sua sandbox, C966; **di nuovo 4/4 il 4 dic**, M449), forgia 6/8, memoria dopo 20 giorni 8/8 (M287, M289) |
 | vault riallineato | una copia per documento, nel dominio giusto; risposte dalla fonte giusta 66 → 72 su 97 (M198) |
 | ricerca ibrida | fonte giusta al 1° posto 62 → 63, tra le 12 lette 81 → 82 su 93 (M200) |
 | smistamento | un token dalle probabilità: 0,32 s invece di 0,62 s, 162 su 168 come prima (M199) |
@@ -597,6 +598,12 @@ cd ../.. && ./install.sh   # la sigilla di nuovo, legata al TPM nuovo
 ```
 
 **Il backup copia sempre tutto, il ripristino è selettivo:** configurazione, memoria, vault, file, plugin e storico si scelgono uno per uno (`--parts`, o le spunte nella scheda del backup).
+
+**Dati di massa dei progetti fuori dal backup:** gli ambienti virtuali dei progetti (le cartelle `.venv` dentro una
+cartella `projects`) e ogni cartella che contiene un file vuoto `.aurora-nobackup` non vengono copiati: cataloghi,
+simulazioni, dati pubblici che si possono riscaricare. Per escludere una cartella:
+`touch usr/<nome>/projects/<progetto>/dati/.aurora-nobackup`. La riga del log del backup dice quanti GB ha saltato e in
+quante cartelle; un file che il backup non può leggere viene lasciato fuori e detto nel log, senza fermare la notte.
 Provato per davvero su una VM con dati inventati, come un disco perso: reinstallata da zero, tenuti solo la cartella dei
 backup e il suo codice, la sola configurazione su un'Aurora nuova (80 file) e poi il ripristino completo (715 file in
 41 s, fermo dei servizi compreso); i difetti trovati per strada sono stati corretti (C492–C495, M280).
@@ -611,6 +618,11 @@ sudo aurora-root restore --apply latest --parts config     # solo la configurazi
 ```
 
 `--apply` va lanciato con `sudo` quando Aurora ha il suo account: solo root può fermare i servizi e scrivere in tutte le cartelle.
+
+Se l'installazione aveva uno strato suo dentro i backup (la cartella `local-layer` accanto alle copie), prima del
+ripristino rimettilo con il codice pubblicato, mai copiando i file a mano:
+`.venv/bin/python sys/core/script/svc_backup.py layer --from <cartella del backup>/local-layer --code`. Controlla ogni
+file con un HMAC fatto dalla chiave del backup e solo dopo li copia: un file cambiato, aggiunto o mancante viene rifiutato.
 
 Poi riapri la chiave di Aurora come sopra (`sys_key_recovery recover` con il suo codice, oppure `sys_keyring recover`, che chiede il codice del backup),
 rimetti la chiave del backup (`sudo -u aurora .venv/bin/python sys/core/script/svc_backup.py init --code`, che chiede il codice del backup: le copie vecchie restano leggibili)

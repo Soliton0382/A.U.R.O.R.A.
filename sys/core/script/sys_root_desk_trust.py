@@ -18,7 +18,13 @@ trust <id> --per-day N  /  untrust <id>
     the owner's trust list as the verifier reads it since stage 1 ({"entries": [{id, sha256, per_day, limits}],
     "signature"}), the sha256 of the very bytes root holds (gen: root's copy of the general library; per: the
     person's approved folder); a copy without the signature for the window to read.
-Both restart the verifier. For now the person must be this installation's owner; N177 brings each user's own.
+rearm  (N157 4b, N2)
+    lifts the brake's latch (/var/lib/aurora-desk/brake.json): only here, from the window with the password — never
+    from a socket; the verifier reads the latch from disk at every request, so no restart.
+target desktop on|off  (N157 4b §2)
+    the machine's ceiling in verifier.json («targets»; the virtual desktop is always in it).
+approve, trust, untrust and target restart the verifier (the latch stays: it is on disk). For now the person must be
+this installation's owner; N177 brings each user's own.
 """
 from __future__ import annotations
 
@@ -37,6 +43,7 @@ DRAFTS = Path(".local/state/aurora-desk/library/bozze")     # under the person's
 LIBRARY = Path("sys/core/desk/library")
 ETC = Path("/etc/aurora/desk")
 PUBLIC = Path("/var/lib/aurora-desk-public")                 # written by root alone, readable by all
+STATE = Path("/var/lib/aurora-desk")                         # the verifier's own (counts.json, brake.json, busy.json)
 MAX_DRAFT = 256 * 1024
 PER_DAY_MAX = 50
 ID = re.compile(r"(gen|per):([a-z0-9][a-z0-9-]*)/([a-z0-9][a-z0-9-]*)/([a-z0-9][a-z0-9-]*)")
@@ -182,6 +189,29 @@ def trust(write, lib: Path, proc_id: str, per_day: int | None, ethics, key, etc:
     return shown
 
 
+def rearm(write, state: Path = STATE) -> bool:
+    """N2: the latch lifted on disk; False when there was none (nothing to lift)."""
+    f = state / "brake.json"
+    if not state.is_dir() or state.is_symlink() or not (f.is_file() or f.is_symlink()):
+        return False
+    import time
+    write(f, json.dumps({"latched": False, "since": round(time.time(), 3), "source": "rearm"}).encode(), 0o600, (0, 0))
+    return True
+
+
+def target(write, which: str, on: bool, etc: Path = ETC) -> list:
+    """§2: the ceiling in verifier.json; «virtual» always in it. Returns the targets now."""
+    if which != "desktop":
+        raise Refused("target: only «desktop» is turned on or off (the virtual desktop is always on)")
+    f = etc / "verifier.json"
+    if not f.is_file() or f.is_symlink():
+        raise Refused("first `sudo aurora-root desk pair`")
+    conf = json.loads(f.read_text(encoding="utf-8"))
+    conf["targets"] = ["desktop", "virtual"] if on else ["virtual"]
+    write(f, (json.dumps(conf, indent=1) + "\n").encode(), 0o600, (0, 0))
+    return conf["targets"]
+
+
 def main(args: list[str], write, repo: Path, lib: Path, run=subprocess.run) -> int:
     sys.path.insert(0, str(lib / "sys" / "core" / "script"))
     sys.path.insert(0, str(lib / "sys" / "core"))
@@ -199,11 +229,20 @@ def main(args: list[str], write, repo: Path, lib: Path, run=subprocess.run) -> i
         elif args[:1] == ["trust"] and len(args) == 4 and args[2] == "--per-day" and args[3].isdigit():
             trust(write, lib, args[1], int(args[3]), sys_ethics, S.load_private(sys_ethics.PRIVATE_KEY), uid=p.pw_uid)
             print(f"  ⭐ fidata: {args[1]}, al massimo {int(args[3])} volte al giorno senza chiedere al telefono")
+        elif args == ["rearm"]:
+            print("  🟢 freno riarmato: Aurora può di nuovo chiedere di agire" if rearm(write)
+                  else "  il freno non era tirato: niente da riarmare")
+            return 0
+        elif args[:2] == ["target", "desktop"] and len(args) == 3 and args[2] in ("on", "off"):
+            now = target(write, "desktop", args[2] == "on")
+            print(f"  bersagli permessi su questo computer: {', '.join(now)}"
+                  + (" (sul desktop vero sempre col telefono, il freno vivo)" if "desktop" in now else ""))
         elif args[:1] == ["untrust"] and len(args) == 2:
             trust(write, lib, args[1], None, sys_ethics, S.load_private(sys_ethics.PRIVATE_KEY), uid=p.pw_uid)
             print(f"  ✖ non più fidata: {args[1]} (chiede di nuovo al telefono)")
         else:
-            raise Refused("desk: approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID")
+            raise Refused("desk: approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID | rearm | "
+                          "target desktop on|off")
     except Refused as e:
         print(f"desk: {e}", file=sys.stderr)
         return 1

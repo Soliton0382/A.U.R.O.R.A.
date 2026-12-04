@@ -46,6 +46,26 @@ def _explain(e: BaseException) -> str:
     return f"{type(e).__name__}: {e}"
 
 
+def _strings(v) -> list[str]:
+    """Every string inside the arguments (keys too), as it is."""
+    if isinstance(v, dict):
+        return [x for k, w in v.items() for x in (*_strings(k), *_strings(w))]
+    return [x for w in v for x in _strings(w)] if isinstance(v, (list, tuple)) else [v] if isinstance(v, str) else []
+
+
+def _forms(secret: str) -> set[str]:
+    """C891: the value as it is and in base64, standard and URL-safe: for each of the three byte alignments the part of
+    the encoding that the secret's own bytes fix, so it is found inside a longer base64 text too, padded or not."""
+    import base64
+    raw, out = secret.encode(), {secret}
+    for k in (0, 1, 2):
+        chunk = raw[k:k + (len(raw) - k) // 3 * 3]
+        enc = base64.b64encode(chunk).decode()
+        if len(enc) >= 8:
+            out |= {enc, enc.replace("+", "-").replace("/", "_")}
+    return out
+
+
 # what a plugin writes on its stderr reaches its log with its tokens cut (C429, 28 Oct: 234 Graph «access_token=» in a
 # readable log — httpx's INFO lines carry the URL): a pipe, a thread that redacts each line, the file 0600
 _SECRET_IN_LOG = __import__("re").compile(
@@ -212,7 +232,20 @@ class PluginHost:
                 self._refused(p.name, "uncaged", "plugin %s: not loaded, forged and the cage off", p.name)
                 out.append(p)
                 continue
-            _REFUSED.difference_update({(p.name, why) for why in ("ethics", "outside", "unsigned", "uncaged")})   # loaded again
+            from . import plg_contract, plg_pin           # C815 (audit 1 Dec): the contract at every load, not at build only
+            if bad := plg_contract.check(p.manifest, mf.parent.name):
+                p.error = "breaks the plugin contract: " + "; ".join(bad[:3])
+                self._refused(p.name, "contract", "audit: plugin %s not loaded, it breaks the contract: %s", p.name,
+                              "; ".join(bad[:3]))
+                out.append(p)
+                continue
+            if plg_sandbox.forged(p.manifest) and (why := plg_pin.problem(self.cfg, p.name, mf.parent)):
+                p.error = why                              # C815: a forged plugin runs only as the owner approved it
+                self._refused(p.name, "pin", "audit: plugin %s not loaded: %s", p.name, why)
+                out.append(p)
+                continue
+            _REFUSED.difference_update({(p.name, why) for why in ("ethics", "outside", "unsigned", "uncaged", "contract",
+                                                                  "pin")})   # loaded again
             if with_tools and p.enabled and not p.missing:
                 try:
                     p.tools = self._tools(p, mf.stat().st_mtime)
@@ -233,20 +266,27 @@ class PluginHost:
     # ---- MCP over stdio ------------------------------------------------------------------
     def _params(self, p: Plugin):
         from mcp import StdioServerParameters
-        subst = {"{python}": sys.executable, "{plugin}": str(p.folder), "{root}": str(self.cfg.root)}
+        from . import plg_rootvenv                   # C849: root's venv for a signed plugin, else the .venv (said)
+        subst = {"{python}": plg_rootvenv.python(self.cfg, p.name, p.manifest), "{plugin}": str(p.folder),
+                 "{root}": str(self.cfg.root)}
         cmd = []
         for a in p.manifest["command"]:
             for k, v in subst.items():
                 a = a.replace(k, v)
             cmd.append(a)
+        from . import net_pinned, plg_deps
+        plg_deps.program(p.manifest, cmd[0], log=self.log.warning)   # C881: a pinned program outside the signed code
+        from . import plg_sandbox                    # C901: root's signed copy of the core when there is one
+        core, core_env = plg_sandbox.core_path(self.cfg)
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", ""),
-               "AURORA_ENV_FILE": str(self.cfg.env_file), "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+               "AURORA_ENV_FILE": str(self.cfg.env_file), "PYTHONPATH": core, **core_env,
                "AURORA_PLUGIN": p.name,                 # its config is its user's filtered one, taken as it is (U3)
                "AURORA_PLUGIN_USER": _plugin_user(self.cfg),   # R15: whose work (Evidentia's archive)
+               # C816: which addresses its own network may reach for this user (net_pinned), never a manifest's to set
+               "AURORA_PLUGIN_NET": net_pinned.rules(self.cfg, p.manifest, _plugin_user(self.cfg)),
                # C810 (audit 1 Dec): never a compiled file of the tree (its __pycache__ is the services' to write, and
                # the signature covers the sources): compiled in memory, as the services themselves do
                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": "/nonexistent/aurora-pycache"}
-        from . import plg_sandbox
         # a plugin Aurora wrote herself (9 Nov): its own settings only (AURORA_<NAME>_…), never another's value
         if plg_sandbox.forged(p.manifest):           # nor a key of Aurora's core or another plugin (audit 9 Nov)
             theirs = sys_config.others_keys(p.name)
@@ -337,10 +377,12 @@ class PluginHost:
         url = str(p.manifest["url"])
         if urlparse(url).scheme not in ("http", "https"):
             raise RuntimeError("a remote MCP server is reached over http or https only")
-        from . import plg_mcp                             # C571: where the name leads now, not when it was added
-        if why := await asyncio.to_thread(plg_mcp.address_problem, url, p.manifest.get("lan") is True, self.cfg):
+        from . import net_pinned, plg_mcp                 # C571: where the name leads now, not when it was added;
+        ip, why = await asyncio.to_thread(plg_mcp.checked_address, url, p.manifest.get("lan") is True, self.cfg)
+        if why:                                           # C895: and the connection made to that very address
             raise RuntimeError(f"the MCP server's address is not reached: {why}")
-        async with streamable_http_client(url) as streams:
+        async with net_pinned.mcp_client(urlparse(url).hostname or "", ip) as client, \
+                streamable_http_client(url, http_client=client) as streams:
             async with ClientSession(streams[0], streams[1]) as session:
                 await session.initialize()
                 return await work(session)
@@ -408,13 +450,17 @@ class PluginHost:
 
     def _secrets_in(self, args: dict, p: Plugin) -> list[str]:
         """Names of the .env secrets whose value appears in the arguments (except the plugin's own, which it
-        receives anyway). A prompt-injected agent cannot send a key or a token out through a tool."""
+        receives anyway): a prompt-injected agent does not send a key or a token out through a tool as it is.
+        Best effort (C891, N176 L8): a value of 8 characters or more, verbatim (also as the arguments' JSON escapes
+        it) or in base64 (standard or URL-safe, padded or not, at any offset of a longer base64 text); a secret split,
+        reversed, hex-coded or otherwise re-encoded passes — the cage and the approvals are the limits that hold."""
         mine = set(p.manifest.get("env", [])) | set(p.manifest.get("env_as", {}))
         blob = json.dumps(args or {}, ensure_ascii=False)
+        blob += "\n" + "\n".join(_strings(args))          # the strings as they are, not as JSON escapes them
         specs = {s["key"]: s for s in sys_config.load_schema()["settings"]}
         return sorted(k for k, s in specs.items()
                       if s.get("secret") and k not in mine and len(str(self.cfg.values.get(k) or "")) >= 8
-                      and str(self.cfg.values[k]) in blob)
+                      and any(f in blob for f in _forms(str(self.cfg.values[k]))))
 
     def call(self, plugin: str, tool: str, args: dict, run_id: str | None = None) -> dict:
         """Run one tool now (the gate is the caller's job). Returns {"ok", "text", "seconds"}."""

@@ -15,7 +15,7 @@ from aurora import sys_backup_crypto as bc
 from aurora.sys_backup import FRAME, BackupError
 
 KEY = os.urandom(32)
-TOY = SimpleNamespace(MAGIC=b"AURBT", NONCE=4, key=lambda k: k[::-1],
+TOY = SimpleNamespace(MAGIC=b"AURBT", NONCE=4, FORMAT=2, key=lambda k: k[::-1],
                       xor=lambda k, n, i, d: bytes(b ^ (k[0] ^ n[0] ^ i) & 0xFF for b in d))
 
 
@@ -42,7 +42,7 @@ def test_a_layer_wraps_every_frame_and_comes_off_again(monkeypatch, n):
 def test_a_file_without_the_layer_still_reads_and_one_with_a_layer_not_here_is_refused(monkeypatch):
     monkeypatch.setattr(bc, "_layer", lambda: None)
     plain = _enc(b"before")
-    assert plain.startswith(b"AURB1")
+    assert plain.startswith(b"AURB2")                  # format 2 since C841–C843 (format 1: test_backup_format2)
     monkeypatch.setattr(bc, "_layer", lambda: TOY)
     assert _dec(plain) == b"before"                     # a blob of before, read by an installation with the layer
     layered = _enc(b"after")

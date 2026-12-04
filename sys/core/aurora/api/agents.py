@@ -33,7 +33,7 @@ def _gap_check(agent, goal: str, report: str, emit, run_id: str, routine: str | 
         return
     if need:
         try:
-            req = agt_forge.request(cfg, need, f"rilevato dopo il run: {goal[:300]}", run_id, routine)
+            req = agt_forge.request(cfg, need, _t(f"rilevato dopo il run: {goal[:300]}", f"noticed after the run: {goal[:300]}"), run_id, routine)
         except agt_forge.Spent:                          # C560: failed or declined lately, or today's number used up
             log.info("gap after run %s: not queued, the forge's budget for this need is spent", run_id)
             return
@@ -283,7 +283,7 @@ def approvals_stats() -> dict:
     return stats(Approvals(cfg).list())
 
 
-MACHINE_KINDS = ("code_change", "plugin_install", "plugin_update", "forge_cloud", "update")   # what changes the machine for everyone
+MACHINE_KINDS = ("code_change", "plugin_install", "plugin_update", "forge_cloud", "update", "slicer_switch")   # what changes the machine for everyone
 
 
 def _reviewed(item: dict, what: str) -> None:
@@ -350,7 +350,8 @@ def decide(approval_id: str, decision: str) -> dict:
                     out, ok = {"installed": None, "reason": "proposed before 12 Nov without its draft's digest: "
                                                             "forge it again"}, False
                 else:
-                    dest = agt_forge.install(cfg, a["stage"], expect=a["hash"])
+                    from aurora import plg_pin              # C815: the manifest he approved, pinned
+                    dest = plg_pin.install(cfg, a["stage"], expect=a["hash"])
                     _forge_done(a["request"], a["name"])
                     out, ok = {"installed": str(dest)}, True
             elif item["kind"] == "plugin_update":           # N175: an existing plugin's tool improved, approved
@@ -364,7 +365,15 @@ def decide(approval_id: str, decision: str) -> dict:
                 if not (item.get("preview") or {}).get("firma", "").startswith(("plugin creato", "a plugin Aurora")):
                     out["sign"] = "sudo aurora-root sign"   # the owner's plugin: off until signed (rule of 9 Nov)
                     note("owner", "forge.sign", {"id": approval_id, "plugin": a["plugin"],
-                                                 "text": f"«{a['plugin']}» aggiornato: firma per riaccenderlo"})
+                                                 "text": _t(f"«{a['plugin']}» aggiornato: firma per riaccenderlo", f"«{a['plugin']}» updated: sign to turn it on again")})
+            elif item["kind"] == "printer_start":          # N180: a print the user approved (prt_actions)
+                from aurora import prt_actions
+                out = prt_actions.approved_start(cfg, me(), item["action"])
+                ok = out.get("ok", False)
+            elif item["kind"] == "slicer_switch":         # N180 C: a newer slicer that agreed; the switch is root's
+                from aurora import prt_update
+                out = prt_update.approved(cfg, item["action"])
+                ok = out.get("ok", False)
             elif item["kind"] == "update":
                 from aurora import sys_update
                 out = sys_update.apply(cfg, emit)
@@ -388,7 +397,7 @@ def decide(approval_id: str, decision: str) -> dict:
                                              "text": f"{item['title']}: {why}"})
             react("approval", item["title"], why, run_id)
         from aurora.kno_answer import Answer
-        return Answer(run_id, q, ("Fatto: " if ok else "Non riuscito: ") + json.dumps(out, ensure_ascii=False)[:1500],
+        return Answer(run_id, q, (_t("Fatto: ", "Done: ") if ok else _t("Non riuscito: ", "Failed: ")) + json.dumps(out, ensure_ascii=False)[:1500],
                       False, mode="agent")
     return {"id": approval_id, "status": "approved", "run_id": start_run(f"[approval] {item['title']}",
                                                                           origin="approval", job=job)["id"]}

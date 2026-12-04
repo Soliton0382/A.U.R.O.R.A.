@@ -78,5 +78,8 @@ def update(cfg: sys_config.Config, iid: str, changes: dict) -> dict:
 
 def as_markdown(it: dict) -> str:
     when = time.strftime("%d/%m/%Y", time.localtime(it["at"]))
-    return (f"### 💡 {it['title']}\n- tipo: {it['kind']} · priorità: {it['priority']} · aree: {', '.join(it['areas'])} · "
-            f"{when} · stato: {it['state']}\n\n{it['text']}" + (f"\n\nNota: {it['note']}" if it.get("note") else ""))
+    from .sys_lang import say                           # the labels in the reader's language (C955)
+    kind, prio, areas, state, note = (say("tipo", "kind"), say("priorità", "priority"), say("aree", "areas"),
+                                      say("stato", "state"), say("Nota", "Note"))
+    return (f"### 💡 {it['title']}\n- {kind}: {it['kind']} · {prio}: {it['priority']} · {areas}: {', '.join(it['areas'])} · "
+            f"{when} · {state}: {it['state']}\n\n{it['text']}" + (f"\n\n{note}: {it['note']}" if it.get("note") else ""))

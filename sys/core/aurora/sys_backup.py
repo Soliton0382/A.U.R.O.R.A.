@@ -52,6 +52,8 @@ SKIP_HOME = (".cache", ".nv")                           # the service account's 
 LIBRARY = ("knowledge", "index/knowledge")            # in the vault: the knowledge library the harvester grows every day
 LIBRARY_EVERY_S = 7 * 86400                            # C795: taken again once a week, not every night (11 GB a night)
 OWN_KEY = ".config/aurora/backup.key"                   # the service's home holds the backup's key: never in the backup (C491)
+NOBACKUP = ".aurora-nobackup"                           # C847: a folder holding this file is not backed up (bulk data)
+PROJECT_SKIP = (".venv",)                               # C847: a project's own virtual environment, rebuilt from its list
 
 
 class BackupError(RuntimeError):
@@ -107,8 +109,28 @@ def target(cfg: sys_config.Config, mount: Path = NAS_MOUNT) -> Path:
     return d
 
 
-def files(cfg: sys_config.Config):
-    """(relative path, absolute path) of everything the backup keeps."""
+def _bulk(dirpath: str, d: str) -> bool:
+    """C847 (3 Dec: a project downloaded ~190 GB of public data into its folder and the night's backup began sending
+    it all to the NAS): a folder marked with NOBACKUP, or a virtual environment inside a projects folder."""
+    p = Path(dirpath) / d
+    return (p / NOBACKUP).exists() or (d in PROJECT_SKIP and "projects" in p.parts)
+
+
+def _size(p: Path) -> int:
+    """Bytes under a folder, links not followed (what a skipped folder would have cost)."""
+    n = 0
+    for dirpath, _, names in os.walk(p):
+        for f in names:
+            try:
+                n += os.lstat(os.path.join(dirpath, f)).st_size
+            except OSError:
+                pass
+    return n
+
+
+def files(cfg: sys_config.Config, skipped: dict | None = None):
+    """(relative path, absolute path) of everything the backup keeps. `skipped`, when given, counts the bulk folders
+    left out (C847): {"folders": [...], "bytes": n}."""
     root = cfg.root.resolve()
     skip = {(cfg.path("AURORA_STATUS_DIR") / d).resolve() for d in SKIP_STATUS}
     skip |= {(cfg.path("AURORA_STATUS_DIR") / "home" / d).resolve() for d in SKIP_HOME}
@@ -117,7 +139,15 @@ def files(cfg: sys_config.Config):
         if not base.exists():
             continue
         for dirpath, dirnames, names in os.walk(base):
-            dirnames[:] = sorted(d for d in dirnames if d != "__pycache__" and (Path(dirpath) / d).resolve() not in skip)
+            bulk = [d for d in dirnames if _bulk(dirpath, d)]
+            for d in bulk:
+                full = (Path(dirpath) / d).resolve()
+                if skipped is not None and str(full) not in skipped.setdefault("seen", set()):
+                    skipped["seen"].add(str(full))
+                    skipped.setdefault("folders", []).append(str(full))
+                    skipped["bytes"] = skipped.get("bytes", 0) + _size(full)
+            dirnames[:] = sorted(d for d in dirnames if d != "__pycache__" and d not in bulk
+                                 and (Path(dirpath) / d).resolve() not in skip)
             for n in sorted(names):
                 p = Path(dirpath) / n
                 if n in SKIP_NAMES or n.endswith(SKIP_SUFFIXES) or not p.is_file() or p.is_symlink() or str(p).endswith(OWN_KEY):
@@ -212,10 +242,6 @@ def snapshots(dest: Path) -> list[Path]:
     return sorted(d.glob("*.snap")) if d.is_dir() else []
 
 
-def read_snapshot(path: Path, enc: bytes) -> dict:
-    return json.loads(_decrypt_bytes(path.read_bytes(), enc))
-
-
 def holds(cfg: sys_config.Config, prefix: str, snapshot: str = "latest") -> dict:
     """What a snapshot keeps under a path, names and sizes only, nothing opened (C496: is the app's key in it?)."""
     enc, _ = _subkeys(load_key(cfg))
@@ -248,12 +274,15 @@ def run(cfg: sys_config.Config | None = None, emit=None) -> dict:
         cache = json.loads(cache_f.read_text()) if cache_f.exists() else {}
     except ValueError:
         cache = {}
-    new_cache, entries = {}, []
+    new_cache, entries, skipped, unreadable = {}, [], {}, []
     n_new = bytes_new = bytes_all = 0
     library = [(cfg.path("AURORA_VAULT_DIR") / d).resolve() for d in LIBRARY]
     tmpdir = Path(tempfile.mkdtemp(prefix="aurora-backup-", dir=str(state)))
     try:
-        for rel, p in files(cfg):
+        for rel, p in files(cfg, skipped):
+            if not os.access(p, os.R_OK):              # C848: one unreadable file never costs the whole night
+                unreadable.append(rel)
+                continue
             st = p.stat()
             sig = f"{st.st_size}:{st.st_mtime_ns}"
             source, made = p, None
@@ -279,14 +308,13 @@ def run(cfg: sys_config.Config | None = None, emit=None) -> dict:
             if made:
                 made.unlink()
         from . import sys_formats                       # the formats it was made with: a restore checks them
-        snap = {"version": 2, "created": stamp,             # 2: an entry's blob may be a list of pieces (N174) "host": socket.gethostname(), "root": str(cfg.root),
+        # 2: an entry's blob may be a list of pieces (N174); host and root lost from N174 to C845 (a comment ate them)
+        snap = {"version": 2, "created": stamp, "host": socket.gethostname(), "root": str(cfg.root),
                 "formats": sys_formats.current(cfg), "files": entries}
-        _write_atomic(dest / "snapshots" / f"{stamp}.snap", _encrypt_bytes(json.dumps(snap).encode(), enc))
+        _write_atomic(dest / "snapshots" / f"{stamp}.snap", seal_snapshot(snap, enc))
         _write_atomic(cache_f, json.dumps(new_cache).encode())
-        from .sys_backup_crypto import _layer         # an installation's own layer: its code beside the snapshots,
-        layer = _layer()                              # so a new installation can read them back
-        if layer is not None and hasattr(layer, "export"):
-            layer.export(dest)
+        from . import sys_backup_layer                # an installation's own layer: its code beside the snapshots,
+        sys_backup_layer.export(dest, enc)            # authenticated (C846), so a new installation can read them back
     finally:
         for f in tmpdir.glob("*"):
             f.unlink()
@@ -295,10 +323,16 @@ def run(cfg: sys_config.Config | None = None, emit=None) -> dict:
     checked = verify(cfg, sample=20)
     out = {"ok": True, "snapshot": stamp, "files": len(entries), "bytes": bytes_all, "new_blobs": n_new,
            "bytes_written": bytes_new, "pruned_snapshots": pruned, "freed_blobs": freed, "checked_blobs": checked,
-           "seconds": round(time.time() - t0, 1), "dest": str(dest)}
+           "skipped_bytes": skipped.get("bytes", 0), "skipped_folders": skipped.get("folders", []),
+           "unreadable": unreadable[:50], "seconds": round(time.time() - t0, 1), "dest": str(dest)}
     _write_atomic(state / "last.json", json.dumps({**out, "at": time.time()}).encode())
-    log.info("backup %s: %d files, %.2f GB, %d new blobs (%.2f GB written), %d pruned, %d checked in %.1f s",
-             stamp, len(entries), bytes_all / 1e9, n_new, bytes_new / 1e9, pruned, checked, out["seconds"])
+    if unreadable:
+        log.warning("backup %s: %d files not readable by the backup, left out: %s", stamp, len(unreadable),
+                    ", ".join(unreadable[:5]))
+    log.info("backup %s: %d files, %.2f GB, %d new blobs (%.2f GB written), %d pruned, %d checked, skipped %.2f GB "
+             "in %d bulk folders, %d unreadable in %.1f s", stamp, len(entries), bytes_all / 1e9, n_new,
+             bytes_new / 1e9, pruned, checked, out["skipped_bytes"] / 1e9, len(out["skipped_folders"]),
+             len(unreadable), out["seconds"])
     ev("backup.done", out)
     lock.close()
     return out
@@ -360,7 +394,7 @@ def verify(cfg: sys_config.Config | None = None, sample: int | None = None) -> i
             def write(self, b):
                 h.update(b)
         with open(bp, "rb") as f:
-            decrypt_stream(f, _Sink(), enc)
+            decrypt_stream(f, _Sink(), enc, blob_ad(bid))
         if h.hexdigest() != bid:
             raise BackupError(f"blob {bid[:12]} does not match its content")
     return len(blobs)
@@ -393,22 +427,6 @@ def restore(cfg: sys_config.Config, into: Path, snapshot: str = "latest", prefix
     return {"snapshot": snap.stem, "files": n, "bytes": size, "into": str(into)}
 
 
-def _restore_files(data, top, into, dest, enc, idkey, prefix, parts, cfg, users=()) -> tuple[int, int]:
-    from . import sys_backup_parts
-    n = size = 0
-    for rel, sz, mtime, mode, bid in data["files"]:
-        if prefix and not rel.startswith(prefix) or parts and sys_backup_parts.part_of(cfg, rel) not in parts or rel.endswith(OWN_KEY) \
-                or users and sys_backup_parts.user_of(cfg, rel) not in users:
-            continue                                     # (OWN_KEY: in a snapshot made before C491, it stays out)
-        with os.fdopen(_open_under(top, rel), "wb") as dst:
-            sys_backup_pieces.restore(dest, bid, dst, enc, idkey, rel)   # a whole blob, or its pieces (N174)
-            os.chmod(dst.fileno(), (mode & 0o777) or 0o600)   # C592: never a snapshot's setuid/setgid/sticky bit
-            dst.flush()
-            os.utime(dst.fileno(), (mtime, mtime))
-        n, size = n + 1, size + sz
-    return n, size
-
-
 def status(cfg: sys_config.Config | None = None) -> dict:
     """What the Status page and the health show: configured?, last run, snapshots."""
     cfg = cfg or sys_config.get()
@@ -428,6 +446,7 @@ def status(cfg: sys_config.Config | None = None) -> dict:
             out["last"] = json.loads(f.read_text())
         except ValueError:
             pass
+    out["failure"] = last_failure(cfg, after=(out["last"] or {}).get("at"))   # the last attempt, if it failed: why
     return out
 
 
@@ -443,7 +462,7 @@ def _write_blob(source: Path | bytes, bp: Path, enc: bytes, log, tries: int = 3)
         part = bp.with_name(f"{bp.name}.{os.getpid()}-{n}.part")
         try:
             with (io.BytesIO(source) if isinstance(source, bytes) else open(source, "rb")) as src, open(part, "wb") as dst:
-                encrypt_stream(src, dst, enc)
+                encrypt_stream(src, dst, enc, blob_ad(bp.name))      # C841: bound to its name and kind
                 dst.flush()
                 os.fsync(dst.fileno())
             os.replace(part, bp)
@@ -461,6 +480,8 @@ def _write_blob(source: Path | bytes, bp: Path, enc: bytes, log, tries: int = 3)
 
 # moved to sys_backup_crypto (it uses names of this module): imported back last
 from .sys_backup_util import (  # noqa: E402,F401 — moved there (the size rule), still read from here
-    UNIT_STATUS, UNIT_STATUS_EN, _empty_folder, _open_under, keep, unit_failure)
+    UNIT_STATUS, UNIT_STATUS_EN, _empty_folder, _open_under, _restore_files, keep, unit_failure, last_failure,
+    record_failure)
 from .sys_backup_crypto import (  # noqa: E402,F401 — moved there, still read from here
-    key_path, has_key, use_code, init_key, recovery_code, key_from_code, load_key, _subkeys, encrypt_stream, decrypt_stream, _encrypt_bytes, _decrypt_bytes)
+    key_path, has_key, use_code, init_key, recovery_code, key_from_code, load_key, _subkeys, encrypt_stream, decrypt_stream, _encrypt_bytes, _decrypt_bytes,
+    _decrypt_bytes_fmt, blob_ad, snap_ad, read_snapshot, seal_snapshot)

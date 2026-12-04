@@ -67,7 +67,7 @@ def store(source: Path, dest: Path, idkey: bytes, enc: bytes, log, min_size: int
 
 def restore(dest: Path, ref, out, enc: bytes, idkey: bytes, what: str = "") -> None:
     """The content of `ref` written into the open file `out`; BackupError when a blob is not what its id says."""
-    from .sys_backup import BackupError, _blob_path, decrypt_stream
+    from .sys_backup import BackupError, _blob_path, blob_ad, decrypt_stream
     for bid in blobs_of(ref):
         h = hmac.new(idkey, digestmod=hashlib.sha256)
 
@@ -76,6 +76,6 @@ def restore(dest: Path, ref, out, enc: bytes, idkey: bytes, what: str = "") -> N
                 h.update(b)
                 out.write(b)
         with open(_blob_path(dest, bid), "rb") as src:
-            decrypt_stream(src, _Tee(), enc)
+            decrypt_stream(src, _Tee(), enc, blob_ad(bid))      # C841: a blob opens only under its own name
         if h.hexdigest() != bid:
             raise BackupError(f"{what or bid[:12]}: restored content does not match")

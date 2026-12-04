@@ -10,8 +10,8 @@ import threading
 import time
 from pathlib import Path
 
-from aurora import (desk_catalog, kno_action_route, kno_action_words, kno_actions, kno_manual_extract, kno_manual_more,
-                    kno_manuals)
+from aurora import (desk_catalog, kno_action_route, kno_action_words, kno_actions, kno_cli, kno_manual_extract,
+                    kno_manual_more, kno_manuals, kno_menus)
 from fastapi import APIRouter, Depends, HTTPException
 
 from .core import cfg, log, pipeline
@@ -24,8 +24,19 @@ DOC_HTML = kno_manuals.DOC_HTML
 CLOUD_WORKERS = 4
 
 
+def _rebuild() -> int:
+    """The actions' memory from the cards, the menus, the commands and the procedures. The merge by words only: the
+    meaning check (kno_menus_meaning, rebuild's `reranker`) was measured no better (M431: wrong merges 3/40 as before,
+    KWalletManager's «Chiudi tutti i portafogli» hidden behind a manual's «chiudere tutti i file aperti»)."""
+    return kno_actions.rebuild(pipeline().search.embedder, desk_catalog.procedures(), cfg)
+
+
 def _card_path(program: str, os_: str = "linux") -> Path:
     return kno_actions.cards_dir(cfg) / os_ / f"{program}.json"
+
+
+def _menu_path(program: str, os_: str = "linux") -> Path:
+    return kno_actions.menus_dir(cfg) / os_ / f"{program}.json"
 
 
 def programs(doc_html: Path = DOC_HTML, lang: str = "it") -> list[dict]:
@@ -47,6 +58,13 @@ def programs(doc_html: Path = DOC_HTML, lang: str = "it") -> list[dict]:
                 info["card"] = {k: c.get(k) for k in ("tasks", "asked", "dropped", "seconds", "where")}
             except (OSError, ValueError):
                 info["card"] = {"broken": True}
+        menu = _menu_path(n)
+        if menu.is_file():                              # part C: the program's own menus, read on the bench
+            try:
+                m = json.loads(menu.read_text(encoding="utf-8"))
+                info["menu"] = {"items": len(m.get("items") or []), "shortcuts": m.get("shortcuts", 0)}
+            except (OSError, ValueError):
+                info["menu"] = {"broken": True}
         out.append(info)
     return out
 
@@ -85,7 +103,7 @@ def _run(program: str, where: str, sections: list) -> None:
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(card, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(f)
-        n = kno_actions.rebuild(pipeline().search.embedder, desk_catalog.procedures(), cfg)
+        n = _rebuild()
         with _LOCK:
             _JOB.update(state="done", tasks=card["tasks"], dropped=card["dropped"], actions=n)
         log.info("manuals: %s extracted (%s), %d tasks; the actions' memory has %d", program, where, card["tasks"], n)
@@ -134,7 +152,7 @@ def _run_asks(program: str, where: str, more: bool = False) -> None:
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(card, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(f)
-        n = kno_actions.rebuild(pipeline().search.embedder, desk_catalog.procedures(), cfg)
+        n = _rebuild()
         with _LOCK:
             _JOB.update(state="done", asks=card["asks"], more=card.get("more"), actions=n)
         log.info("manuals: %s requests written (%s): %s; the actions' memory has %d", program, where, card["asks"], n)
@@ -181,10 +199,71 @@ def manuals_judge(body: dict) -> dict:
     return {"fit": kno_action_words.judge(model, q, hits), "judge_s": round(time.monotonic() - t0, 2)}
 
 
+MENU_ITEMS = 3000                                       # a program's menus, read whole (Kate's: 412 leaves, M415)
+
+
+@router.post("/v1/aurora/manuals/menus", dependencies=[Depends(admin_only)])
+def manuals_menus(body: dict) -> dict:
+    """Part C: a program's menus as the bench's reader gave them (the bench's menu_read.py: [{path, keys}]), kept beside
+    the manuals' cards and merged into the actions' memory; part D: also its context menus, toolbars and settings
+    (ui_read.py: {path, keys, src, tip}, src one of kno_menus.SOURCES). Data only: nothing here opens or runs a
+    program."""
+    program = str(body.get("program") or "")
+    try:
+        kno_manuals._program(program)
+    except kno_manuals.Refused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    raw = body.get("items")
+    if not isinstance(raw, list) or not raw or len(raw) > MENU_ITEMS:
+        raise HTTPException(status_code=400, detail=f"items: a list of 1 to {MENU_ITEMS} menu items")
+    clean = [{"path": [str(x)[:160] for x in it["path"][:9]], "keys": str(it.get("keys") or "")[:60],
+              **({"src": str(it["src"])} if str(it.get("src") or "") in kno_menus.SOURCES else {}),
+              **({"tip": str(it["tip"])[:160]} if it.get("tip") else {})}
+             for it in raw if isinstance(it, dict) and isinstance(it.get("path"), list) and it["path"]]
+    card = kno_menus.card(program, clean, seconds=float(body.get("seconds") or 0))
+    f = _menu_path(program)
+    f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(card, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(f)
+    # part D: several programs posted, the memory rebuilt once at the end (a rebuild encodes every action again)
+    n = _rebuild() if body.get("rebuild", True) is not False else -1
+    log.info("manuals: %s menus kept, %d items; the actions' memory has %d", program, len(card["items"]), n)
+    return {"program": program, "items": len(card["items"]), "shortcuts": card["shortcuts"], "actions": n}
+
+
+COMMAND_TEXT = 600_000                                  # curl's man page is ~250 kB
+
+
+@router.post("/v1/aurora/manuals/commands", dependencies=[Depends(admin_only)])
+def manuals_commands(body: dict) -> dict:
+    """Phase 2: a command-line program's options, from the text of its `--help` or its man page (the caller runs it;
+    nothing here runs a program), kept as a card of source «help» or «man» and merged into the actions' memory."""
+    program, source = str(body.get("program") or ""), str(body.get("source") or "help")
+    text = body.get("text")
+    try:
+        kno_manuals._program(program)
+    except kno_manuals.Refused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    if source not in kno_cli.SOURCES or not isinstance(text, str) or not text.strip() or len(text) > COMMAND_TEXT:
+        raise HTTPException(status_code=400, detail=f"source in {kno_cli.SOURCES}, text: 1 to {COMMAND_TEXT} chars")
+    card = kno_cli.card(program, text, source, str(body.get("lang") or "")[:8])
+    if not card["options"]:
+        raise HTTPException(status_code=400, detail="no option read from the text")
+    f = kno_actions.commands_dir(cfg) / "linux" / f"{program}.json"
+    f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(card, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(f)
+    n = _rebuild() if body.get("rebuild", True) is not False else -1
+    log.info("manuals: %s %s kept, %d options; the actions' memory has %d", program, source, card["options"], n)
+    return {"program": program, "source": source, "options": card["options"], "actions": n}
+
+
 @router.post("/v1/aurora/manuals/rebuild", dependencies=[Depends(admin_only)])
 def manuals_rebuild() -> dict:
     """The actions' memory again from the cards and the procedures of now (after an approval, say)."""
-    return {"actions": kno_actions.rebuild(pipeline().search.embedder, desk_catalog.procedures(), cfg)}
+    return {"actions": _rebuild()}
 
 
 @router.post("/v1/aurora/manuals/search", dependencies=[Depends(admin_only)])

@@ -25,7 +25,7 @@ bella emoji con le cuffie»).
 
 Effects (each small, each said): the words she uses about herself (the "self" answers, her spontaneous messages, the
 good morning), the autonomic cycle waiting when stress passes AURORA_MOOD_STRESS_PAUSE, the chat voice a little slower
-when tired. AURORA_MOOD off = none of it, and no numbers shown.
+when tired, and the base of her tone in that voice (mdl_tts_mood, N73). AURORA_MOOD off = none of it, and no numbers shown.
 """
 from __future__ import annotations
 
@@ -103,10 +103,11 @@ def tiredness(cfg: sys_config.Config) -> dict:
     now = time.time()
     rows = [r for r in _samples(cfg) if now - r["at"] < WINDOW_H * 3600]
     if len(rows) < MIN_SAMPLES:
-        return {"value": None, "causes": [f"non misurata: {len(rows)} campioni su {MIN_SAMPLES}"]}
+        return {"value": None, "causes": [_t(f"non misurata: {len(rows)} campioni su {MIN_SAMPLES}",
+                                             f"not measured: {len(rows)} samples of {MIN_SAMPLES}", cfg)]}
     share = sum(1 for r in rows if r["busy"] or r["gpu"] >= BUSY_UTIL) / len(rows)
     hours = (rows[-1]["at"] - rows[0]["at"]) / 3600
-    return {"value": round(share, 2), "causes": [_t(f"GPU occupata il {share:.0%} delle ultime {hours:.1f} ore", f"GPU busy for {share:.0%} of the last {hours:.1f} hours")]}
+    return {"value": round(share, 2), "causes": [_t(f"GPU occupata il {share:.0%} delle ultime {hours:.1f} ore", f"GPU busy for {share:.0%} of the last {hours:.1f} hours", cfg)]}
 
 
 def measure(cfg: sys_config.Config, st: dict | None = None, active_runs: int = 0, admin: bool = True) -> dict:
@@ -117,43 +118,49 @@ def measure(cfg: sys_config.Config, st: dict | None = None, active_runs: int = 0
         return {"on": False, "emotions": {}, "dominant": None, "at": time.time()}
     st = st or {}
     out: dict[str, dict] = {}
+    _say = lambda it, en: _t(it, en, cfg)                  # noqa: E731 — the causes in this person's language (C955)
 
     g = gpus()
     parts = []
     if g:
         top = max(g, key=lambda x: x["util"])
         if top["util"] >= 5:
-            parts.append((top["util"] / 100, f"GPU{top['index']} al {top['util']}%"))
+            parts.append((top["util"] / 100, _say(f"GPU{top['index']} al {top['util']}%", f"GPU{top['index']} at {top['util']}%")))
         near = [x for x in g if x["margin_c"] is not None]
         hot = min(near, key=lambda x: x["margin_c"]) if near else None
         if hot and hot["margin_c"] < 2 * HEAT_HALF_C:     # warm: from 30 °C below the limit (idle here: 51–55, M124)
             heat = 1.0 if hot["margin_c"] <= 0 else round(HEAT_HALF_C / (HEAT_HALF_C + hot["margin_c"]), 2)
-            parts.append((heat, f"GPU{hot['index']} a {hot['temp_c']} °C, {hot['margin_c']} °C dal limite"))
+            parts.append((heat, _say(f"GPU{hot['index']} a {hot['temp_c']} °C, {hot['margin_c']} °C dal limite",
+                                   f"GPU{hot['index']} at {hot['temp_c']} °C, {hot['margin_c']} °C from the limit")))
     slots = max(1, int(cfg["AURORA_LLM_PARALLEL"] or 1))
     if active_runs:
-        parts.append((min(1.0, active_runs / slots), f"{active_runs} risposte in corso su {slots} posti"))
+        parts.append((min(1.0, active_runs / slots), _say(f"{active_runs} risposte in corso su {slots} posti",
+                                                                   f"{active_runs} answers running in {slots} slots")))
     hour = sys_logread.answer_stats(1, cfg)
     if hour["errors"]:
-        parts.append((_sat(hour["errors"], 1), f"{hour['errors']} errori nell'ultima ora"))
+        parts.append((_sat(hour["errors"], 1), _say(f"{hour['errors']} errori nell'ultima ora",
+                                                            f"{hour['errors']} errors in the last hour")))
     if parts:
         v = max(p[0] for p in parts)
         out["stress"] = {"value": round(v, 2), "causes": [p[1] for p in sorted(parts, key=lambda p: -p[0])[:2]]}
     elif g:
-        out["stress"] = {"value": 0.0, "causes": [_t("GPU a riposo e fresche, nessun errore nell'ultima ora", "GPUs at rest and cool, no error in the last hour")]}
+        out["stress"] = {"value": 0.0, "causes": [_t("GPU a riposo e fresche, nessun errore nell'ultima ora", "GPUs at rest and cool, no error in the last hour", cfg)]}
     else:
-        out["stress"] = {"value": None, "causes": [_t("non misurato: nessuna GPU letta", "not measured: no GPU read")]}
+        out["stress"] = {"value": None, "causes": [_t("non misurato: nessuna GPU letta", "not measured: no GPU read", cfg)]}
 
     from . import kno_mood_work                         # the projects are interaction too (owner, 21 Oct)
     work = kno_mood_work.read(cfg)
     day = sys_logread.answer_stats(24, cfg)
     found = day["answers"] - day["by_outcome"].get("abstained", 0) + work["steps_24h"]
     asked = day["answers"] + day["errors"] + work["steps_24h"]
-    causes = ([f"{found - work['steps_24h']} domande su {asked - work['steps_24h']} con una risposta (24 h)"]
+    a, q = found - work["steps_24h"], asked - work["steps_24h"]
+    causes = ([_say(f"{a} domande su {q} con una risposta (24 h)", f"{a} questions of {q} with an answer (24 h)")]
               if asked > work["steps_24h"] else [])
     if work["steps_24h"]:
-        causes.append(f"{work['steps_24h']} passi salvati nei progetti (24 h)")
-    out["satisfaction"] = ({"value": round(found / asked, 2), "causes": causes}
-                           if asked else {"value": None, "causes": ["nessuna domanda nelle ultime 24 ore"]})
+        causes.append(_say(f"{work['steps_24h']} passi salvati nei progetti (24 h)",
+                         f"{work['steps_24h']} steps saved in the projects (24 h)"))
+    out["satisfaction"] = ({"value": round(found / asked, 2), "causes": causes} if asked else
+                           {"value": None, "causes": [_say("nessuna domanda nelle ultime 24 ore", "no question in the last 24 hours")]})
 
     d = st.get("drives") or {}
     night = int(cfg["AURORA_STUDY_PER_NIGHT"]) + int(cfg["AURORA_REVIEW_PER_DAY"])
@@ -162,29 +169,33 @@ def measure(cfg: sys_config.Config, st: dict | None = None, active_runs: int = 0
     backlog = min(work.get("open_live", 0), night // 2)
     todo = int(st.get("to_study") or 0) + int(d.get("novelty") or 0) + backlog
     out["curiosity"] = {"value": _sat(todo, night),
-                        "causes": [f"{st.get('to_study') or 0} domande da studiare",
-                                   f"{d.get('novelty') or 0} risposte passate con qualcosa di nuovo da guardare"]
-                        + ([f"{work['open_live']} cose aperte nei progetti in corso"] if work.get("open_live") else [])}
+                        "causes": [_say(f"{st.get('to_study') or 0} domande da studiare",
+                                      f"{st.get('to_study') or 0} questions to study"),
+                                   _say(f"{d.get('novelty') or 0} risposte passate con qualcosa di nuovo da guardare",
+                                      f"{d.get('novelty') or 0} past answers with something new to look at")]
+                        + ([_say(f"{work['open_live']} cose aperte nei progetti in corso",
+                               f"{work['open_live']} open items in the projects being worked on")]
+                           if work.get("open_live") else [])}
 
     out["tiredness"] = tiredness(cfg)
 
     idle = st.get("idle_min")
     if work["last_s"] is not None and (idle is None or work["last_s"] / 60 < idle):
-        idle, why = work["last_s"] / 60, _t(f"il progetto «{work['last']}» è fermo da {work['last_s'] / 3600:.1f} ore", f"the project «{work['last']}» has been still for {work['last_s'] / 3600:.1f} hours")
+        idle, why = work["last_s"] / 60, _t(f"il progetto «{work['last']}» è fermo da {work['last_s'] / 3600:.1f} ore", f"the project «{work['last']}» has been still for {work['last_s'] / 3600:.1f} hours", cfg)
     else:
-        why = f"nessun messaggio da {idle / 60:.1f} ore" if idle is not None else ""
+        why = _say(f"nessun messaggio da {idle / 60:.1f} ore", f"no message for {idle / 60:.1f} hours") if idle is not None else ""
     out["longing"] = ({"value": _sat(idle, float(cfg["AURORA_REM_BORED_MIN"])), "causes": [why]}
-                      if idle is not None else {"value": None, "causes": ["nessuna conversazione ancora"]})
+                      if idle is not None else {"value": None, "causes": [_say("nessuna conversazione ancora", "no conversation yet")]})
 
     w = st.get("weather") or {}
     if w.get("clouds_pct") is not None:
         rain = float(w.get("rain_mm") or 0)
         v = max(0.5 * w["clouds_pct"] / 100, _sat(rain, 1.0)) if rain else 0.5 * w["clouds_pct"] / 100
-        out["melancholy"] = {"value": round(v, 2), "causes": [f"cielo coperto al {w['clouds_pct']}%"
-                                                              + (f", {rain} mm di pioggia" if rain else "")
-                                                              + f" a {w.get('place') or 'casa'}"]}
+        out["melancholy"] = {"value": round(v, 2), "causes": [_say(
+            f"cielo coperto al {w['clouds_pct']}%" + (f", {rain} mm di pioggia" if rain else "") + f" a {w.get('place') or 'casa'}",
+            f"sky {w['clouds_pct']}% overcast" + (f", {rain} mm of rain" if rain else "") + f" at {w.get('place') or 'home'}")]}
     else:
-        out["melancholy"] = {"value": None, "causes": ["meteo non misurato"]}
+        out["melancholy"] = {"value": None, "causes": [_say("meteo non misurato", "weather not measured")]}
 
     worries = []
     if admin:
@@ -192,14 +203,17 @@ def measure(cfg: sys_config.Config, st: dict | None = None, active_runs: int = 0
             from .sec_incidents import Incidents
             hi = [i for i in Incidents(cfg.base or cfg).list("open", False) if i.get("severity") in ("high", "critical")]
             if hi:
-                worries.append((len(hi), f"{len(hi)} incidenti gravi aperti in Sicurezza"))
+                worries.append((len(hi), _say(f"{len(hi)} incidenti gravi aperti in Sicurezza",
+                                            f"{len(hi)} serious incidents open in Security")))
         except (OSError, ValueError):
             pass
     problems = st.get("health_problems")
     if problems:
-        worries.append((len(problems), f"in Salute: {', '.join(x.split(':')[0] for x in problems[:3])}"))   # the names
+        names = ", ".join(x.split(":")[0] for x in problems[:3])                                         # the names
+        worries.append((len(problems), _say(f"in Salute: {names}", f"in Health: {names}")))
     n = sum(w[0] for w in worries)
-    out["worry"] = {"value": _sat(n, 1), "causes": [w[1] for w in worries] or ["nessun incidente grave, salute in ordine"]}
+    out["worry"] = {"value": _sat(n, 1), "causes": [w[1] for w in worries] or [_say("nessun incidente grave, salute in ordine",
+                                                                                "no serious incident, health in order")]}
 
     from . import kno_anger
     out["anger"] = kno_anger.level(cfg)
@@ -216,12 +230,13 @@ def joy(cfg: sys_config.Config, now: float | None = None) -> dict:
         made = []
     recent = [f for f in made if now - f.stat().st_mtime < 24 * 3600]
     if not recent:
-        return {"value": 0.0, "causes": ["nessuna musica creata nelle ultime 24 ore"]}
+        return {"value": 0.0, "causes": [_t("nessuna musica creata nelle ultime 24 ore", "no music made in the last 24 hours", cfg)]}
     weight = sum(0.5 ** ((now - f.stat().st_mtime) / 3600 / JOY_HALF_H) for f in recent)
     songs = sum(1 for f in recent if f.with_suffix(".song.json").is_file())
     rest = len(recent) - songs
-    said = ([f"{songs} canzoni cantate"] if songs else []) + ([f"{rest} mix o remix"] if rest else [])
-    return {"value": _sat(weight, 1), "causes": [", ".join(said) + " nelle ultime 24 ore"]}
+    said = (([_t(f"{songs} canzoni cantate", f"{songs} songs sung", cfg)] if songs else [])
+            + ([_t(f"{rest} mix o remix", f"{rest} mixes or remixes", cfg)] if rest else []))
+    return {"value": _sat(weight, 1), "causes": [", ".join(said) + _t(" nelle ultime 24 ore", " in the last 24 hours", cfg)]}
 
 
 def _dominant(m: dict) -> dict:

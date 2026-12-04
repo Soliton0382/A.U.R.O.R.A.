@@ -164,6 +164,17 @@ SERVICES = [
     r = sys_platform.current().service_action("start", ["aurora-backup.service"], wait=False)''',
      "api/backup: a backup now"),
     ("sys/core/aurora/api/backup.py",
+     '''    return subprocess.run(["systemctl", "show", "-p", "ActiveState", "--value", unit],
+                          capture_output=True, text=True).stdout.strip()''',
+     f'''    {P}
+    return sys_platform.current().service_state(unit)''',
+     "api/backup: a unit's state (C853: Evidentia's backup now, never while Aurora's runs)"),
+    ("sys/core/aurora/api/backup.py",
+     '''    r = subprocess.run(["systemctl", "start", "--no-block", "evidentia-backup.service"], capture_output=True, text=True)''',
+     f'''    {P}
+    r = sys_platform.current().service_action("start", ["evidentia-backup.service"], wait=False)''',
+     "api/backup: Evidentia's backup now (C853)"),
+    ("sys/core/aurora/api/backup.py",
      '''    r = subprocess.run(["systemctl", "start", "--no-block", "aurora-restore.service"], capture_output=True, text=True)''',
      f'''    {P}
     r = sys_platform.current().service_action("start", ["aurora-restore.service"], wait=False)''',

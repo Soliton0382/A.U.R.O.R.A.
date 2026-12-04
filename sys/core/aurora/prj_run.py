@@ -85,7 +85,8 @@ def cage(cfg: sys_config.Config, project: Path, command: str, readonly: bool = F
     from . import prj_run_box as B
     guard_dirs(project)
     lim = box if box is not None else B.profile("user" if git_writable else "run", readonly)
-    venv = Path(sys.prefix)                         # the Python environment running Aurora (its .venv)
+    from . import plg_rootvenv                      # the Python environment running Aurora (its .venv; C849: the
+    venv = plg_rootvenv.owner_prefix()              # owner's, also inside a plugin on root's venv)
     # C684: a command killed by a limit leaves no core dump (a piped core_pattern skips it only at RLIMIT_CORE 1; at
     # 0 systemd-coredump still records it, and the desktop shows the owner an error window for each): prj_run_box
     args = [*B.prefix(lim, project), "bwrap", "--die-with-parent", "--new-session", "--unshare-all",
@@ -142,7 +143,8 @@ FEM_RULE = ("Finite elements (Aurora's tool, N155): FEniCSx (dolfinx 0.9, PETSc,
 
 
 def fem_rule() -> str:
-    return FEM_RULE if fem_home(Path(sys.prefix).parent) else ""
+    from . import plg_rootvenv
+    return FEM_RULE if fem_home(plg_rootvenv.owner_prefix().parent) else ""
 
 
 SKIP = {".git", ".venv", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache"}

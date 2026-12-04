@@ -14,6 +14,7 @@ import threading
 import time
 
 from . import desk_post, sys_config, sys_context, sys_line
+from .sys_lang import say as _t   # the reader's language (C955)
 
 NAME = "desk_run"
 WAIT_APPROVAL_S, WAIT_RUN_S, EVERY_S = 180, 600, 2.0
@@ -113,17 +114,18 @@ def _watch(number, title, ask, say, clock, sleep, start, last) -> str:
             _show(number, title, {k: last[k] for k in ("state", "step", "of", "name") if k in last})
         waited = clock() - start
         if last.get("status") != "ok" and waited > WAIT_APPROVAL_S:
-            say(f"{title}: nessuna approvazione dal telefono entro {WAIT_APPROVAL_S // 60} minuti, non l'ho fatto.")
+            say(_t(f"{title}: nessuna approvazione dal telefono entro {WAIT_APPROVAL_S // 60} minuti, non l'ho fatto.",
+                   f"{title}: no approval from the phone within {WAIT_APPROVAL_S // 60} minutes, I did not do it."))
             return "unapproved"
         if waited > WAIT_APPROVAL_S + WAIT_RUN_S:
-            say(f"{title}: l'esecuzione non ha finito in tempo, l'ho lasciata.")
+            say(_t(f"{title}: l'esecuzione non ha finito in tempo, l'ho lasciata.", f"{title}: the run did not finish in time, I left it."))
             return "timeout"
         sleep(EVERY_S)
     if st == "done":
-        got = f": ho letto {quoted(last['read'])}" if last.get("read") else ""
-        say(f"{title}: fatto{got}.")
+        got = _t(": ho letto ", ": I read ") + quoted(last['read']) if last.get("read") else ""
+        say(_t(f"{title}: fatto{got}.", f"{title}: done{got}."))
     else:
-        say(f"{title}: mi sono fermata — {quoted(last.get('why') or 'senza motivo detto')}.")
+        say(_t(f"{title}: mi sono fermata — ", f"{title}: I stopped — ") + quoted(last.get('why') or _t('senza motivo detto', 'no reason given')) + ".")
     return st
 
 

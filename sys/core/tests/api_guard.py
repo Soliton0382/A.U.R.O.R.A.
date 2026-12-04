@@ -227,7 +227,10 @@ def c568() -> None:
     out["told"] = [a["payload"].get("ip") for a in core._activity if a["event"] == "auth.lockout"]
     core._fails.clear()
     # behind the proxy an address keeps its own, lower ceiling
-    proxied = [here.get("/v1/aurora/me", headers={**wrong, "X-Forwarded-For": "198.51.100.7"}).status_code for _ in range(4)]
+    from aurora import net_edge                           # C896: the edge's socket, the test client's port 40443
+    net_edge.via = lambda r: bool(r.client) and r.client.port == 40443
+    edge = client(client=("127.0.0.1", 40443))
+    proxied = [edge.get("/v1/aurora/me", headers={**wrong, "X-Forwarded-For": "198.51.100.7"}).status_code for _ in range(4)]
     out["proxied"] = proxied
 
 

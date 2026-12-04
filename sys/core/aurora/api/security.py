@@ -16,6 +16,12 @@ from .users import admin_only
 router = APIRouter()
 
 
+def _say(it: str, en: str) -> str:
+    """The reader's language (C526, C955): background rounds read the admin's choice."""
+    from aurora import sys_lang
+    return sys_lang.say(it, en, cfg.now())
+
+
 _traffic: dict = {"at": 0.0, "hours": 0.0, "groups": []}
 
 
@@ -181,18 +187,18 @@ def watch_defence() -> None:
             # digest, never a push (24 of the 31 security pushes of 8 Nov); a block that fails is still told
             quiet = sec_autopilot.on(cfg)
             for ip in sec_defence.release_due(cfg):
-                note("security", "defence.release", {"title": f"🛡️ {ip}: blocco scaduto, tolto", "text": ""}, quiet=quiet)
+                note("security", "defence.release", {"title": _say(f"🛡️ {ip}: blocco scaduto, tolto", f"🛡️ {ip}: block expired, lifted"), "text": ""}, quiet=quiet)
             from aurora import net_cfwaf, sec_fwport                  # ROADMAP 103: address+port, and at Cloudflare
             for title in sec_fwport.due(cfg):
-                note("security", "defence.release", {"title": f"🛡️ scaduto e tolto: {title}", "text": ""}, quiet=quiet)
+                note("security", "defence.release", {"title": _say(f"🛡️ scaduto e tolto: {title}", f"🛡️ expired and lifted: {title}"), "text": ""}, quiet=quiet)
             for ip in net_cfwaf.release_due(cfg):
-                note("security", "defence.release", {"title": f"☁️ {ip}: blocco su Cloudflare scaduto, tolto", "text": ""},
+                note("security", "defence.release", {"title": _say(f"☁️ {ip}: blocco su Cloudflare scaduto, tolto", f"☁️ {ip}: Cloudflare block expired, lifted"), "text": ""},
                      quiet=quiet)
             for b in (net_cfwaf.autoblock(cfg) if rounds % 6 == 0 else []):
                 until = _t.strftime("%d/%m %H:%M", _t.localtime(b["until"]))
                 # C606 (owner, 15 Nov): «voglio ricevere quando succede, non un resoconto giornaliero» — a push each
                 # time, at 🚀 too (C406 had made it quiet); the digest still counts them
-                note("security", "defence.block", {"title": f"☁️ {b['ip']} bloccato su Cloudflare fino al {until}",
+                note("security", "defence.block", {"title": _say(f"☁️ {b['ip']} bloccato su Cloudflare fino al {until}", f"☁️ {b['ip']} blocked at Cloudflare until {until}"),
                                                    "text": b["reason"]})
         except Exception as e:                        # noqa: BLE001 — a bad round never stops the next
             log.warning("defence: release round failed: %s", e)
@@ -290,7 +296,8 @@ async def firewall_block(request: Request) -> dict:
                 inc.update(i["id"], status="closed", closed=time.strftime("%Y-%m-%dT%H:%M:%S%z"), defence="blocked by the owner")
     log.info("audit: owner %s %s on the firewall (%s)", what, ip, reason or "-")
     sys_log.trace("security", f"firewall.{what}", {"ip": ip, "reason": reason})
-    note("security", "security.action", {"title": f"🛡️ {ip} {'sbloccato' if what == 'unblocked' else 'bloccato'} sul firewall",
+    note("security", "security.action", {"title": _say(f"🛡️ {ip} {'sbloccato' if what == 'unblocked' else 'bloccato'} sul firewall",
+                                                      f"🛡️ {ip} {what} on the firewall"),
                                   "text": reason})
     return out
 

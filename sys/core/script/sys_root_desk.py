@@ -28,8 +28,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-LIB = "/usr/local/lib/aurora"
-PY = "/usr/bin/python3 -I -B -X pycache_prefix=/nonexistent/aurora-desk"
+from sys_root_desk_units import (LIB, PY, RUNNER_UNIT, VERIFIER_SERVICE, VERIFIER_SOCKET,  # noqa: E402,F401
+                                 brake_socket, runner_socket)
 APP = f"{LIB}/sys/core/desk/app"
 UNIT = "aurora-desk-a11y-fix.service"
 WEB_URL = "http://127.0.0.1:9700/"                      # Aurora on this computer (AURORA_API_PORT's default)
@@ -44,105 +44,10 @@ FILES = {
     "verifier_service": "etc/systemd/system/aurora-desk-verifier.service",
     "runner_socket": "etc/systemd/system/aurora-desk-runner.socket",          # N157 stage 4a
     "runner_unit": "etc/systemd/user/aurora-desk-runner.service",
+    "brake_socket": "etc/systemd/system/aurora-desk-brake.socket",            # N157 4b: brake and heartbeat
 }
 RUNNER = "aurora-desk-runner.service"
 DESK_ETC = "etc/aurora/desk"                              # the verifier's key and settings, root's alone (0700)
-VERIFIER_SOCKET = f"""[Unit]
-Description=Aurora's desktop verifier: its socket (N157; only the account aurora may speak, SO_PEERCRED says who)
-
-[Socket]
-ListenStream=/run/aurora-desk/verifier.sock
-FileDescriptorName=verifier
-Service=aurora-desk-verifier.service
-SocketUser=root
-SocketGroup=aurora
-SocketMode=0660
-DirectoryMode=0755
-Accept=no
-
-[Install]
-WantedBy=sockets.target
-"""
-VERIFIER_SERVICE = f"""[Unit]
-Description=Aurora's desktop verifier (N157): a procedure as the owner signed it, values in their limits, the phone's yes
-Requires=aurora-desk-verifier.socket
-Wants=aurora-desk-runner.socket
-StartLimitIntervalSec=600
-StartLimitBurst=5
-
-[Service]
-ExecStart={PY} {LIB}/sys/core/desk/verifier_service.py
-Sockets=aurora-desk-verifier.socket aurora-desk-runner.socket
-User=root
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH
-AmbientCapabilities=
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateNetwork=yes
-PrivateTmp=yes
-PrivateDevices=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictNamespaces=yes
-RestrictRealtime=yes
-RestrictSUIDSGID=yes
-LockPersonality=yes
-RestrictAddressFamilies=AF_UNIX
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-UMask=0077
-LimitCORE=0
-MemoryMax=256M
-TasksMax=16
-ProtectProc=invisible
-ProcSubset=pid
-RemoveIPC=yes
-StateDirectory=aurora-desk
-StateDirectoryMode=0700
-LogsDirectory=aurora-desk
-LogsDirectoryMode=0700
-Restart=on-failure
-"""
-
-def runner_socket(group: str) -> str:
-    """N157 4a (review 4.2): the owner's runner calls root here; the group is the owner's, SO_PEERCRED decides."""
-    return f"""[Unit]
-Description=Aurora's desktop verifier: the owner's runner connects here (N157 stage 4a; SO_PEERCRED = the owner)
-
-[Socket]
-ListenStream=/run/aurora-desk/runner.sock
-FileDescriptorName=runner
-Service=aurora-desk-verifier.service
-SocketUser=root
-SocketGroup={group}
-SocketMode=0660
-DirectoryMode=0755
-Accept=no
-
-[Install]
-WantedBy=sockets.target
-"""
-
-
-RUNNER_UNIT = f"""[Unit]
-Description=Aurora Desktop's runner (N157 4a): a procedure approved on the phone, run where root says, in a window
-After=graphical-session.target
-PartOf=graphical-session.target
-
-[Service]
-ExecStart={PY} {LIB}/sys/core/desk/runner.py
-Restart=on-failure
-RestartSec=10
-NoNewPrivileges=yes
-
-[Install]
-WantedBy=graphical-session.target
-"""
 
 
 LAUNCHER = f"""#!/bin/sh
@@ -266,6 +171,7 @@ def install(write, prefix: Path = Path("/"), run=subprocess.run) -> list:
         group = "root"
     _put(write, prefix, "runner_socket", runner_socket(group), 0o644)        # N157 4a: the owner's runner
     _put(write, prefix, "runner_unit", RUNNER_UNIT, 0o644)
+    _put(write, prefix, "brake_socket", brake_socket(group), 0o644)          # N157 4b (N1): its own socket
     if prefix == Path("/"):
         run(["/usr/bin/systemctl", "--global", "enable", UNIT], check=False)
         run(["/usr/bin/systemctl", "--global", "enable", RUNNER], check=False)
@@ -276,6 +182,7 @@ def install(write, prefix: Path = Path("/"), run=subprocess.run) -> list:
             run(["/usr/bin/systemctl", "stop", "aurora-desk-verifier.service"], check=False)
             run(["/usr/bin/systemctl", "enable", "--now", "aurora-desk-verifier.socket"], check=False)
             run(["/usr/bin/systemctl", "enable", "--now", "aurora-desk-runner.socket"], check=False)
+            run(["/usr/bin/systemctl", "enable", "--now", "aurora-desk-brake.socket"], check=False)
     return [str(prefix / f) for f in FILES.values()]
 
 
@@ -301,7 +208,7 @@ def uninstall(prefix: Path = Path("/"), run=subprocess.run) -> list:
         run(["/usr/bin/systemctl", "--global", "disable", UNIT], check=False)
         run(["/usr/bin/systemctl", "--global", "disable", RUNNER], check=False)
         run(["/usr/bin/systemctl", "disable", "--now", "aurora-desk-verifier.socket", "aurora-desk-runner.socket",
-             "aurora-desk-verifier.service"],
+             "aurora-desk-brake.socket", "aurora-desk-verifier.service"],
             check=False)
     gone = []
     for rel in FILES.values():

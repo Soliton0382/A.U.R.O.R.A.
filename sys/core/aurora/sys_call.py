@@ -33,7 +33,8 @@ calls: dict[str, dict] = {}
 def ring(reason: str, cfg: sys_config.Config, user: str | None) -> dict:
     """A new call to `user`'s phones: on the line at once; missed after RING_S if nobody answers."""
     from . import sys_line
-    reason = " ".join(str(reason or "").split())[:300] or "Prova di chiamata"
+    from . import sys_lang                             # the default in the reader's language (C955)
+    reason = " ".join(str(reason or "").split())[:300] or sys_lang.say("Prova di chiamata", "Test call", cfg)
     call = {"id": secrets.token_hex(8), "user": user, "reason": reason, "state": "ringing", "at": time.time()}
     with _lock:
         for k in [k for k, c in calls.items() if time.time() - c["at"] > KEEP_S]:

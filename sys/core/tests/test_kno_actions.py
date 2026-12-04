@@ -144,7 +144,7 @@ def test_the_chat_tool_searches_by_meaning_with_query(monkeypatch):
 
 def test_the_manuals_page_is_the_admin_s():
     src = (Path(__file__).resolve().parents[1] / "aurora" / "api" / "manuals.py").read_text(encoding="utf-8")
-    assert src.count("@router.") == src.count("dependencies=[Depends(admin_only)]") == 7
+    assert src.count("@router.") == src.count("dependencies=[Depends(admin_only)]") == 9     # part D: commands
     js = (Path(__file__).resolve().parents[1] / "webui" / "js" / "modules.js").read_text(encoding="utf-8")
     assert '"phoneapp", "manuals"]' in js
 

@@ -13,6 +13,9 @@ at once, a broken one refuses everything.
         → {"status": "refused", "why"} | {"status": "trusted", "sha256"} | {"status": "approve", "r", "sig", "number"}
     {"op": "answer", "number": n, "rho": "<hex>"}  → {"status": "refused", "why"} | {"status": "run", "sha256"}
 The procedure's bytes are handed to the runner (stage 3), never back to the caller; here only their sha256.
+N157 4b (a): a request may name its «target» (virtual by default) inside the machine's ceiling; the brake's latch, the
+heartbeat and busy are asked again at delivery (N3): «not_delivered» with why. A third socket, brake.sock (the owner's
+uid), carries Aurora Desktop's heartbeat and brake (runner_hub.Brake).
 """
 from __future__ import annotations
 
@@ -73,6 +76,17 @@ def read_line(conn: socket.socket, deadline: float | None = None) -> bytes | Non
     return buf.split(b"\n", 1)[0]
 
 
+def _deliver(v: V.Verifier, hub, out: dict, number: int) -> tuple[bool, str | None]:
+    """N3: the gate asked again at the very delivery (the approval may come 120 s after the request)."""
+    rec, sig = out["record"]
+    why = v.gate(json.loads(rec).get("target")) if v.gate is not None else None
+    sent = why is None and hub is not None and hub.deliver(rec, sig, out["procedure"])
+    if not sent and why is None and hub is not None and hub.busy_now() is not None:
+        why = "busy: a run is going on"
+    v._log("delivered" if sent else "not_delivered", number=number, **({"why": why} if why else {}))
+    return bool(sent), why
+
+
 def serve(v: V.Verifier, uid: int, line: bytes | None, hub=None) -> dict:
     """One request → its answer. Never raises: a malformed one is answered, logged and forgotten."""
     def bad(why: str) -> dict:
@@ -94,18 +108,17 @@ def serve(v: V.Verifier, uid: int, line: bytes | None, hub=None) -> dict:
         return {"status": "ok", "install": str(getattr(v, "install", "")), "pub": base64.b64encode(der).decode(),
                 "paired": v.app_key is not None}
     if op == "request":
-        if not isinstance(msg.get("id"), str) or not isinstance(msg.get("values"), dict):
-            return bad("request: id (text) and values (object)")
-        out = v.request(uid, msg["id"], msg["values"])
+        if not isinstance(msg.get("id"), str) or not isinstance(msg.get("values"), dict) \
+                or not isinstance(msg.get("target", "virtual"), str):
+            return bad("request: id (text), values (object), target (text, optional)")
+        out = v.request(uid, msg["id"], msg["values"], msg.get("target", "virtual"))
         if out["status"] == "approve":
             return {"status": "approve", "r": out["r"].decode("utf-8"), "sig": out["sig"].hex(),
                     "number": json.loads(out["r"])["number"]}
         if out["status"] == "trusted":                 # N157 4a: a trusted run goes to the runner too, with its record
-            rec, sig = out["record"]
-            sent = hub is not None and hub.deliver(rec, sig, out["procedure"])
-            v._log("delivered" if sent else "not_delivered", number=out["number"])
+            sent, why = _deliver(v, hub, out, out["number"])
             return {"status": "trusted", "sha256": hashlib.sha256(out["procedure"]).hexdigest(),
-                    "number": out["number"], "delivered": bool(sent)}
+                    "number": out["number"], "delivered": sent, **({"why": why} if why else {})}
         return out
     if op == "answer":
         n, rho = msg.get("number"), msg.get("rho")
@@ -117,11 +130,9 @@ def serve(v: V.Verifier, uid: int, line: bytes | None, hub=None) -> dict:
             return bad("answer: rho is not hex")
         out = v.answer(uid, n, rb)
         if out["status"] == "run":                     # review 4.2: «delivered» or not, never just «run»
-            rec, sig = out["record"]
-            sent = hub is not None and hub.deliver(rec, sig, out["procedure"])
-            v._log("delivered" if sent else "not_delivered", number=n)
+            sent, why = _deliver(v, hub, out, n)
             return {"status": "delivered" if sent else "not_delivered", "number": n,
-                    "sha256": hashlib.sha256(out["procedure"]).hexdigest()}
+                    "sha256": hashlib.sha256(out["procedure"]).hexdigest(), **({"why": why} if why else {})}
         return out
     if op == "status":                                   # what the runner reported, filtered (runner_hub.clean)
         n = msg.get("number")
@@ -182,14 +193,14 @@ def build(etc: Path = ETC, lib: Path = LIB, state: Path = STATE, logs: Path = LO
         sys.path.insert(0, str(lib / "sys" / "core"))
         from aurora import sys_ethics
         owner_hex, _ = sys_ethics.owner_public_key()
-    target = conf.get("target", "virtual")
     home = Path(conf["home"])
     # review 5, point 5: on the virtual desktop the procedures write only in its own folder, never the real Documenti
-    allowed = [home / VIRTUAL_DIR] if target != "desktop" else conf["allowed"]
+    allowed_by = {"virtual": [home / VIRTUAL_DIR], "desktop": [Path(a) for a in conf.get("allowed", [])]}
+    targets = [t for t in conf.get("targets", ["virtual"]) if t in V.TARGETS] or ["virtual"]   # N157 4b: the ceiling
     v = V.Verifier(library=lib / "sys" / "core" / "desk" / "library", signed=signed_code(lib), key=key,
-                   aurora_uid=int(conf["aurora_uid"]), home=home, allowed=allowed,
+                   aurora_uid=int(conf["aurora_uid"]), home=home, allowed=allowed_by["virtual"],
                    log_path=logs / "verifier.log", app_key=app_key, trust=trust, owner_public_hex=owner_hex,
-                   counts_path=state / "counts.json", target=target)
+                   counts_path=state / "counts.json", target="virtual", targets=targets, allowed_by=allowed_by)
     v.owner_uid = int(conf.get("owner_uid", home.stat().st_uid))
     v.personal = PUBLIC / "users" / str(v.owner_uid)           # the owner's approved ones (aurora-root desk approve)
     v.install = conf.get("install_id", "")
@@ -197,7 +208,8 @@ def build(etc: Path = ETC, lib: Path = LIB, state: Path = STATE, logs: Path = LO
 
 
 def listeners(env: dict) -> dict[str, socket.socket]:
-    """systemd's sockets by name (LISTEN_FDNAMES): «verifier» (aurora asks) and «runner» (the owner's runner)."""
+    """systemd's sockets by name (LISTEN_FDNAMES): «verifier» (aurora asks), «runner» (the owner's runner), «brake»
+    (Aurora Desktop's heartbeat and brake, N157 4b)."""
     if env.get("LISTEN_PID") != str(os.getpid()):
         return {}
     n = int(env.get("LISTEN_FDS", "0") or 0)
@@ -219,7 +231,25 @@ def main() -> int:
     v = build()
     from desk import runner_hub
     pub = v.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-    hub = runner_hub.Hub(v.owner_uid, pub, log=v._log)
+    hub = runner_hub.Hub(v.owner_uid, pub, log=v._log, state_dir=STATE)
+    brake = runner_hub.Brake(v.owner_uid, STATE, log=v._log, on_brake=hub.brake)
+    v.gate = lambda target: brake.why_not(target) or (
+        "busy: a run is going on" if hub.busy_now() is not None else None)
+    if "brake" in socks:                                 # N1: its own socket; without it the real desktop stays off
+        brake_slots = threading.BoundedSemaphore(4)
+
+        def braking():
+            while True:
+                conn, _ = socks["brake"].accept()
+                brake_slots.acquire()                    # waits (≤ 2 s each), never drops: a brake is never lost
+
+                def one_brake(c=conn):
+                    try:
+                        brake.handle(c)
+                    finally:
+                        brake_slots.release()
+                threading.Thread(target=one_brake, daemon=True).start()
+        threading.Thread(target=braking, daemon=True).start()
     if "runner" in socks:
         def runners():
             while True:

@@ -60,7 +60,7 @@ EOF
 echo "== 3. move";        mv "$OLD" "$NEW"; cd "$NEW"
 echo "== 4. venv"
 mv .venv .venv.old
-if python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt; then
+if (umask 022; python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt); then   # C876: never group-writable
   echo "venv ok (the old one is .venv.old: delete it when you are happy)"
 else
   echo "pip failed: the old venv goes back, its paths rewritten"

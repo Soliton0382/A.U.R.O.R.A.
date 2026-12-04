@@ -161,7 +161,7 @@ def compose(item: dict, why: str, text: str, sources: list[dict], cfg: sys_confi
     day = sns_clock.local(item["asked"], cfg)[:10]
     head = _t(f"Ripensando alla tua domanda del {day}, «{item['question'][:160]}»", f"Thinking again about your question of {day}, «{item['question'][:160]}»") + (f": {why}" if why else ".")
     names = "; ".join(dict.fromkeys(s.get("title") or s.get("source") or "" for s in sources if s))
-    return "\n\n".join(x for x in (head, text.strip(), f"Fonti: {names}" if names else "") if x)
+    return "\n\n".join(x for x in (head, text.strip(), _t(f"Fonti: {names}", f"Sources: {names}") if names else "") if x)
 
 
 def review(pipeline, cfg: sys_config.Config, emit, limit: int, between=None) -> dict:

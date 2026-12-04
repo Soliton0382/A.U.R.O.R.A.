@@ -16,7 +16,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import sys_config, sys_log
+from . import sys_config, sys_lang, sys_log
 
 _lock = threading.Lock()
 SEVERITY = {"ips_alert": "high", "auth_fail": "high", "port_scan": "medium", "deny_burst": "low", "honeypot": "high",
@@ -166,7 +166,7 @@ def investigate(pipeline, host, incident: dict, emit, cfg: sys_config.Config | N
     if not incident.get("internal"):
         for tool in ("rdap_ip", "reverse_dns", "ip_reputation"):
             r = host.call("netintel", tool, {"ip": incident["source"]})
-            intel[tool] = r["text"] if r["ok"] else f"non misurato: {r['text'][:160]}"
+            intel[tool] = r["text"] if r["ok"] else sys_lang.say(f"non misurato: {r['text'][:160]}", f"not measured: {r['text'][:160]}", cfg)
             emit("sentinel.intel", {"tool": tool, "text": intel[tool][:600]})
     facts = facts_for_model(incident, intel)            # C566: the words of others marked as data
     if incident.get("kind") == "ips_alert" and scanner_knock(incident):

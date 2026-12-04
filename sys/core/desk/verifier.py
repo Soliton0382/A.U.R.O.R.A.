@@ -35,6 +35,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 ALLOWED = ("legge", "scrive in locale")            # first version: nothing that leaves or cannot be undone (bozza 2 §2)
 EXPIRY_S = 120
 TARGETS = ("virtual", "desktop")                         # N157 4a: the virtual desktop first (owner, 2 Dec), then his
+# N157 4b (design draft 2 §1): on the real desktop only these; every other `do` refused before the launch
+DESKTOP_DO = ("press", "press_each", "read", "wait")
+RECORD_S = 30                                            # N7: the record expires 30 s after it is signed
 MAX_PROCEDURE = 256 * 1024
 ID = __import__("re").compile(r"gen:[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)+")
 # a procedure the owner approved for themselves (owner, 2 Dec: «nelle personali ci finiscono in bozze o approvate quelle
@@ -135,12 +138,18 @@ class Verifier:
     def __init__(self, *, library: Path, signed: dict, key: ec.EllipticCurvePrivateKey, aurora_uid: int,
                  home: Path, allowed: list[Path], log_path: Path, app_key: ec.EllipticCurvePublicKey | None = None,
                  trust: dict | None = None, owner_public_hex: str = "", clock=time.time,
-                 counts_path: Path | None = None, target: str = "virtual", personal: Path | None = None):
+                 counts_path: Path | None = None, target: str = "virtual", personal: Path | None = None,
+                 targets: list | None = None, allowed_by: dict | None = None, gate=None):
         import threading
         self.library, self.signed, self.key, self.uid = Path(library), signed, key, aurora_uid
         self.personal = Path(personal) if personal else None        # root's folder of the owner's approved ones
         self.personal_owner = 0                                        # only root writes there (tests: their own uid)
         self.target = target if target in TARGETS else "virtual"     # N157 4a: where it runs, root's choice, in R
+        # N157 4b: the machine's ceiling (verifier.json «targets», default the virtual desktop alone); a request names
+        # its target inside it; `gate(target)` (the brake's latch, the heartbeat, busy) asked at request and answer
+        self.targets = {t for t in (targets or [self.target]) if t in TARGETS}
+        self.allowed_by = {k: [Path(a) for a in v] for k, v in (allowed_by or {}).items()}
+        self.gate = gate
         self.lock = threading.RLock()                    # review 5 N1: the service answers in threads
         self.home, self.allowed, self.log_path, self.app_key = Path(home), [Path(a) for a in allowed], Path(log_path), app_key
         self.clock = clock
@@ -277,13 +286,14 @@ class Verifier:
             raise Refused(f"a step of class {', '.join(bad)}: not in this version")
         return path, raw, proc
 
-    def values(self, proc: dict, values: dict) -> None:
+    def values(self, proc: dict, values: dict, target: str | None = None) -> None:
         params = proc.get("params", {})
+        allowed = self.allowed_by.get(target, self.allowed) if target else self.allowed
         if not isinstance(values, dict) or set(values) != set(params):
             raise Refused(f"values: exactly {sorted(params)}")
         for name, spec in params.items():
             if spec.get("kind") == "path":
-                check_path(name, values[name], spec, self.home, self.allowed)
+                check_path(name, values[name], spec, self.home, allowed)
                 continue
             check_text(name, values[name], spec)
             v = values[name]                             # audit 1 Dec: no path in a text or a name
@@ -292,27 +302,41 @@ class Verifier:
                 raise Refused(f"{name}: looks like a path (only a «path» value may be one)")
 
     # ---- request and answer ----------------------------------------------------------------------------------------
-    def record(self, number: int, proc_id: str, digest: str, values: dict) -> tuple[bytes, bytes]:
-        """N157 4a: what the runner gets for one run, approved or trusted alike — signed, its own type (review 5 N2)."""
+    def record(self, number: int, proc_id: str, digest: str, values: dict, target: str | None = None) -> tuple[bytes, bytes]:
+        """N157 4a: what the runner gets for one run, approved or trusted alike — signed, its own type (review 5 N2);
+        4b: the target R named, and an expiry (N7: the runner refuses it RECORD_S after this signature)."""
         rec = {"type": "record", "number": number, "procedure": proc_id, "sha256": digest, "values": values,
-               "target": self.target, "nonce": secrets.token_hex(16)}
+               "target": target or self.target, "nonce": secrets.token_hex(16),
+               "expires": round(self.clock() + RECORD_S, 3)}
         rb = json.dumps(rec, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
         return rb, self.key.sign(rb, ec.ECDSA(hashes.SHA256()))
 
-    def request(self, uid: int, proc_id: str, values: dict) -> dict:
+    def request(self, uid: int, proc_id: str, values: dict, target: str | None = None) -> dict:
         with self.lock:
-            return self._request(uid, proc_id, values)
+            return self._request(uid, proc_id, values, self.target if target is None else target)
 
     def answer(self, uid: int, number: int, rho: bytes) -> dict:
         with self.lock:
             return self._answer(uid, number, rho)
 
-    def _request(self, uid: int, proc_id: str, values: dict) -> dict:
+    def where(self, target, proc: dict) -> None:
+        """N157 4b: the target inside the machine's ceiling; on the real desktop only DESKTOP_DO (R1); the gate."""
+        if target not in TARGETS:
+            raise Refused(f"unknown target {str(target)[:20]!r}")
+        if target not in self.targets:
+            raise Refused(f"target {target} is off on this computer (aurora-root desk target {target} on)")
+        if target == "desktop" and (bad := sorted({str(s.get("do")) for s in proc["steps"]} - set(DESKTOP_DO))):
+            raise Refused(f"on the real desktop not: {', '.join(bad)} (only {', '.join(DESKTOP_DO)})")
+        if self.gate is not None and (why := self.gate(target)):
+            raise Refused(why)
+
+    def _request(self, uid: int, proc_id: str, values: dict, target: str = "virtual") -> dict:
         try:
             if uid != self.uid:
                 raise Refused("only Aurora's user asks")
             _, raw, proc = self.procedure(proc_id)
-            self.values(proc, values)
+            self.where(target, proc)
+            self.values(proc, values, target)
         except Refused as e:
             self._log("refused", id=str(proc_id)[:120], uid=uid, why=str(e))
             return {"status": "refused", "why": str(e)}
@@ -320,7 +344,7 @@ class Verifier:
         vals = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
         t = self.trust.get(proc_id)
         day = time.strftime("%Y-%m-%d", time.localtime(self.clock()))
-        if t and not self.counts_broken and t.get("sha256") == digest \
+        if t and target != "desktop" and not self.counts_broken and t.get("sha256") == digest \
                 and self.runs_today.get((proc_id, day), 0) < int(t.get("per_day", 0)):
             try:
                 for name, lim in (t.get("limits") or {}).items():
@@ -333,17 +357,18 @@ class Verifier:
                 self._log("trusted", id=proc_id, values=vals)
                 self.number += 1
                 return {"status": "trusted", "procedure": raw, "values": values, "number": self.number,
-                        "record": self.record(self.number, proc_id, digest, values)}
+                        "record": self.record(self.number, proc_id, digest, values, target)}
         if old := self.open.pop(proc_id, None):          # one open R per procedure: the second cancels the first
             self.by_number.pop(old["number"], None)
             self._log("cancelled", id=proc_id, number=old["number"])
         self.number += 1
         r = {"type": "r", "procedure": proc_id, "title": proc.get("title", {}), "program": proc["program"]["name"],
              "values": values, "sha256": digest, "nonce": secrets.token_hex(16),
-             "expires": round(self.clock() + EXPIRY_S, 3), "number": self.number, "target": self.target}
+             "expires": round(self.clock() + EXPIRY_S, 3), "number": self.number, "target": target}
         rb = json.dumps(r, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
         sig = self.key.sign(rb, ec.ECDSA(hashes.SHA256()))
-        entry = {"number": self.number, "r": rb, "raw": raw, "values": values, "id": proc_id, "sha256": digest}
+        entry = {"number": self.number, "r": rb, "raw": raw, "values": values, "id": proc_id, "sha256": digest,
+                 "target": target, "proc": proc}
         self.open[proc_id] = entry
         self.by_number[self.number] = entry
         self._log("asked", id=proc_id, number=self.number, values=vals)
@@ -363,6 +388,7 @@ class Verifier:
                 raise Refused("expired")
             if self.app_key is None:
                 raise Refused("no phone paired")
+            self.where(e["target"], e["proc"])            # N3: the ceiling, the latch, the heartbeat — again now
             try:
                 # the phone signs R's bytes with SHA256withECDSA (review of 1 Dec: not their digest hashed again)
                 self.app_key.verify(rho, e["r"], ec.ECDSA(hashes.SHA256()))
@@ -376,4 +402,4 @@ class Verifier:
         self.open.pop(e["id"], None)
         self._log("approved", id=e["id"], number=number)
         return {"status": "run", "procedure": e["raw"], "values": e["values"], "number": number,
-                "record": self.record(number, e["id"], e["sha256"], e["values"])}
+                "record": self.record(number, e["id"], e["sha256"], e["values"], e["target"])}

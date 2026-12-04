@@ -22,6 +22,8 @@ AURORA_TTS_QWEN_MIN_FREE_GB free on that GPU and no run going (BUSY), closed whe
 AURORA_TTS_QWEN_IDLE_S of silence and before any GPU job (mdl_image.gpu_lock); otherwise, or when it fails, Piper
 speaks — the voice never goes missing. The owner's choice (2026-10-06): the chat with Piper tuned steadier and slower (sample 3), the videos with the
 natural voice (sample 5): two voices close to each other, one per purpose (AURORA_TTS_ENGINE, AURORA_VIDEO_VOICE).
+🎭 In the chat and the phone, Piper says each sentence with a tone of its own (mdl_tts_mood, N73: a warning slower and
+lower, good news a little faster and higher), on top of the owner's tuning and of tiredness; AURORA_TTS_MOOD off = as before.
 """
 from __future__ import annotations
 
@@ -103,7 +105,8 @@ def speak(cfg: sys_config.Config, text: str, lang: str, use: str = "chat") -> by
     """The text as WAV audio. `use`: "chat" (AURORA_TTS_ENGINE; the natural voice on the GPU when it has room) or
     "video" (AURORA_VIDEO_VOICE; the natural voice on the CPU: a video may wait).
     ValueError: nothing to say; RuntimeError: no engine or voice here."""
-    text = " ".join(EMOJI.sub(" ", str(text or "")).split())[:MAX_CHARS]
+    raw = str(text or "")                              # 🎭 the tone is read before the emoji go (N73)
+    text = " ".join(EMOJI.sub(" ", raw).split())[:MAX_CHARS]
     if not text:
         raise ValueError("nothing to say")
     from . import mdl_media
@@ -127,7 +130,12 @@ def speak(cfg: sys_config.Config, text: str, lang: str, use: str = "chat") -> by
     place = "cpu" if use == "video" else f"cuda:{int(cfg['AURORA_TTS_GPU'])}"
     natural = cfg["AURORA_VIDEO_VOICE" if use == "video" else "AURORA_TTS_ENGINE"] == "qwen" and qwen_ready(cfg, place)
     engine = "qwen" if natural else v.name
-    cached = _clip(cfg, f"{engine}\n{' '.join(tune)}\n{text}")                     # a new tuning, a new clip
+    segs, strength = None, float(cfg["AURORA_TTS_MOOD_STRENGTH"])
+    if use == "chat" and not natural:                  # 🎭 her tone per sentence (N73): Piper only, the natural voice has none
+        from . import mdl_tts_mood
+        segs = mdl_tts_mood.plan(cfg, raw, lambda s: " ".join(EMOJI.sub(" ", s).split()), MAX_CHARS)
+    mood = "" if segs is None else mdl_tts_mood.key(segs, strength)
+    cached = _clip(cfg, f"{engine}\n{' '.join(tune)}\n{mood}{text}")              # a new tuning, a new clip
     data = _cached(cfg, cached)
     if data is not None:
         return data
@@ -138,7 +146,7 @@ def speak(cfg: sys_config.Config, text: str, lang: str, use: str = "chat") -> by
             sys_log.get_logger("tts").warning("natural voice failed, Piper instead: %s", e)
             cached = _clip(cfg, f"{v.name}\n{' '.join(tune)}\n{text}")
     if data is None:
-        data = _piper(cfg, text, v, tune)
+        data = _piper(cfg, text, v, tune) if segs is None else mdl_tts_mood.render(segs, tune, strength, _bin(cfg), v)
     _keep(cfg, cached, data)
     old = sorted(_cache_dir(cfg).glob("*.wav"), key=lambda p: p.stat().st_mtime)[:-CACHE]
     for p in old:                                      # the least recently played go first

@@ -150,6 +150,7 @@ def _agent(cfg, monkeypatch, goal):
 
 
 def test_after_a_network_read_only_what_the_goal_names_is_done_alone(cfg, monkeypatch):
+    cfg.values["AURORA_HA_SAFE_ENTITIES"] = "switch.forno"        # C879: an untagged switch always waits (test_c879)
     agent, index = _agent(cfg, monkeypatch, "Leggi la posta e poi accendi la luce del salotto")
     events = []
     emit = lambda e, p: events.append(e)

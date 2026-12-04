@@ -86,6 +86,11 @@
 .prj-print-card { display: flex; flex-direction: column; gap: .5rem; }
 .prj-print-parts { margin: 0; padding-left: 1.1rem; font-size: .86rem; }
 .prj-print-card .button { align-self: flex-start; }
+/* N180 phase B: the print job's form — one row per part (spool, role), wrapping on a phone */
+.prj-print-job { display: flex; flex-direction: column; gap: .4rem; margin-top: .4rem; }
+.prj-print-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .9rem; }
+.prj-print-row select { max-width: 100%; }
+.prj-print-result { display: flex; flex-direction: column; gap: .35rem; }
 @media (max-width: 760px) {
   .prj-sections .cat-chip { font-size: .8rem; padding: .25rem .6rem; }
   .prj-groups .cat-chip { font-size: .85rem; padding: .3rem .7rem; }

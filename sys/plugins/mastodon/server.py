@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 import re
 
-import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -18,7 +17,12 @@ server = MCPServer("mastodon", version="1.0")
 def _api(method: str, path: str, **kw):
     if not URL.startswith("https://") or not TOKEN:
         raise ToolError("AURORA_MASTODON_URL (https://...) and AURORA_MASTODON_TOKEN are needed")
-    r = httpx.request(method, f"{URL}{path}", headers={"Authorization": f"Bearer {TOKEN}"}, timeout=30, **kw)
+    from aurora import net_pinned                        # C816: connected to the address checked now (rebinding)
+    try:
+        r = net_pinned.request(method, f"{URL}{path}", "AURORA_MASTODON_URL", headers={"Authorization": f"Bearer {TOKEN}"},
+                               timeout=30, **kw)
+    except net_pinned.Refused as e:
+        raise ToolError(f"AURORA_MASTODON_URL: {e}") from None
     if r.status_code >= 400:
         raise ToolError(f"Mastodon {r.status_code}: {r.text[:200]}")
     return r.json()

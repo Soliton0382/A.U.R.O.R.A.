@@ -23,5 +23,10 @@
   "linux": "socket",
   "value": "127.0.0.1:2019",
   "why": "Caddy's admin on a Unix socket is not tried on Windows, and install.ps1 reaches it over http (C446, 28 Oct): the port stays as before (a known limit, in SECURITY.md)"
+ },
+ "AURORA_SLICER_CMD": {
+  "linux": "flatpak run --unshare=network --filesystem={work} --filesystem={profiles}:ro --command=orca-slicer com.orcaslicer.OrcaSlicer",
+  "value": "\"C:\\Program Files\\OrcaSlicer\\orca-slicer.exe\"",
+  "why": "N180 C: the slicer's own Windows installer's place, quoted (a space in the path); no Flatpak, so the network is not switched off by the command"
  }
 }

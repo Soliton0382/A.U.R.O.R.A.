@@ -178,7 +178,8 @@ def clone(cfg: sys_config.Config, rid: str) -> dict:
     spec = {k: v for k, v in r.items() if k in ("title", "plugin", "kind", "tool", "args", "goal", "schedule", "notify",
                                                 "event", "propose", "icon", "plugins", "memory", "steps", "minutes", "action",
                                                 "format")}
-    spec["title"] = f"{r.get('title', '')[:70]} (copia)"
+    from .sys_lang import say                           # the reader's language (C955)
+    spec["title"] = r.get("title", "")[:70] + say(" (copia)", " (copy)")
     return create(cfg, {**spec, "enabled": False})
 
 

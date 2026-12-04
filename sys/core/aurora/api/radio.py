@@ -26,9 +26,10 @@ def _folder():
 
 @router.get("/v1/aurora/radio", dependencies=[Depends(auth)])
 def radio_state() -> dict:
-    from aurora import aud_radio
-    return {"presets": [{"tag": t, "label": n} for t, n in aud_radio.PRESETS], "favourites": aud_radio.favourites(_folder()),
-            "genres": aud_radio.genres()}
+    from aurora import aud_radio, sys_lang
+    lang = sys_lang.reader(cfg.now())                 # the names in the reader's language (C955)
+    return {"presets": [{"tag": t, "label": aud_radio.PRESETS_EN.get(t, n) if lang == "en" else n} for t, n in aud_radio.PRESETS],
+            "favourites": aud_radio.favourites(_folder()), "genres": aud_radio.genres(lang)}
 
 
 @router.get("/v1/aurora/radio/search", dependencies=[Depends(auth)])

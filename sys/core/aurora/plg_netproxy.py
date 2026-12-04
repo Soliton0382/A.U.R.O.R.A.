@@ -63,6 +63,25 @@ def own_urls(name: str, cfg: sys_config.Config, manifest: dict | None = None) ->
     return sorted(set(out))
 
 
+def owner_rules(name: str, cfg: sys_config.Config, manifest: dict | None = None) -> dict[tuple[str, int], str]:
+    """C882 (N176 M8): (host, port) of the plugin's own URLs → what they may reach, as net_pinned says for the signed
+    plugins (C816): «own» for the admin (his house, this machine); for any other user «house» when the admin set the
+    same host and port (the LAN, never this machine), else «public» (the internet only). A forged plugin's user-scoped
+    URL setting gave a non-admin user loopback and the LAN through the proxy."""
+    urls = own_urls(name, cfg, manifest)
+    from .plg_host import _plugin_user
+    if not _plugin_user(cfg):
+        return {u: "own" for u in urls}
+    try:
+        from . import sys_user_config
+        from .sys_users import Users
+        base = cfg.base or cfg
+        theirs = set(own_urls(name, sys_user_config.for_user(base, Users(base).admin_name()), manifest))
+    except Exception:                                    # noqa: BLE001 — no admin's view: the internet only
+        theirs = set()
+    return {u: "house" if u in theirs else "public" for u in urls}
+
+
 def suggested_hosts(manifest: dict) -> list[str]:
     """The hosts of the URLs the manifest proposes for its own settings: allowed like its «hosts» — a public name
     resolved to public addresses, port 443 or 80 — never as an address of the owner's (C571)."""
@@ -122,6 +141,11 @@ def decide(host: str, port: int, owner: list[tuple[str, int]], public: list[str]
         return "", f"{host}:{port} is Aurora's own service"
     if any(_never(a) for a in addrs):                    # C571: not even typed by the owner
         return "", f"{host} resolves to a link-local, multicast or reserved address: never reached"
+    rule = owner.get((host, port), "own") if by_owner and isinstance(owner, dict) else "own"
+    if by_owner and rule != "own" and any(_mine(a) for a in addrs):
+        return "", f"{host}: this machine, never for a user who is not the admin (C882)"
+    if by_owner and rule == "public" and not all(ipaddress.ip_address(a).is_global for a in addrs):
+        return "", f"{host}: a local network address, refused (only the admin's own address reaches the house, C882)"
     if not by_owner and not all(ipaddress.ip_address(a).is_global for a in addrs):
         return "", f"{host} resolves to a private address: only an address the owner set may be private"
     return addrs[0], ""
@@ -139,6 +163,32 @@ def _pipe(a: socket.socket, b: socket.socket) -> None:
                 s.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
+
+
+def _length(headers: list[bytes]) -> int:
+    """C890: a plain request's body length — Content-Length only; a chunked or other coded body is refused (its end
+    would be the proxy's to parse, and what follows it another request)."""
+    n = 0
+    for h in headers:
+        k, _, v = h.partition(b":")
+        if k.strip().lower() == b"transfer-encoding":
+            raise ValueError("a chunked body over plain http is not carried")
+        if k.strip().lower() == b"content-length":
+            if not v.strip().isdigit():
+                raise ValueError("a Content-Length that is not a number")
+            n = int(v.strip())
+    return n
+
+
+def _rest_of_body(client: socket.socket, upstream: socket.socket, left: int) -> None:
+    """C890: the body's bytes still to come, then nothing more of the client's reaches upstream (its answer still
+    comes back, and «Connection: close» ends it)."""
+    try:
+        while left > 0 and (data := client.recv(min(65536, left))):
+            upstream.sendall(data)
+            left -= len(data)
+    except OSError:
+        pass
 
 
 def _client_hello(client: socket.socket, first: bytes) -> bytes:
@@ -235,16 +285,22 @@ def _handle(client: socket.socket, name: str, owner, public, cfg) -> None:
             headers = [h for h in rest.partition(b"\r\n\r\n")[0].split(b"\r\n")
                        if h and not h.lower().startswith((b"proxy-", b"connection:", b"host:"))]
             headers.insert(0, b"Host: " + u.netloc.rpartition("@")[2].encode("idna"))
+            # C890 (N176 L7): one request, its body by Content-Length and nothing after it — a second request
+            # pipelined on the same connection reached the allowed address with any Host (a CDN's other site)
+            body, length = rest.partition(b"\r\n\r\n")[2], _length(headers)
             extra = (f"{method} {path} {_version}\r\n".encode("latin-1") + b"\r\n".join(headers)
-                     + b"\r\nConnection: close\r\n\r\n" + rest.partition(b"\r\n\r\n")[2])
+                     + b"\r\nConnection: close\r\n\r\n" + body[:length])
         upstream = socket.create_connection((addr, port), timeout=20)
         client.settimeout(None)
         upstream.settimeout(None)
         log.info("plugin %s: network to %s:%d", name, host, port)
         if extra:
             upstream.sendall(extra)
-        threading.Thread(target=_pipe, args=(client, upstream), daemon=True).start()
         threading.Thread(target=_pipe, args=(upstream, client), daemon=True).start()
+        if method == "CONNECT":
+            threading.Thread(target=_pipe, args=(client, upstream), daemon=True).start()
+        else:
+            _rest_of_body(client, upstream, length - min(len(body), length))
     except (OSError, ValueError) as e:
         log.warning("plugin %s: proxy: %s", name, e)
         try:
@@ -269,10 +325,10 @@ def folder(cfg: sys_config.Config) -> Path:
 
 def bridge(name: str, manifest: dict, cfg: sys_config.Config) -> tuple[Path, int]:
     """This plugin's own proxy socket in this process (served from the first call on), and the cage's port for it."""
-    owner = own_urls(name, cfg, manifest)
+    owner = owner_rules(name, cfg, manifest)            # C882: by its user's rule (a dict: the same «in» as before)
     public = sorted(set(declared_hosts(manifest)) | set(suggested_hosts(manifest)))
     import hashlib                                       # short: a unix socket's path has 108 bytes at most
-    key = hashlib.sha256(repr((name, cfg.user, owner, public)).encode()).hexdigest()[:12]
+    key = hashlib.sha256(repr((name, cfg.user, sorted(owner.items()), public)).encode()).hexdigest()[:12]
     sock = folder(cfg) / f"n{key}.sock"
     with _lock:
         if str(sock) not in _served:

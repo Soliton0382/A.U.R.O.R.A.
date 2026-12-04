@@ -82,7 +82,39 @@ _C = [
      "Sul telefono: sveglia, timer, apri, naviga, chiama", "On the phone: alarm, timer, open, navigate, call",
      "/telefono sveglia alle 7"),
 ]
-COMMANDS = [{"cmd": c, "aliases": a, "kind": k, "plugin": p, "hint": h, "it": it, "en": en, "example": ex}
+# What an English reader sees (C955): the command's English name (an alias, so it works too) and an English example
+_EN = {
+    "/calcola": ("/calc", "/calc the resonant frequency of an LC with 10 mH and 1 µF"),
+    "/fem": ("/fem", "/fem temperature in a square plate with one side at 100 °C and the others at 0"),
+    "/lean": ("/lean", "/lean the sum of two even numbers is even"),
+    "/arxiv": ("/arxiv", "/arxiv magnon squeezing YIG"),
+    "/cerca": ("/web", "/web opening hours of the science museum in Milan"),
+    "/leggi": ("/url", "/url https://example.org/article"),
+    "/immagine": ("/img", "/img an astronaut cat, watercolour"),
+    "/pagina": ("/chart", "/chart a plot of sin(x)/x from -20 to 20"),
+    "/pdf": ("/pdf", "/pdf a summary of what we said today"),
+    "/documento": ("/odt", "/odt minutes of today's meeting with the points decided"),
+    "/traduci": ("/translate", "/translate into Italian: Good morning everyone"),
+    "/confronta": ("/diff", "/diff «version A …» with «version B …»"),
+    "/nota": ("/note", "/note write: buy milk"),
+    "/promemoria": ("/remind", "/remind dentist on Thursday at 3 pm"),
+    "/meteo": ("/weather", "/weather tomorrow"),
+    "/notizie": ("/news", "/news quantum physics"),
+    "/email": ("/email", "/email unread from today"),
+    "/casa": ("/home", "/home living room temperature"),
+    "/spese": ("/expenses", "/expenses how much did I spend this month"),
+    "/progetto": ("/project", "/project list the files of my-project"),
+    "/circuito": ("/circuit", "/circuit an RC low-pass filter at 1 kHz"),
+    "/cad": ("/cad", "/cad an L bracket 40×40×3 mm with two 5 mm holes"),
+    "/cielo": ("/sky", "/sky M31 tonight"),
+    "/ip": ("/ip", "/ip 203.0.113.7"),
+    "/link": ("/link", "/link https://example.org"),
+    "/desktop": ("/desktop", "/desktop how do you save a file with Kate?"),
+    "/telefono": ("/phone", "/phone alarm at 7"),
+}
+COMMANDS = [{"cmd": c, "aliases": tuple(dict.fromkeys((*a, *([_EN[c][0][1:]] if c in _EN and _EN[c][0] != c else [])))),
+             "kind": k, "plugin": p, "hint": h, "it": it, "en": en, "example": ex,
+             "cmd_en": _EN.get(c, (c, ex))[0], "example_en": _EN.get(c, (c, ex))[1]}
             for c, a, k, p, h, it, en, ex in _C]
 _BY = {n: c for c in COMMANDS for n in (c["cmd"][1:], *c["aliases"])}
 WORD = re.compile(r"^\s*/([a-zà-ù]+)\b[\s:,.\-–]*", re.I)
@@ -90,8 +122,9 @@ WORD = re.compile(r"^\s*/([a-zà-ù]+)\b[\s:,.\-–]*", re.I)
 
 def listing(lang: str = "it", available: set[str] | None = None) -> list[dict]:
     """The commands to show: those whose plugin is available (all built-in ones always)."""
-    key = "en" if lang == "en" else "it"
-    return [{"cmd": c["cmd"], "text": c[key], "example": c["example"]} for c in COMMANDS
+    en = str(lang).startswith("en")
+    return [{"cmd": c["cmd_en"] if en else c["cmd"], "text": c["en" if en else "it"],
+             "example": c["example_en"] if en else c["example"]} for c in COMMANDS
             if not c["plugin"] or available is None or c["plugin"] in available]
 
 

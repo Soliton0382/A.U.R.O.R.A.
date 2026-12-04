@@ -32,7 +32,7 @@ LIB = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(LIB / "sys" / "core"))
 from aurora import sys_backup_pieces as P  # noqa: E402 — N174: a large file in pieces
 from aurora import sys_backup as B  # noqa: E402 — the engine's pieces (pure functions; Aurora's own backup untouched)
-from aurora.sys_backup_crypto import _decrypt_bytes, _encrypt_bytes, _subkeys, decrypt_stream  # noqa: E402
+from aurora.sys_backup_crypto import _subkeys, blob_ad, decrypt_stream  # noqa: E402
 
 ENV = Path(os.environ.get("EVD_BACKUP_ENV") or "/etc/aurora/evidentia.env")
 STATE = Path(os.environ.get("EVD_BACKUP_STATE") or "/var/lib/evidentia-backup")
@@ -123,8 +123,8 @@ def _status(out: dict) -> None:
     try:
         import grp
         os.chown(tmp, 0, grp.getgrnam("evidentia-api").gr_gid)
-    except (KeyError, PermissionError):
-        pass
+    except (KeyError, OSError):       # C968: EINVAL, not EPERM, where the ids are not mapped (a user namespace: the
+        pass                          # caged suite of a self-repair sandbox) — every backup test failed there
     tmp.replace(STATUS)
 
 
@@ -173,12 +173,10 @@ def run() -> dict:
             if made:
                 made.unlink()
         snap = {"version": 2, "created": stamp, "kind": "evidentia", "root": str(data), "files": entries}
-        B._write_atomic(d / "snapshots" / f"{stamp}.snap", _encrypt_bytes(json.dumps(snap).encode(), enc))
+        B._write_atomic(d / "snapshots" / f"{stamp}.snap", B.seal_snapshot(snap, enc))   # C841: name and kind bound
         B._write_atomic(cache_f, json.dumps(new_cache).encode())
-        from aurora.sys_backup_crypto import _layer    # the installation's own layer, beside the snapshots, as Aurora's
-        layer = _layer()
-        if layer is not None and hasattr(layer, "export"):
-            layer.export(d)
+        from aurora import sys_backup_layer           # the installation's own layer, beside the snapshots, as Aurora's,
+        sys_backup_layer.export(d, enc)               # with its manifest's HMAC from this backup's key (C846)
     finally:
         for f in tmpdir.glob("*"):
             f.unlink()
@@ -234,8 +232,11 @@ def verify(sample: int | None = 20) -> int:
         class _Sink:
             def write(self, chunk):
                 h.update(chunk)
-        with open(b, "rb") as src:
-            decrypt_stream(src, _Sink(), enc)
+        try:
+            with open(b, "rb") as src:
+                decrypt_stream(src, _Sink(), enc, blob_ad(b.name))  # C841: a blob opens only under its own name
+        except B.BackupError as e:
+            raise SystemExit(f"evidentia verify: a blob does not match its content ({b.name[:12]}: {e})") from None
         if h.hexdigest() != b.name:
             raise SystemExit(f"evidentia verify: a blob does not match its content ({b.name[:12]})")
     return len(pick)
@@ -254,7 +255,7 @@ def restore(into: Path, snapshot: str = "latest", users=None) -> dict:
     if not snaps:
         raise SystemExit("evidentia restore: no snapshot")
     path = snaps[-1] if snapshot == "latest" else d / "snapshots" / f"{snapshot}.snap"
-    snap = json.loads(_decrypt_bytes(path.read_bytes(), enc))
+    snap = B.read_snapshot(path, enc)                  # C841: format 1 by its inner name, format 2 by its frames
     into.mkdir(mode=0o700, parents=True, exist_ok=True)
     n = 0
     for rel, size, mtime, mode, bid in snap["files"]:

@@ -6,9 +6,7 @@ from __future__ import annotations
 
 import email
 import email.policy
-import imaplib
 import os
-import smtplib
 import ssl
 from email.message import EmailMessage
 
@@ -27,7 +25,11 @@ def _imap():
     if not (IMAP and USER and PASSWORD):
         raise ToolError("mailbox not configured")
     host, _, port = IMAP.partition(":")
-    m = imaplib.IMAP4_SSL(host, int(port or 993), ssl_context=CTX)
+    from aurora import net_pinned                        # C816: to the address checked now, TLS on the name
+    try:
+        m = net_pinned.IMAP4_SSL(host, int(port or 993), "AURORA_EMAIL_IMAP_HOST", CTX)
+    except net_pinned.Refused as e:
+        raise ToolError(f"AURORA_EMAIL_IMAP_HOST: {e}") from None
     m.login(USER, PASSWORD)
     return m
 
@@ -82,12 +84,20 @@ def send_email(to: str, subject: str, body: str) -> str:
 
 
 def _send(host: str, port: int, msg: EmailMessage) -> None:
+    from aurora import net_pinned                        # C816: to the address checked now, TLS on the name
+    try:
+        _sent(net_pinned, host, port, msg)
+    except net_pinned.Refused as e:
+        raise ToolError(f"AURORA_EMAIL_SMTP_HOST: {e}") from None
+
+
+def _sent(net_pinned, host: str, port: int, msg: EmailMessage) -> None:
     if port == 465:
-        with smtplib.SMTP_SSL(host, port, context=CTX, timeout=30) as s:
+        with net_pinned.SMTP_SSL(host, port, "AURORA_EMAIL_SMTP_HOST", CTX, timeout=30) as s:
             s.login(USER, PASSWORD)
             s.send_message(msg)
     else:
-        with smtplib.SMTP(host, port, timeout=30) as s:
+        with net_pinned.SMTP(host, port, "AURORA_EMAIL_SMTP_HOST", timeout=30) as s:
             s.starttls(context=CTX)                  # raises if the server does not offer TLS: never in clear
             s.login(USER, PASSWORD)
             s.send_message(msg)

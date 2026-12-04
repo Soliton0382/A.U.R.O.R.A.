@@ -243,7 +243,8 @@ def switch(cfg: sys_config.Config, model: str, mmproj: str = "", run=subprocess.
     from . import sys_health
     job = sys_health.gpu_job(cfg)
     if job:                                            # rule 6: one GPU, one job
-        raise CustomError(f"la GPU sta lavorando ({job}): riprova alla fine")
+        from .sys_lang import say                      # shown on the Models page (C955)
+        raise CustomError(say(f"la GPU sta lavorando ({job}): riprova alla fine", f"the GPU is busy ({job}): try again when it ends"))
     path = cfg.root / model
     if not path.is_file() or (mmproj and not (cfg.root / mmproj).is_file()):
         raise CustomError(f"{model}: not downloaded here")

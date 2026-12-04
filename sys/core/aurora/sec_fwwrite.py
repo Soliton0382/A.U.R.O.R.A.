@@ -102,23 +102,24 @@ def step(entity: str, name: str, xml: str, undo: str, why: str, owner_object: bo
 
 
 def host_step(name: str, ip: str, groups: list[str] | None = None) -> dict:
-    return step("IPHost", name, _set("IPHost", D.host(name, ip, groups)), _remove("IPHost", name), f"l'host {name} = {ip}")
+    return step("IPHost", name, _set("IPHost", D.host(name, ip, groups)), _remove("IPHost", name), _t(f"l'host {name} = {ip}", f"the host {name} = {ip}"))
 
 
 def service_step(name: str, ports: list[tuple[str, str]]) -> dict:
     return step("Services", name, _set("Services", D.service(name, ports)), _remove("Services", name),
-                f"il servizio {name}: " + ", ".join(f"{proto} {p}" for proto, p in ports))
+                _t(f"il servizio {name}: ", f"the service {name}: ") + ", ".join(f"{proto} {p}" for proto, p in ports))
 
 
 def rule_step(name: str, desc: str, src_zones: list[str], dst_zones: list[str], services: list[str],
               src_nets: list[str], dst_nets: list[str], action: str, ips: str, after: str | None) -> dict:
     body = D.rule(name, desc, src_zones, dst_zones, services, src_nets, dst_nets, action, ips, after)
-    return step("FirewallRule", name, _set("FirewallRule", body), _remove("FirewallRule", name), f"la regola {name}: {desc}")
+    return step("FirewallRule", name, _set("FirewallRule", body), _remove("FirewallRule", name),
+                _t(f"la regola {name}: {desc}", f"the rule {name}: {desc}"))
 
 
 def dnat_step(name: str, desc: str, wan: str, host: str, service: str, sources: list[str]) -> dict:
     body = D.dnat(name, desc, wan, host, service, sources)
-    return step("NATRule", name, _set("NATRule", body), _remove("NATRule", name), f"il NAT {name}: {desc}")
+    return step("NATRule", name, _set("NATRule", body), _remove("NATRule", name), _t(f"il NAT {name}: {desc}", f"the NAT {name}: {desc}"))
 
 
 # ---- plans --------------------------------------------------------------------------------------------------------
@@ -182,7 +183,7 @@ def plan_publish(cfg: sys_config.Config, label: str, host: str, ports: str, sour
     after Aurora's blocking rule) and the DNAT on the WAN address. `sources`: countries or addresses allowed (names of
     the firewall's objects, comma separated: "Italy, 203.0.113.7"); empty = everyone."""
     if not NAME.match(label):
-        raise WriteError("nome: lettere, cifre, - _ . (max 40)")
+        raise WriteError(_t("nome: lettere, cifre, - _ . (max 40)", "name: letters, digits, - _ . (at most 40)"))
     ip = str(ipaddress.ip_address(host.strip()))
     if not ipaddress.ip_address(ip).is_private:
         raise WriteError(_t("si pubblica un server della casa: serve un indirizzo privato", "a server of the house is published: a private address is needed"))
@@ -245,7 +246,7 @@ def plan_unpublish(cfg: sys_config.Config, label: str, conf: dict | None = None)
         return _ops(lambda o: o.plan_unpublish(cfg, label))
     conf = conf if conf is not None else sec_fwconf.read(cfg)
     n = PREFIX + label if not label.startswith(PREFIX) else label
-    steps = [step(e, n, _remove(e, n), "", f"togliere {e} {n}") for e in ("NATRule", "FirewallRule", "Services")
+    steps = [step(e, n, _remove(e, n), "", _t(f"togliere {e} {n}", f"remove {e} {n}")) for e in ("NATRule", "FirewallRule", "Services")
              if _taken(conf, e, n)]
     if not steps:
         raise WriteError(_t(f"nessuna pubblicazione «{n}» di Aurora", f"no publication «{n}» of Aurora's"))
@@ -260,6 +261,9 @@ def plan_quarantine(cfg: sys_config.Config, ip: str, reason: str, conf: dict | N
     ip = sec_fwapi.blockable(cfg, ip)
     if not ipaddress.ip_address(ip).is_private:
         raise WriteError(_t("la quarantena è per i dispositivi della casa; un indirizzo di Internet si blocca", "the quarantine is for the devices of the house; an Internet address is blocked"))
+    from . import sec_defence                            # C893 (N176 L10): the addresses the owner protects, never
+    if any(ipaddress.ip_address(ip) in n for n in sec_defence.protected(cfg)):
+        raise WriteError(_t(f"{ip} è tra gli indirizzi protetti (AURORA_DEFENCE_PROTECTED): mai in quarantena", f"{ip} is among the protected addresses (AURORA_DEFENCE_PROTECTED): never quarantined"))
     if _neutral(cfg):
         return _ops(lambda o: o.plan_quarantine(cfg, ip, reason))
     conf = conf if conf is not None else sec_fwconf.read(cfg)
@@ -268,7 +272,8 @@ def plan_quarantine(cfg: sys_config.Config, ip: str, reason: str, conf: dict | N
     steps = []
     if not _taken(conf, "IPHostGroup", group):
         body = D.group(group, "Aurora: dispositivi in quarantena")
-        steps.append(step("IPHostGroup", group, _set("IPHostGroup", body), _remove("IPHostGroup", group), f"il gruppo {group}"))
+        steps.append(step("IPHostGroup", group, _set("IPHostGroup", body), _remove("IPHostGroup", group),
+                          _t(f"il gruppo {group}", f"the group {group}")))
     host = f"aurora-quarantine-{ip}"
     if _taken(conf, "IPHost", host):
         raise WriteError(_t(f"{ip} è già in quarantena", f"{ip} is already in quarantine"))

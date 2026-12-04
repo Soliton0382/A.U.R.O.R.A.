@@ -115,6 +115,10 @@ export default {
       mode: me.mode })), el("p", "muted", `${me.has_password ? "✅" : "⚠️"} ${t("users.has_password")} · ${me.totp_on ? "✅" : "⚠️"} ${t("users.totp")}`));
     if (!me.name) { box.append(el("p", "muted", t("users.no_users"))); return; }
     if (!me.admin) this.preferences(box);              // a user: their own preferences here, not in ⚙️ Settings
+    const prt = el("button", "", `🖨️ ${t("nav.printers")}`);   // N180: each user's own printers and spools
+    prt.type = "button";
+    prt.addEventListener("click", () => bus.emit("show", { id: "printers" }));
+    box.append(prt);
     const pw = el("form", "import");
     const old = el("input"); old.type = "password"; old.placeholder = t("users.old"); old.autocomplete = "current-password";
     const neu = el("input"); neu.type = "password"; neu.placeholder = t("users.new"); neu.autocomplete = "new-password"; neu.required = true;

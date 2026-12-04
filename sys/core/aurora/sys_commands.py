@@ -44,6 +44,13 @@ TEXT = {
                        "The services still run as «{u}», your own account. The command makes the account «aurora» (no "
                        "login, only the GPU's groups), gives it the data and leaves the code to you; then restarts the "
                        "services. Once; then log in to Claude again from ☁️ Accounts.")},
+    # N180 C: a newer slicer that agreed with the current one on the test models, approved by the admin
+    "slicer": {"it": ("🖨️ Slicer {v}: da installare per i servizi",
+                      "Hai approvato lo slicer {v} (provato contro {f}). Lo installa root, per tutto il sistema; fino "
+                      "ad allora si stampa con {f}."),
+               "en": ("🖨️ Slicer {v}: to install for the services",
+                      "You approved the slicer {v} (tried against {f}). Root installs it, system-wide; until then the "
+                      "prints use {f}.")},
 }
 
 
@@ -103,6 +110,11 @@ def cards(cfg: sys_config.Config, lang: str = "it") -> list[dict]:
         title, body = TEXT["account"][lang]               # Linux's systemd installation only: the ports have their own
         out.append({"id": "account", "title": title, "text": body.format(u=who), "command": command(cfg, "account"),
                     "admin": True})
+    from . import prt_update
+    if (sw := prt_update.pending_switch(cfg)) and "slicer" in templates(cfg):
+        title, body = TEXT["slicer"][lang]
+        out.append({"id": "slicer", "title": title.format(v=sw["version"]), "text": body.format(v=sw["version"], f=sw["from"]),
+                    "command": templates(cfg)["slicer"].format(version=sw["version"]), "admin": True})
     return out
 
 
@@ -112,6 +124,6 @@ def verify(cfg: sys_config.Config, card: str) -> dict:
     if card == "update":
         info = sys_update.check(cfg)
         return {"done": not info.get("behind"), "behind": info.get("behind"), "error": info.get("error")}
-    if card in ("sign", "account"):
+    if card in ("sign", "account", "slicer"):
         return {"done": not any(c["id"] == card for c in cards(cfg))}
     raise ValueError(f"no such card: {card}")

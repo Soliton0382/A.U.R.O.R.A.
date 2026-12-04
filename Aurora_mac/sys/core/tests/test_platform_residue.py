@@ -21,6 +21,8 @@ WORDS_ALLOWED = {
     ("sys_approvals.py", "fcntl"): "C573: guarded — imported inside, an ImportError (Windows) leaves the thread lock only",
     ("kno_reading.py", "fcntl"): "C776: guarded — imported inside, an ImportError (Windows) writes without the file lock",
     ("sys_config.py", "import pwd"): "guarded: Windows takes getpass (FILES)",
+    ("sys_restore_gate.py", "import pwd"): "C899: inside account() only, run by root's restore unit on Linux; the ports restore from a terminal (never a page request to root)",
+    ("sys_unit_hardening.py", "import pwd"): "C900: the systemd units' block, used only by sys_install_services (Linux units); the ports install no units",
     ("sys_bugreport.py", '"nvidia-smi"'): "the driver's version in a bug report; not found = «not measured» everywhere",
     ("system.py", "/proc/"): "C389: the API's own memory for the owner's diagnosis; no /proc = «not available on this system»",
     ("core.py", "/proc/"): "C389: the API gives back glibc's free memory every half hour; no /proc (no glibc) = nothing done",
@@ -61,6 +63,7 @@ EVERYWHERE = {"ffmpeg", "ffprobe", "git", "curl", "pdfinfo", "pdftoppm", "sys.ex
 # (file, program): why it may stay — the modules
 PROGRAMS_ALLOWED = {
     ("mdl_accounts.py", "_bin(cfg)"): "ROADMAP 106: the claude CLI of AURORA_CLAUDE_CODE_BIN, found with shutil.which as in mdl_cloud",
+    ("prt_policy.py", "ip"): "C898: the default gateway, never a printer; not found (the ports) = no gateway known, this machine's addresses, the firewall and the protected ones still refused",
     ("sec_egress.py", "ip"): "this machine's addresses for the egress watch (ROADMAP N50): none found elsewhere, the watch then matches nothing and the services' unit rules do not exist there",
     ("sec_egress_watch.py", "ss"): "ROADMAP N50: the services' sockets; missing = nothing read, nothing told",
     ("sec_egress.py", "ss"): "the process holding a connection to a denied network: '' where missing",

@@ -327,4 +327,13 @@ if __name__ == "__main__":
     from aurora.prj_longrun import watch as watch_longruns   # long runs cut by a restart or the night resumed (N145)
     app.router.add_event_handler("startup", lambda: threading.Thread(target=watch_longruns, name="watch-longruns",
                                                                       daemon=True).start())
-    uvicorn.run(app, host=cfg["AURORA_API_HOST"], port=cfg["AURORA_API_PORT"], log_level="warning", timeout_graceful_shutdown=5)
+    config = uvicorn.Config(app, host=cfg["AURORA_API_HOST"], port=cfg["AURORA_API_PORT"], log_level="warning",
+                            timeout_graceful_shutdown=5)
+    sockets = [config.bind_socket()]
+    from aurora import net_edge                       # C896: the HTTPS edge's own socket, its header believed there only
+    try:
+        edge = net_edge.bind(cfg)
+    except OSError as e:
+        edge = None
+        log.warning("the edge's socket not made (%s): Caddy reaches the port, every remote client counts as local", e)
+    uvicorn.Server(config).run(sockets=sockets + ([edge] if edge else []))

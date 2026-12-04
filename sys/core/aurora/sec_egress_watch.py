@@ -230,8 +230,10 @@ class EgressWatch:
                  "detail": {"title": title, "why": why, "service": svc, "key": key, "destination": s["peer"],
                             "process": s["process"], "sent": s["sent"], "busy": busy, "shared": shared,
                             "asn": net.get("asn"), "holder": net.get("holder", ""),
-                            "action": "È legittimo? Segnalo come tale e lo impara; altrimenti metti la rete in "
-                                      "blacklist." + (f" Attenzione: è una rete condivisa ({shared})." if shared else "")}}]
+                            "action": _t("È legittimo? Segnalo come tale e lo impara; altrimenti metti la rete in "
+                                         "blacklist." + (f" Attenzione: è una rete condivisa ({shared})." if shared else ""),
+                                         "Legitimate? Mark it so and it learns it; otherwise put the network on the deny "
+                                         "list." + (f" Careful: it is a shared network ({shared})." if shared else ""))}}]
 
 
 KINDS = ("model_egress", "egress_deny", "egress_new", "egress_upload")

@@ -170,3 +170,16 @@ hashes (requirements.txt today), plugins: the AppContainer cage runs them (C231,
 are declared in test_platform_residue (each guarded, a comment, or on the bubblewrap path only: long runs, the
 cages' limits and the user's cage need bubblewrap and say «no cage» elsewhere). plg_host's rewrite anchor follows the
 launcher (C672, C677): on Linux the plugin still starts through plg_launch with «--at».
+
+## 3D printing: the slicer (N180 phase C, 4 Dec 2026)
+
+On Linux root's step installs the slicer system-wide as a Flatpak (`sudo aurora-root install slicer`: the official
+bundle, its SHA-256 checked against the release page) and the services run it with its network switched off. Here
+there is no Flatpak and no root step: the slicer is the vendor's own installer, and its path is the setting
+**AURORA_SLICER_CMD**, by default `"C:\Program Files\OrcaSlicer\orca-slicer.exe"` (the vendor's Windows installer; quoted for the space) — set in defaults.json, changed in Settings when it lives elsewhere. The
+command does not switch the slicer's network off on this system (the cage of the projects is Linux only); Aurora gives
+it only the job's folder. Aurora's presets of the installed version: `python -m aurora.prt_update presets X.Y.Z`
+(the vendor's sources of that version, every file checked against its tag's git tree, built into sys/runtime).
+The weekly check (prt_update) keeps the latest release and its notes, shown to the admin on the printers page; the
+trial copy, the comparison and the proposed switch need root's record and Flatpak: Linux's only. Not measured on a real Mac or Windows: the path, the
+command line headless, the presets with the native program.

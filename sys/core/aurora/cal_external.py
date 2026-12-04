@@ -16,7 +16,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from . import sys_config, txt_ical
+from . import sys_config, sys_lang, txt_ical
 
 UA = {"User-Agent": "Aurora/1.0"}
 KEEP_S = 600
@@ -111,6 +111,6 @@ def as_occurrences(evs: list[dict], z) -> list[dict]:
     in UTC or in another zone shows at the hour of here), for the page and the agenda."""
     def at(d: datetime, all_day: bool) -> str:
         return d.replace(tzinfo=z).isoformat() if all_day else d.astimezone(z).isoformat()   # a DATE is the same day
-    return [{"kind": "event", "title": e["summary"] or "(senza titolo)", "all_day": e["all_day"], "location": e["location"],
+    return [{"kind": "event", "title": e["summary"] or sys_lang.say("(senza titolo)", "(untitled)"), "all_day": e["all_day"], "location": e["location"],
              "notes": e.get("description", ""), "start_iso": at(e["start"], e["all_day"]), "end_iso": at(e["end"], e["all_day"]),
              "cal": e["cal"], **({"note": e["note"]} if e.get("note") else {})} for e in evs]

@@ -85,12 +85,12 @@ def test_a_blob_write_that_fails_once_is_tried_again(tmp_path, monkeypatch):
     import errno
     real, fails = B.encrypt_stream, []
 
-    def flaky(src, dst, key):
+    def flaky(src, dst, key, ad=b""):
         if len(fails) < want:
             fails.append(1)
             dst.write(b"half")
             raise OSError(errno.EFAULT, "Bad address")
-        real(src, dst, key)
+        real(src, dst, key, ad)
     monkeypatch.setattr(B, "encrypt_stream", flaky)
     monkeypatch.setattr(B.time, "sleep", lambda s: None)
     (tmp_path / "f").write_bytes(b"data" * 1000)
@@ -99,7 +99,7 @@ def test_a_blob_write_that_fails_once_is_tried_again(tmp_path, monkeypatch):
     want = 2
     B._write_blob(tmp_path / "f", bp, key, log)
     out = io.BytesIO()
-    B.decrypt_stream(io.BytesIO(bp.read_bytes()), out, key)
+    B.decrypt_stream(io.BytesIO(bp.read_bytes()), out, key, B.blob_ad(bp.name))
     assert out.getvalue() == b"data" * 1000 and not list(bp.parent.glob("blob.*part"))
     fails.clear()
     want, bp2 = 3, tmp_path / "ab" / "blob2"
@@ -113,11 +113,11 @@ def test_a_nas_that_fails_the_cleanup_too_does_not_stop_the_tries(tmp_path, monk
     import errno
     real, real_unlink, fails = B.encrypt_stream, Path.unlink, []
 
-    def flaky(src, dst, key):
+    def flaky(src, dst, key, ad=b""):
         if not fails:
             fails.append(1)
             raise BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable")
-        real(src, dst, key)
+        real(src, dst, key, ad)
 
     def bad_unlink(self, missing_ok=False):
         if len(fails) == 1 and self.name.endswith(".part"):
@@ -132,7 +132,7 @@ def test_a_nas_that_fails_the_cleanup_too_does_not_stop_the_tries(tmp_path, monk
     bp.parent.mkdir()
     B._write_blob(tmp_path / "f", bp, key, log)
     out = io.BytesIO()
-    B.decrypt_stream(io.BytesIO(bp.read_bytes()), out, key)
+    B.decrypt_stream(io.BytesIO(bp.read_bytes()), out, key, B.blob_ad(bp.name))
     assert out.getvalue() == b"data" * 1000 and fails == [1, 2]
 
 

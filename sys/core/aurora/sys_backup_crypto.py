@@ -4,12 +4,15 @@
 its recovery code, the sub-keys, and the streams in frames of AES-256-GCM with the last one marked (a cut file is
 refused). An installation may add a layer of its own inside the frames (aurora.local.backup_layer()): each frame
 passes through it before AES-256-GCM, whose security the backup rests on; a file says by its first bytes which it
-was made with, and one made with a layer this installation does not have is refused by name."""
+was made with, and one made with a layer this installation does not have is refused by name. Since 3 Dec 2026
+(C841–C843) files are written in format 2: one key per file, what the file is bound to its frames, the frame length
+checked before it is read; format 1 is read as before."""
 from __future__ import annotations
 
 import base64
 import hashlib
 import hmac
+import json
 import os
 import struct
 from pathlib import Path
@@ -230,9 +233,31 @@ def _subkeys(raw: bytes) -> tuple[bytes, bytes]:
 
 
 # ---- encryption: frames of AES-256-GCM, the last one marked (a cut file is refused) ---------------
+# Format 1 (read only since 3 Dec 2026): MAGIC, 8 random bytes, the frames; nonce = those 8 bytes ‖ frame index under
+# the one long-lived key (C843: ~2^-32 of a nonce collision over the blobs of an installation), associated data =
+# index, last, the layer's nonce. Nothing said what the file was (C841: a snapshot renamed, a blob read as a snapshot).
+# Format 2: MAGIC2 (or the layer's MAGIC), a random file id of FID bytes, the layer's nonce; the frames' key is HKDF of
+# the backup's key and the file id (one key per file, so the nonce index ‖ 0 never repeats under a key), and the
+# associated data of every frame carries the header and what the file is (its kind and name, given by the caller:
+# blob_ad, snap_ad). A frame's length is checked before it is read (C842).
+MAGIC2 = b"AURB2"
+FID = 32
+TAG = 16
+WRITE_FORMAT = 2                                         # tests set 1 to write the old format; nothing else does
+
+
+def blob_ad(bid: str) -> bytes:
+    return b"aurora-backup blob " + bid.encode()
+
+
+def snap_ad(stamp: str) -> bytes:
+    return b"aurora-backup snapshot " + stamp.encode()
+
+
 def _layer():
     """This installation's own layer inside the frames, if it has one: MAGIC (as long as MAGIC), NONCE (its length),
-    key(the backup's encryption key) and xor(layer key, nonce, frame index, data)."""
+    key(a 32-byte seed) and xor(layer key, nonce, frame index, data); FORMAT = 2 when it is written in format 2 (a
+    layer without it is read in format 1 only), and LEGACY: {magic: an older layer of the same kind}, read only."""
     try:
         from aurora import local                       # ImportError, not only ModuleNotFoundError (C267)
     except ImportError:
@@ -240,67 +265,179 @@ def _layer():
     return getattr(local, "backup_layer", lambda: None)()
 
 
-def encrypt_stream(src, dst, key: bytes) -> None:
+def formats(layer=None) -> dict:
+    """magic → (format, layer or None) of every kind of file this installation reads."""
+    out = {MAGIC: (1, None), MAGIC2: (2, None)}
+    if layer is not None:
+        out[layer.MAGIC] = (2 if getattr(layer, "FORMAT", 1) >= 2 else 1, layer)
+        for m, old in (getattr(layer, "LEGACY", None) or {}).items():
+            out[m] = (1, old)
+    return out
+
+
+def format_of(head: bytes) -> int:
+    """The format of a file from its first bytes (0: not a backup file this installation reads)."""
+    return formats(_layer()).get(head[:len(MAGIC)], (0, None))[0]
+
+
+def _file_keys(key: bytes, fid: bytes) -> tuple[bytes, bytes]:
+    """Format 2: the frames' AES key and the layer's seed, both from the backup's key and the file id."""
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    k = HKDF(hashes.SHA256(), 64, salt=fid, info=b"aurora-backup frames v2").derive(key)
+    return k[:32], k[32:]
+
+
+def encrypt_stream(src, dst, key: bytes, ad: bytes = b"") -> None:
+    """`ad`: what the file is (blob_ad, snap_ad), bound to every frame; reading it back needs the same."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     layer = _layer()
-    aes, prefix = AESGCM(key), os.urandom(8)
-    nonce, lk = (os.urandom(layer.NONCE), layer.key(key)) if layer else (b"", b"")
-    dst.write((layer.MAGIC if layer else MAGIC) + prefix + nonce)
+    if layer is not None and WRITE_FORMAT >= 2 and getattr(layer, "FORMAT", 1) < 2:
+        layer = None                                     # a layer of format 1 only reads: the file is format 2 plain
+    if WRITE_FORMAT < 2:
+        aes, fid = AESGCM(key), os.urandom(8)
+        nonce, lk = (os.urandom(layer.NONCE), layer.key(key)) if layer else (b"", b"")
+        head = (layer.MAGIC if layer else MAGIC) + fid + nonce
+        base, bound = fid, nonce
+    else:
+        fid = os.urandom(FID)
+        aes_key, seed = _file_keys(key, fid)
+        aes = AESGCM(aes_key)
+        nonce, lk = (os.urandom(layer.NONCE), layer.key(seed)) if layer else (b"", b"")
+        head = (layer.MAGIC if layer else MAGIC2) + fid + nonce
+        base, bound = bytes(8), head
+    dst.write(head)
     i, chunk = 0, src.read(FRAME)
     while True:
         nxt = src.read(FRAME) if chunk else b""
         last = not nxt
         body = layer.xor(lk, nonce, i, chunk) if layer else chunk
-        ct = aes.encrypt(prefix + struct.pack(">I", i), body, struct.pack(">I?", i, last) + nonce)   # the nonce bound
+        frame_ad = struct.pack(">I?", i, last) + bound + (ad if WRITE_FORMAT >= 2 else b"")
+        ct = aes.encrypt(base + struct.pack(">I", i), body, frame_ad)
         dst.write(struct.pack(">I", len(ct)) + ct)
         if last:
             return
         i, chunk = i + 1, nxt
 
 
-def decrypt_stream(src, dst, key: bytes) -> None:
+def _open_frame(aes, nonce: bytes, ct: bytes, ad: bytes):
+    try:
+        return aes.decrypt(nonce, ct, ad)
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException:                               # noqa: BLE001 - InvalidTag, or the library's panic (C842)
+        return None
+
+
+def decrypt_stream(src, dst, key: bytes, ad: bytes = b"") -> int:
+    """Writes the plaintext into `dst` frame by frame, each one authenticated first; returns the file's format. `ad`
+    is checked in format 2 only (format 1 never carried it: its callers check what they can, read_snapshot)."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    head, layer = src.read(len(MAGIC)), None
-    if head != MAGIC:
-        layer = _layer()
-        if layer is None or head != layer.MAGIC:
-            raise BackupError("made with a layer this installation does not have (README, the restore steps)"
-                              if head.startswith(MAGIC[:3]) else "not an Aurora backup file")
-    prefix = src.read(8)
+    head = src.read(len(MAGIC))
+    layer = _layer()
+    fmt, layer = formats(layer).get(head, (0, None))
+    if not fmt:
+        raise BackupError("made with a layer this installation does not have (README, the restore steps)"
+                          if head.startswith(MAGIC[:3]) else "not an Aurora backup file")
+    fid = src.read(8 if fmt == 1 else FID)
     nonce = src.read(layer.NONCE) if layer else b""
-    lk = layer.key(key) if layer else b""
-    aes, i = AESGCM(key), 0
+    if len(fid) != (8 if fmt == 1 else FID) or len(nonce) != (layer.NONCE if layer else 0):
+        raise BackupError("the file is cut short: its header is missing")
+    if fmt == 1:
+        aes, base, bound, ad = AESGCM(key), fid, nonce, b""
+        lk = layer.key(key) if layer else b""
+    else:
+        aes_key, seed = _file_keys(key, fid)
+        aes, base, bound = AESGCM(aes_key), bytes(8), head + fid + nonce
+        lk = layer.key(seed) if layer else b""
+    i = 0
     while True:
         n = src.read(4)
         if len(n) < 4:
             raise BackupError("the file is cut short: its last part is missing")
-        ct = src.read(struct.unpack(">I", n)[0])
-        try:
-            pt = aes.decrypt(prefix + struct.pack(">I", i), ct, struct.pack(">I?", i, False) + nonce)
-            last = False
-        except Exception:                               # noqa: BLE001 - the same frame, read as the last one
-            try:
-                pt = aes.decrypt(prefix + struct.pack(">I", i), ct, struct.pack(">I?", i, True) + nonce)
-                last = True
-            except Exception as e:                      # noqa: BLE001
-                raise BackupError("wrong key, or the file was changed") from e
+        size = struct.unpack(">I", n)[0]
+        if size > FRAME + TAG:                          # C842: never read (nor allocate) what no frame can be
+            raise BackupError(f"a frame of {size} bytes, more than the format allows: refused")
+        ct = src.read(size)
+        if len(ct) < size:
+            raise BackupError("the file is cut short: its last part is missing")
+        last = False
+        pt = _open_frame(aes, base + struct.pack(">I", i), ct, struct.pack(">I?", i, False) + bound + ad)
+        if pt is None:                                  # the same frame, read as the last one
+            last = True
+            pt = _open_frame(aes, base + struct.pack(">I", i), ct, struct.pack(">I?", i, True) + bound + ad)
+            if pt is None:
+                raise BackupError("wrong key, or the file was changed (or is not what its name says)")
         dst.write(layer.xor(lk, nonce, i, pt) if layer else pt)
         if last:
             if src.read(1):
                 raise BackupError("data after the last part")
-            return
+            return fmt
         i += 1
 
 
-def _encrypt_bytes(data: bytes, key: bytes) -> bytes:
+def _encrypt_bytes(data: bytes, key: bytes, ad: bytes = b"") -> bytes:
     import io
     out = io.BytesIO()
-    encrypt_stream(io.BytesIO(data), out, key)
+    encrypt_stream(io.BytesIO(data), out, key, ad)
     return out.getvalue()
 
 
-def _decrypt_bytes(data: bytes, key: bytes) -> bytes:
+def _decrypt_bytes(data: bytes, key: bytes, ad: bytes = b"") -> bytes:
     import io
     out = io.BytesIO()
-    decrypt_stream(io.BytesIO(data), out, key)
+    decrypt_stream(io.BytesIO(data), out, key, ad)
     return out.getvalue()
+
+
+def _decrypt_bytes_fmt(data: bytes, key: bytes, ad: bytes = b"") -> tuple[bytes, int]:
+    import io
+    out = io.BytesIO()
+    fmt = decrypt_stream(io.BytesIO(data), out, key, ad)
+    return out.getvalue(), fmt
+
+
+# ---- snapshots: sealed with their name and kind (C841; moved here from sys_backup, the module size rule) -------
+def read_snapshot(path: Path, enc: bytes) -> dict:
+    """C841: a format-2 snapshot opens only under its own name and as a snapshot (snap_ad in its frames). A format-1
+    one (written before 3 Dec 2026) carries neither: it opens when its inner «created» is its name, and only when it
+    is older than the first format-2 snapshot beside it (format 1 was never written after format 2 began)."""
+    data, fmt = _decrypt_bytes_fmt(path.read_bytes(), enc, snap_ad(path.stem))
+    try:
+        snap = json.loads(data)
+    except ValueError:
+        raise BackupError(f"snapshot {path.stem}: not a snapshot") from None
+    if fmt == 1:
+        if not isinstance(snap, dict) or snap.get("created") != path.stem:
+            raise BackupError(f"snapshot {path.stem}: its content says another name: refused (C841)")
+        first = _first_v2(path.parent)
+        if first is not None and path.stem >= first:
+            raise BackupError(f"snapshot {path.stem}: old format, named after the new one began ({first}): refused")
+    if not isinstance(snap, dict) or not isinstance(snap.get("files"), list):
+        raise BackupError(f"snapshot {path.stem}: not a snapshot")
+    return snap
+
+
+_FIRST: dict = {}
+
+
+def _first_v2(folder: Path) -> str | None:
+    """The oldest snapshot in format 2 in a folder (its first bytes only), or None; kept while the folder's time
+    stays (prune reads every snapshot: the folder is looked at once, not once per snapshot)."""
+    t = folder.stat().st_mtime_ns
+    hit = _FIRST.get(str(folder))
+    if hit and hit[0] == t:
+        return hit[1]
+    first = None
+    for p in sorted(folder.glob("*.snap")):
+        with open(p, "rb") as f:
+            if format_of(f.read(len(MAGIC))) >= 2:
+                first = p.stem
+                break
+    _FIRST[str(folder)] = (t, first)
+    return first
+
+
+def seal_snapshot(snap: dict, enc: bytes) -> bytes:
+    """A snapshot's bytes, bound to its name (snap["created"]) and kind (C841)."""
+    return _encrypt_bytes(json.dumps(snap).encode(), enc, snap_ad(snap["created"]))

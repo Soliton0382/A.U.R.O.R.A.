@@ -61,6 +61,7 @@ export default {
       const tr = el("tr");
       const src = p.sources.map((s) => `${s.kind} ${s.lang} ${Math.round(s.size / 1024)} kB`).join(", ");
       const card = p.card ? (p.card.broken ? "⚠️" : t("manuals.cardinfo", { tasks: p.card.tasks, dropped: p.card.dropped, where: p.card.where || "?" })) : "—";
+      const menu = p.menu && !p.menu.broken ? " · " + t("manuals.menuinfo", { items: p.menu.items, keys: p.menu.shortcuts }) : "";
       const cell = el("td");
       for (const where of ["cloud", "local"]) {
         const b = el("button", "", t(`manuals.${where}`));
@@ -82,7 +83,7 @@ export default {
         cell.append(v);
       }
       tr.append(el("td", "", `${p.desk ? "🖥️ " : ""}${p.program}${p.installed ? "" : " " + t("manuals.absent")}`),
-        el("td", "muted", src), el("td", "", card), cell);
+        el("td", "muted", src), el("td", "", card + menu), cell);
       return tr;
     });
     this.root.querySelector(".manuals-list tbody").replaceChildren(...rows);

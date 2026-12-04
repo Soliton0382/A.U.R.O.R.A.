@@ -75,14 +75,17 @@ async def update_check() -> dict:
     pending = [a for a in Approvals(cfg).list("pending") if a["kind"] == "update"]
     if pending and pending[-1]["action"].get("to") == info["there"]:
         return {**info, "approval": pending[-1]["id"]}           # already asked for this version
-    text = sys_update.changelog(info, "it")
-    note("update", "update.available", {"text": f"{info['behind']} novità: " + "; ".join(c["subject"] for c in info["commits"])[:300],
+    from aurora.sys_lang import reader, say          # the admin's language (C955)
+    text = sys_update.changelog(info, reader())
+    note("update", "update.available", {"text": say(f"{info['behind']} novità: ", f"{info['behind']} changes: ")
+                                                + "; ".join(c["subject"] for c in info["commits"])[:300],
                                          "to": info["there"]})
     if cfg["AURORA_UPDATE_MODE"] == "auto" and info["safe"]:
         from aurora import sys_autonomy
         sys_autonomy.log(cfg, "updates", f"update to {info['there']} ({info['behind']} commits) started by herself")
         return {**info, "run_id": _start_update(info["there"])}
-    item = Approvals(cfg).request("update", "code_change", f"Aggiornamento: {info['behind']} commit fino a {info['there']}",
+    item = Approvals(cfg).request("update", "code_change", say(f"Aggiornamento: {info['behind']} commit fino a {info['there']}",
+                                      f"Update: {info['behind']} commits up to {info['there']}"),
                                   text, {"commits": info["commits"], "files": info["files"], "protected": info["protected"]},
                                   {"to": info["there"]})
     return {**info, "approval": item["id"]}

@@ -93,9 +93,15 @@ def _weight(i: dict) -> float:
 
 NAMES = {"firewall_api": "l'API del firewall", "hostfw": "il firewall di Aurora (sudo aurora-root install nft)",
          "threat_lists": "le liste pubbliche di attaccanti", "backup": "un backup negli ultimi 2 giorni"}
+NAMES_EN = {"firewall_api": "the firewall's API", "hostfw": "Aurora's firewall (sudo aurora-root install nft)",
+            "threat_lists": "the public lists of attackers", "backup": "a backup in the last 2 days"}
 
 
 def text(r: dict) -> str:
+    """The report in words, in the reader's language (C955)."""
+    from .sys_lang import reader
+    if reader() == "en":
+        return _text_en(r)
     lines = [f"🛡️ Sicurezza degli ultimi {r['days']:g} giorni — punteggio {r['score']}/100",
              f"Incidenti: {r['incidents']} ({', '.join(f'{k} {v}' for k, v in r['by_severity'].items()) or 'nessuno'})"]
     if r["by_kind"]:
@@ -105,4 +111,17 @@ def text(r: dict) -> str:
     lines.append(f"Bloccati: {r['blocked']['firewall']} sul firewall, {r['blocked']['this_machine']} sul computer di Aurora")
     if r["missing"]:
         lines.append("Manca: " + "; ".join(NAMES[m] for m in r["missing"]))
+    return "\n".join(lines)
+
+
+def _text_en(r: dict) -> str:
+    lines = [f"🛡️ Security of the last {r['days']:g} days — score {r['score']}/100",
+             f"Incidents: {r['incidents']} ({', '.join(f'{k} {v}' for k, v in r['by_severity'].items()) or 'none'})"]
+    if r["by_kind"]:
+        lines.append("By kind: " + ", ".join(f"{k} {v}" for k, v in r["by_kind"].items()))
+    for c in r["campaigns"]:
+        lines.append(f"- campaign: {c['kind']} from the network {c['network']}, {c['incidents']} incidents, {c['events']} events")
+    lines.append(f"Blocked: {r['blocked']['firewall']} on the firewall, {r['blocked']['this_machine']} on Aurora's computer")
+    if r["missing"]:
+        lines.append("Missing: " + "; ".join(NAMES_EN[m] for m in r["missing"]))
     return "\n".join(lines)

@@ -3,5 +3,6 @@
  "update": "cd {source} && git pull --ff-only && bash install.sh",
  "sign": "cd {root} && sudo aurora-root sign",
  "restart": "systemctl restart aurora-api",
- "account": "sudo aurora-root account"
+ "account": "sudo aurora-root account",
+ "slicer": "sudo aurora-root install slicer --version {version}"
 }

@@ -314,7 +314,7 @@ def test_a_call_that_lowers_the_house_s_security_is_seen_under_any_domain(args):
     {"domain": "homeassistant", "service": "turn_off", "entity_id": "cover.garage"},
     {"domain": "light", "service": "turn_on", "entity_id": "light.a", "data": {"brightness_pct": 60}},
     {"domain": "cover", "service": "close_cover", "entity_id": "cover.garage"},
-    {"domain": "switch", "service": "toggle", "entity_id": "switch.plug"},
+    {"domain": "fan", "service": "toggle", "entity_id": "fan.desk"},           # C879: a switch waits now (test_c879)
     {"entity_id": "cover.garage"},
 ])
 def test_what_does_not_lower_it_goes_as_before(args):

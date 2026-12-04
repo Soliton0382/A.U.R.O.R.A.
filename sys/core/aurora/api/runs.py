@@ -179,9 +179,10 @@ def addons() -> dict:
 @router.get("/v1/aurora/chat/commands", dependencies=[Depends(auth)])
 def chat_commands(lang: str = "it") -> dict:
     """The «/» commands the composer lists (N158): a tool asked for by name; the automatic routing stays the default."""
-    from aurora import chat_commands as C
+    from aurora import chat_commands as C, sys_lang
     from .core_route import available_plugins
-    return {"commands": C.listing(lang, available_plugins())}
+    # the reader's chosen language wins over the browser's (the composer sends navigator.language: C955)
+    return {"commands": C.listing(sys_lang.reader(), available_plugins())}
 
 
 @router.get("/v1/aurora/runs", dependencies=[Depends(auth)])

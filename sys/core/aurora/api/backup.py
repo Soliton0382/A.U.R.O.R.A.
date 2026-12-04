@@ -42,11 +42,29 @@ def start_retime() -> bool:
     return r.returncode == 0
 
 
+def hand_admin() -> None:
+    """C894 (N176 L12): the admin's name handed to root's mount with its request, so that root parses no database of
+    Aurora's account (sys_nas_mount.admin_name); merged into the one file root reads once and removes."""
+    import json
+    import os
+    from .core import _admin
+    f = cfg.path("AURORA_STATUS_DIR") / "backup" / "nas_pass.json"
+    try:
+        old = json.loads(f.read_text(encoding="utf-8")) if f.is_file() and not f.is_symlink() else {}
+    except (OSError, ValueError):
+        old = {}
+    f.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as h:
+        json.dump({**(old if isinstance(old, dict) else {}), "admin": _admin() or ""}, h)
+
+
 def start_mount(folder: str) -> bool:
     """Saving the NAS settings mounts the share in the background (aurora-mount reads the new .env itself);
     the result appears in the card (nas.json)."""
     if not folder.startswith("smb://"):
         return False
+    hand_admin()
     r = subprocess.run(["systemctl", "start", "--no-block", "aurora-mount.service"], capture_output=True, text=True)
     log.info("audit: NAS mount started after a settings change (%s)", "ok" if r.returncode == 0 else r.stderr.strip()[-200:])
     return r.returncode == 0
@@ -56,6 +74,7 @@ def mount_nas() -> dict:
     """Start aurora-mount (root, installed by the owner once) when the backup folder is on the NAS."""
     if not str(cfg["AURORA_BACKUP_DIR"] or "").startswith("smb://"):
         return {"started": False, "why": "not a NAS folder"}
+    hand_admin()
     r = subprocess.run(["systemctl", "start", "aurora-mount.service"], capture_output=True, text=True, timeout=200)
     log.info("audit: NAS mount requested (%s)", "ok" if r.returncode == 0 else r.stderr.strip()[-200:])
     return {"started": True, "ok": r.returncode == 0, "error": r.stderr.strip()[-300:]}
@@ -128,8 +147,36 @@ def backup_evidentia() -> dict:
         st = json.loads(EVD_STATUS.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         st = {}
-    return {"installed": True, "last": {k: st.get(k) for k in ("ok", "at", "files", "bytes", "error")} if st else None,
+    return {"installed": True, "running": _unit_state("evidentia-backup.service") in RUNNING,
+            "last": {k: st.get(k) for k in ("ok", "at", "files", "bytes", "error")} if st else None,
             "snapshots": list(st.get("snapshots") or []), "command": "sudo aurora-root restore --evidentia <copia>"}
+
+
+RUNNING = ("activating", "active")                   # a oneshot running (the ports' service managers say «active»)
+
+
+def _unit_state(unit: str) -> str:
+    return subprocess.run(["systemctl", "show", "-p", "ActiveState", "--value", unit],
+                          capture_output=True, text=True).stdout.strip()
+
+
+@router.post("/v1/aurora/backup/evidentia/run", dependencies=[Depends(admin_only)])
+def backup_evidentia_now() -> dict:
+    """Evidentia's backup now (owner, 4 Dec: «una esegui ora per la sua parte»): root's unit, started through polkit;
+    never while Aurora's backup runs (the same NAS), never twice. The result: Evidentia's own status (its error too)."""
+    from aurora import sys_addons
+    if "evidentia" not in sys_addons.installed():
+        raise HTTPException(status_code=404, detail="Evidentia is not installed")
+    if _unit_state("aurora-backup.service") in RUNNING:
+        raise HTTPException(status_code=409, detail="Aurora's backup is running: Evidentia's starts after it")
+    if _unit_state("evidentia-backup.service") in RUNNING:
+        raise HTTPException(status_code=409, detail="Evidentia's backup is already running")
+    r = subprocess.run(["systemctl", "start", "--no-block", "evidentia-backup.service"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise HTTPException(status_code=409, detail="not allowed yet: the owner's signature installs the rule "
+                                                    "(sudo aurora-root sign)")
+    log.info("audit: owner started Evidentia's backup now")
+    return {"started": True}
 
 
 @router.get("/v1/aurora/backup/restore", dependencies=[Depends(admin_only)])
@@ -175,7 +222,11 @@ async def restore_ask(request: Request) -> dict:
     tmp = folder / "restore-request.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump({"kind": kind, "snapshot": snap, "parts": parts, "users": users, "at": time.time(), "by": me() or ""}, f)
+        # C899: the owner's phone's signature of this very request, when the page has one, for root to check itself;
+        # without it root restores only what the services' account could write anyway
+        phone = {k: body[k] for k in ("nonce", "signed_at", "phone_sig") if isinstance(body.get(k), (str, int, float))}
+        json.dump({"kind": kind, "snapshot": snap, "parts": parts, "users": users, "at": time.time(), "by": me() or "",
+                   **phone}, f)
     tmp.replace(folder / "restore-request.json")
     r = subprocess.run(["systemctl", "start", "--no-block", "aurora-restore.service"], capture_output=True, text=True)
     if r.returncode != 0:

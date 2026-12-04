@@ -86,10 +86,21 @@ fi
 if [ -f /etc/aurora/evidentia.env ] && [ -x /usr/local/sbin/aurora-root ]; then
   run sudo /usr/local/sbin/aurora-root uninstall evidentia; ok "$(t 'Evidentia (il suo archivio resta)' 'Evidentia (its archive stays)')"
 fi
+# 3D printing (N180 C): the slicer installed system-wide by root's step, Aurora's presets, and its runtime only when
+# that step brought it and no other system app uses it — asked; a user's own Flatpak (yours) is never touched
+if [ -f /var/lib/aurora-slicer/installed.json ] && [ -x /usr/local/sbin/aurora-root ]; then
+  P3D=s
+  [ "$DRY" = 0 ] && read -r -p "  $(t 'Togliere lo slicer di sistema della stampa 3D e i preset di Aurora? [S/n]' 'Remove the system-wide 3D printing slicer and Aurora'"'"'s presets? [Y/n]') " P3D
+  case "${P3D:-s}" in n|N) ok "$(t 'slicer di sistema tenuto' 'system-wide slicer kept')" ;;
+    *) run sudo /usr/local/sbin/aurora-root uninstall slicer; ok "$(t 'slicer di sistema (il tuo Flatpak utente resta)' 'system-wide slicer (your own user Flatpak stays)')" ;;
+  esac
+fi
 # the result of the last restore asked from the page (N164): root's small folder
 if [ -d /var/lib/aurora-restore ]; then run sudo rm -rf /var/lib/aurora-restore; ok "/var/lib/aurora-restore"; fi
 # root's own copy of the code its units ran (sys_root.sync_lib): nothing runs it any more
 if [ -d /usr/local/lib/aurora ]; then run sudo rm -rf /usr/local/lib/aurora; ok "/usr/local/lib/aurora"; fi
+# the signed plugins' venv root built at every signature (C849)
+if [ -d /usr/local/lib/aurora-venv ]; then run sudo rm -rf /usr/local/lib/aurora-venv; ok "/usr/local/lib/aurora-venv"; fi
 if command -v caddy >/dev/null && [ -d "$HOME/.local/share/caddy/pki" ]; then
   run caddy untrust; ok "$(t 'certificato locale di Caddy non più fidato' 'Caddy local certificate no longer trusted')"
 fi

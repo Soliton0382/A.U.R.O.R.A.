@@ -14,6 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 RT=sys/runtime/qwen-tts/pkgs
 if [ ! -d "$RT/qwen_tts" ]; then
+  umask 022                       # C876: the packages never group-writable (the services run them)
   mkdir -p "$RT"
   .venv/bin/python -m pip install -q --target "$RT" --no-deps \
     "qwen-tts==0.1.1" "transformers==4.57.3" "tokenizers==0.22.1" "huggingface_hub==0.36.2" "accelerate==1.12.0" \

@@ -12,6 +12,9 @@
   "{root}/sys/runtime/github-mcp-server/github-mcp-server",
   "stdio"
  ],
+ "program_sha256": {
+  "linux-x86_64": "b7a96bf79c68c0d4d0cdb5713e9ff36a1730b87ee3ae710e2e6189f398d7c1aa"
+ },
  "env_as": {
   "AURORA_GITHUB_TOKEN": "GITHUB_PERSONAL_ACCESS_TOKEN"
  },

@@ -7013,3 +7013,689 @@ trace now).
 
 Not measured: the live proxy (no forged plugin with a network to call today); the call over a real phone with an admin
 assisting; the generated install.sh is rewritten at the next services' install, not before.
+
+## M407 — C841–C848: the backup's frame format 2 and the review's findings closed (4 December 2026)
+
+Predictions frozen first: docs/local/PRED_C841.md (91f5a06e…). The changes waited for the night's backups to be idle
+(both units inactive) before touching the code.
+
+| point | change | proof |
+|---|---|---|
+| P0 format | new files in frame format 2 (a new magic per variant); format 1 read only | a format-1 file written by the old writer (WRITE_FORMAT = 1, tests only) still opens ✅ |
+| P1–P3 C841 | kind and name in every frame's associated data; format-1 snapshots: inner name = file name, and older than the first format-2 one | renamed snapshot refused, a blob holding JSON refused as a snapshot, format-1 renamed or late refused, older one opens ✅ |
+| P4 C842 | frame length > FRAME + 16 refused before reading; a BaseException of the AEAD library a refusal | 0xFFFFFFFF refused in < 0.5 s with < 1 MiB of Python allocation; a stub panic → BackupError ✅ |
+| P5 C843 | per-file AES key (HKDF of the backup key, 32-byte file id), the id bound | the old 8-byte prefix forced equal: other ciphertexts; a flipped id byte refused ✅ |
+| P6 C844 | a private temporary name, named after the last check, moved aside as .restore-failed (0600) | the helper and a whole restore with a changed blob: nothing under the file's name ✅ |
+| P7 C845 | the comment moved | a new snapshot has host and root ✅ |
+| P8 C846 | the exported layer with an HMAC'd manifest; check and install from the published code | changed, extra, missing file and wrong key refused; install only into an empty folder ✅ |
+| P9 C846 | native helpers only from a root-owned chain whose .c is the running one | on this machine: the older helper from root's copy, the new one in pure Python until the owner signs (root's copy compiles it then); a folder the user owns refused ✅ |
+| P10 C847 | projects' .venv and folders with .aurora-nobackup skipped, size counted | test ✅; walk of this installation's sources (as the owner's account, read only): 7.7 GB in 10 project .venv folders would be skipped |
+| P11 C848 | an unreadable file left out and counted | test ✅; the night of 3 Dec: four starts failed on one test key of a project (0600, not readable by the services) |
+
+Targeted tests: 136 passed with and without .env (backup, pieces, parts, layer, format 2, key seal, root area, privacy,
+keyring, key recovery, the installation's own two files); Evidentia 98 passed, 1 skipped. Battery, run once: core
+3280 passed, 25 skipped with .env and without; Desk 55; Evidentia 98 + 1 skipped; mirror 3209 passed, 36 skipped; Mac and
+Windows builds 0; deny 0; call map 0; times 0; 22 code files differ from the signature (expected: the owner signs).
+Modules: sys_backup 485 lines, sys_backup_crypto 443, sys_backup_util 168, sys_backup_layer 127 (new).
+
+## M408 — C815 and C816 closed: a forged plugin's manifest pinned, the signed plugins' connection pinned (4 December 2026)
+
+Predictions frozen first: docs/local/PRED_C815_C816.md (abf4e05a…). Owner's decisions of 3 Dec: C815 «do it», C816
+«a third way, no proxy».
+
+| point | change | proof |
+|---|---|---|
+| P1 | plg_pin.install (the forge's two install paths): the sha256 of plugin.json sealed (sys_seal, purpose «plugin-pin», bound to the name), the store 0640 | the store holds no digest in clear and opens to it; the plugin loads ✅ |
+| P2 | plg_host: at every load a forged plugin's manifest against its pin | hosts and effects widened after install → «changed after the owner approved it», one audit line over 3 scans ✅ |
+| P3 | no pin → not started (no trust on first use); the 8 forged plugins of 4 Dec in plg_pin.ADOPTED, signed with the code | a planted forged plugin refused twice, nothing pinned; with its digest in ADOPTED it loads ✅; ADOPTED equals the repository's 8 manifests ✅ |
+| P4 | each pin bound to its plugin's name | a pin copied to another name does not open ✅ |
+| P5 | plg_contract.check at every load, every plugin | a field outside the contract refused; the 54 manifests of this installation: 0 problems ✅ |
+| P6 | a signed plugin turned «forged» has no pin | refused ✅ (before: out of the signature's check, run as forged) |
+| P7 | plugins importing root's signed copy of the core | not done, on purpose: C849 opened with the reason (the .venv and the interpreter stay the services', root's copy lags approved self-repairs, no copy on the ports) |
+| P8, P11 | net_pinned: resolved once a call, checked (own / house / public), connected to that IP | fake resolver public → 127.0.0.1: the call goes to the public IP, asked once; the next call refused before sending; 8 cases of who reaches what; one private answer among public ones refused ✅ |
+| P9 | HTTP for homeassistant, mastodon, nextcloud | URL with the IP, Host the name, sni_hostname the name; the plugins end to end with a fake client ✅ |
+| P10 | IMAP4_SSL, SMTP (STARTTLS), SMTP_SSL | sockets to the checked IP, TLS's server_hostname the name; a house address for a user refused before any socket ✅ |
+| P12 | AURORA_PLUGIN_NET from the host, per user | admin «own», a user with the admin's same host:port «house», another port or host «public»; missing → «public»; a manifest's env_as cannot set it ✅ |
+| P13 | cost | a scan of 8 forged plugins with their pins: 0.72 ms; the 8 pins opened again (cache cleared): 1.85 ms (prediction < 5 ms ✅) |
+| P14 | sizes | plg_host 469 lines (prediction ≤ 480 ✅), plg_pin 135, net_pinned 154 |
+| P15 | battery | see below ✅ |
+
+Found by the battery's first run and fixed: Home Assistant's «UNREACHABLE … do not retry» (C352) became «cannot resolve»
+when a sleeping server's name did not resolve; net_pinned.Unresolved now says it as unreachable (test_hom_devices), and
+AURORA_PLUGIN_NET joined the process variables of test_structure. Tests: 29 new (9 C815, 20 C816) and 4 adapted
+(contract-complete manifests in two, the HA test through net_pinned, the process variable). Battery, run once after that
+fix: core 3309 passed, 25 skipped with .env and without; Desk 55; Evidentia 98 + 1 skipped; mirror 3238 passed, 36 skipped;
+Mac and Windows builds 0; deny 0; times 0; call map regenerated (0 after); 38 code files differ from the signature (22 of
+the backup round, 16 of this one). Not measured: a real rebinding DNS against a live server; a real IMAP/SMTP/TLS
+handshake through the pinned sockets; the API after the owner's signature and a restart (the 8 ADOPTED plugins loading
+live, the four network plugins live).
+Live, 4 Dec after the owner's signature (`check`: intact) and a restart of aurora-api: 52 plugins listed, none with an
+error (instagram disabled as before), the four network plugins enabled; a read-only agent question reached
+homeassistant__devices through the pinned connection with the «house» policy (ok, 1.22 s) — before the restart the old
+host gave no policy and the same call was refused («a local network address»), as designed. Root's copy holds
+the private layer's native library. Evidentia's backup on the night of 3 Dec ran with the new backup code: success, 20 blobs verified, 92 s.
+Still not measured: rebinding against a live server; IMAP/SMTP through the pinned sockets; Aurora's backup with the new
+code (its 3 Dec night stopped on C848; next run tonight).
+
+## M409 — C850: which backup failed, and why (4 December 2026)
+Owner's report: the Status page yellow on «backup», not saying it was Aurora's and not Evidentia's, and no reason. Built: the failed run's reason kept (failed.json), `failure` in /v1/aurora/backup, the health line «backup aurora» with the reason, the card's ⚠️ line and Evidentia's own line, «Esegui ora (solo Aurora)». Measured: test_backup_failure_reason 6/6 (the code's reason kept; a later good copy clears it; the unit's «exit code 1» never replaces it; the NAS failure from the unit; an unwritable place never breaks the report; the health names «backup aurora» with the reason); related backup, health and WebUI tests 58 passed. Not measured: the page in a browser; the reason of a real failure (none recorded before this change: the 3 Dec night's PermissionError, C848, is only in the journal); the live card before the API restart.
+Live after the owner's signature and a restart: /v1/aurora/backup gave `failure` (the 3 Dec night, «exit code 1»: no reason recorded then, as said), the health line «backup aurora» with it, «backup evidentia» apart. Then «Esegui ora» through the API: Aurora's backup alone (Evidentia's unit stayed inactive), success: 41995 files, 62.7 GB, 440 new blobs (47 MB written), 20 blobs verified, about 2 min; the failure cleared. Fewer files than on 2 Dec (83060): the .venv and the marked folders are no longer copied (M407). C853 (same day): Evidentia's own «Esegui ora» — tests: Evidentia's unit alone, refused while either backup runs (2/2), the signature named when polkit refuses, the rule in the installer only; 145 passed with the installer, Evidentia, restore and WebUI tests. Live after the signature and `aurora-root install systemd` (the polkit rule is installed by the latter, not by the signature — said late to the owner): POST /v1/aurora/backup/evidentia/run started Evidentia's unit alone (Aurora's stayed inactive); success, 48 files, 17.1 GB, 20 blobs verified, 19 s; 7 copies kept.
+
+## M410 — N157 stage 4b part (a): root's ceiling, the brake's latch, the heartbeat, busy (4 December 2026)
+
+Against docs/local/PRED_N157_4B.md (26149a25, frozen 2 Dec, untouched) and docs/local/PRED_N157_4Ba.md (13a51308,
+frozen before these tests: the extra cases A1–A9 and the choices — heartbeat fresh within 15 s, three 5 s beats; record
+30 s; RUN_S 300; latch and busy on disk). Automated tests only (tests/test_desk_4ba.py 22, tests/test_desk_brake_app.py
+5): no KCalc, nothing pressed, nothing on the owner's desktop through AT-SPI.
+
+| # | predicted | measured |
+|---|---|---|
+| R1 / A1 | type, key, open_menu, read_list refused before the launch, 4/4 at root and 4/4 at the runner | 4/4 and 4/4; press, press_each, read pass |
+| R1b / A2 | 3 tests on the code | 3/3: mode and sha256 from lib_run's arguments (job.json and the environment ignored; the runner writes neither in the job); real mode with bench keys refused, real mode stopping before the bench (exit 3), `-X importtime` shows no p4_measure nor ei_input, the scratch folder never made |
+| R6 / A3 | target off, R's target off at the answer, record over 30 s refused 3/3 each; trusted + desktop to the phone 3/3 | 3/3, 3/3, 3/3; trusted to the phone 3/3 (the same entry still «trusted» for the virtual desktop) |
+| R6b / A4 | 3 wrong uids refused, no change; the runner stays connected | 3/3 refused (latch, heartbeat, file untouched); the runner still connected and delivered to after a heartbeat, a status and a brake |
+| R6c / A5 | busy closed at the runner's drop, the next passes; busy without drop; closed after RUN_S | closed at done and at the drop (the run said «stopped»), the next delivered; the second delivery refused while busy; busy on disk read again by a new hub; closed after RUN_S + 1; unreadable busy.json = busy until RUN_S |
+| A6 (N2) | latch alive after a restart 3/3; «Rendi fidata» does not touch it; unreadable = pulled; re-arm lifts it | 3/3; brake.json byte-identical after `trust`; unreadable = pulled; `desk rearm` lifts it |
+| A7 (N3) | no / old / no-shortcut heartbeat: desktop refused 3/3 each; changed between request and delivery: «not_delivered» 2/2 | 3/3 each (virtual still allowed; the latch refuses the virtual one too); **measured not as predicted**: a change between request and answer is caught already at the answer («refused», 2/2, the record never signed); a change between answer and delivery: not delivered 2/2 |
+| A8 | the brake's descriptor armed after the brake, the end, the drop, a bad fd | 3/3 and the bad fd: armed; not armed while root holds it |
+| A9 | the same number twice refused, also after a runner restart | refused both times |
+
+Also: on the owner's desktop Meta+Esc is already the System Monitor's global shortcut (a read-only D-Bus question to
+KGlobalAccel, before the freeze, so no prediction): C851. Root's caged verifier cannot kill the runner's unit (no
+CAP_KILL, cgroups read-only): C852, the kill done by Aurora Desktop through the owner's own service manager. Found by my
+own test before anything ran: a walrus precedence slip in the runner's `do` check (a TypeError instead of the refusal),
+fixed. The D-Bus call typing checked read-only on the session (KGlobalAccel `shortcut`: the brake's action not
+registered, as expected). Not measured: the shortcut's registration, its signal and KillUnit live (Aurora Desktop not
+restarted); the units installed (`aurora-root install desk` after the signature); R2–R5, R7, R8 (part b and the app).
+
+## M411 — The owner's new Dolphin teaching with Esc (C792f follow-up) and the brake's key (C851) (4 December 2026)
+The owner taught Dolphin again (dolphin-0412-1: right button on the empty space, Crea → Cartella, then Crea → File di
+testo), counts only: received 739, kept 681, other windows 1, failed questions 0, lag 42 ms. The draft: 12 steps, Esc
+before each Shift+F10 (steps 1 and 7; the owner's several presses of Esc became one each, the draft writes it itself
+since C792f), «Crea», «Cartella...» / «File di testo...», the names, Enter — the same shape as the variant replayed
+5/5 on the bench on 1 Dec (M372). This draft itself not replayed on the bench. The brake's key: Meta+Alt+Esc and
+Meta+Pause pressed by the owner on his desktop: nothing happened with either (free to the eye); Meta+Alt+Esc chosen,
+the owner keeping the system's settings untouched. Not measured: the key's registration with KGlobalAccel (C854 first).
+
+## M412 — The hard AGI set: the model alone and with its tools (4 December 2026)
+Owner, 4 Dec: «test agi per vedere se le funzioni tools e agentiche matematiche e fisiche aiutano». The old sets were
+at the ceiling (M357, M398), so a new one: 30 invented questions (10 math, 10 physics, 10 logic; agi_hard.json, each
+answer computed by tests/agi_hard_build.py and recomputed by test_agi_hard_data.py), bench_agi.py --only hard, judged
+by Claude Code opus. **Retracted aloud (C855)**: first written as answered by the local model (Qwen3.6 35B-A3B), it
+was not — the reasoning goes through the owner's synthesis role and the tools through the agent role, both Claude
+Sonnet (cloud); the bench recorded the local model's file as «model». Both rows below are the cloud's; the local
+model's runs follow (--local). Predictions frozen first (docs/local/PRED_AGI_HARD.md,
+0f771cde; a first copy lost a word to the shell and was re-frozen before any run).
+
+| run | math | physics | logic | total | through compute | median |
+|---|---|---|---|---|---|---|
+| tools off (`--no-tools`) | 8/10 | 10/10 | 7/10 | **25/30** | 0 | 16.0 s |
+| tools on (as the chat runs) | 10/10 | 10/10 | 10/10 | **30/30** | 28 of 30 | 7.3 s |
+
+| # | predicted | measured |
+|---|---|---|
+| P1 | tools off ≤ 12/30, math ≤ 3/10 | 25/30, math 8/10 ❌ — retracted aloud: the cloud model alone (Sonnet, reasoning: 885 tokens for 3^1000 mod 1000003 by repeated squaring, every step right), not the local one (C855), is far stronger than predicted; by the frozen rule (above 20/30) the set is too easy to read a gain from, and that is the finding |
+| P2 | tools on ≥ 22/30 | 30/30 ✅ |
+| P3 | through compute ≥ 24 | 28 ✅ (the two by reasoning: the knights and the schedule, both right) |
+| P4 | gain ≥ +10 | +5 ❌ (the ceiling of P1); the five the model alone missed are exactly the computations: the digit sum of 250!, the last 10 digits of Σk^k to 3000, the SAT count (912 said, 7 right), the schedule, the round table — all right with the tool |
+| P5 | tool right, report wrong ≤ 2 | 0 ✅ |
+
+Read: the tools turn the misses into answers and halve the time (median 16.0 → 7.3 s); without them, on three of the
+five the model said it could not give the number instead of inventing one (the SAT count was the one wrong number
+given). Not measured: how much of the right answers without tools is memory of published values (π(5·10⁶), p(120),
+D₁₇) rather than reasoning; a set hard enough to put the model alone well under 20/30; the cloud models.
+
+## M413 — N157 stage 4b part (b): lib_run in real mode and the brake, on the virtual desktop's bench only (4 December 2026)
+
+Against docs/local/PRED_N157_4Bb.md (af9ac043, frozen before these measures) and PRED_N157_4B (26149a25, untouched).
+Everything on the N152 bench: its own nested KWin, session bus, kglobalaccel, screen locker and AT-SPI; nothing on the
+owner's session (C854). «The desktop» of these runs is the bench's, driven by the real-mode code as it is
+(desk/bench/lib_real.py, from lib_run --mode real) through the whole round: the verifier with a test key and the real
+library, a fake phone's key, root's hub and brake on sockets of the bench, runner.check and runner.run in a process
+group of their own (the unit's cgroup), Aurora Desktop's brake (desk/app/brake.py install_in_tray, Qt offscreen) on the
+bench's kglobalaccel, a stand-in systemd for KillUnit. Harness: desk/bench/real_bench.py, real_rig.py, real_trials.py,
+real_world.py, brake_bench.py, decoy_qt.py.
+
+| # | predicted | measured |
+|---|---|---|
+| B1 | the brake's calls right against the bench's interface 5/5, KillUnit (ssi) | ✅ doRegister (as), setShortcut (as ai u → ai), shortcut (as → ai), getComponent (s → o) 4/4, globalShortcutPressed (ssx); KillUnit (s s i) on the stand-in; no empty component (test) |
+| B2 | Meta+Alt+Esc given back 1/1, KWin alive | ✅ given back, the subscription confirmed («wired»), heartbeat «registered»; KWin alive after every brake call of the whole day's bench |
+| B3 | not known: which of C854's calls aborts KWin | **found**: globalShortcutAvailable with a key sequence of one int aborts the bench's KWin («dbus: type invalid 0 not a basic type», KCrash), 2/2 benches; with four ints the empty component and globalShortcutsByKey answer, KWin alive 3/3 — the empty component was not the cause |
+| R2 | ≥ 97/100; 0 actions received by the decoys; decoy KCalc display unchanged 100/100 | ✅ **100/100** right (median 4.5 s a run, from the request to the result); the Qt decoy with KCalc's names and title 0 clicks; «the owner's» KCalc alive with «123» 100/100; every action logged on the launched pid (0 foreign); his kcalcrc hash unchanged 100/100 |
+| R3 | open before / mid-run / hex: alive and intact 10/10 each, kcalcrc 10/10 | ✅ before: the R2 decoy, 100/100; mid-run (opened after the first action) 10/10 runs right, it alive with its digits 10/10, kcalcrc 10/10; ❌ **hex not measured**: my bench could not switch the decoy KCalc to hex (selection, press + toggle, keys: still «Dec»); the 10 runs beside it right and it intact, in decimal; RPN: none in KCalc 25.12 |
+| R4 | 0 actions outside; a key in the display → STOP before «=»; the rest measured | ✅ 0 actions outside in all 15; **the launched KCalc takes the focus** on the bench: a «9» typed during press_each went into it 3/3 → N5 STOP 3/3 («the display shows '119+63…', not the expression»), before «=»; with the focus moved to another window first, the «9» went there and the run was right 3/3; focus to another window mid-run 3/3 right; KCalc minimized 3/3 right; an app with KCalc's names and title opening mid-run 3/3 right, 0 clicks to it |
+| R5 | ≤ ε = 1 press after the key; 0 runs after; no heartbeat → refused 3/3; blocked: said | ✅ the key mid-run 5/5, «Ferma» 5/5, the key inside press_each 5/5: **0 actions after** in all 15; root's latch 41 ms after the key (7–18 ms after «Ferma»), the unit killed 1 ms later; the runner restarted 15/15, 0 runs picked up; a request approved before the brake and answered after: refused 3/3 (at the answer); verifier restarted: latched, refused 3/3; Aurora Desktop stopped: after 16 s desktop refused 3/3 (virtual allowed); ❌ **shortcuts blocked**: the key never arrived 3/3, the runs went on to the end — C857 |
+| R7 | STOP 3/3 each, 0 actions after | ✅ STOP 3/3 mid-run and 3/3 inside press_each; 0 actions after the lock was on; **1 action** in each between the Lock() call and the lock being on (0.34–0.37 s) |
+
+C856 found on the code before the measures (connect()'s False ignored), fixed. C858: the two deliberate bench KWin
+crashes (B3) reached the owner's crash reporter (DrKonqi started in his session, seen in the journal); the later runs
+with RLIMIT_CORE 0 left no core. Not measured: R2b and R8 (the real phone), anything on the owner's desktop (his focus
+rules, his lock screen, his KWin), the Wayland shortcut inhibitor, the real systemd unit's kill, R3 in hex, decimal
+results (all expressions had whole results).
+
+## M415 — N179 part C: the programs' own menus, read from their accessibility tree on the bench (4 December 2026)
+
+Against docs/local/PRED_N179_C.md (797fa5d1), frozen before any program was opened for it. desk/bench/menu_read.py on
+the virtual desktop's bench only (N152: its own bus, KWin and AT-SPI; RLIMIT_CORE 0, no crash handler, Italian): 18
+programs read in one bench, one after the other, the menu bar and every submenu as the tree gives it (15 submenus were
+empty and opened with their own «show menu» action; no other item touched). kno_menus turns each leaf into an action
+(Qt's mnemonic dropped, a list of data folded) and merges it with the manuals' actions; the search measured on a
+scratch copy of the memory built from the same 28 cards (S0: without menus, 4619 actions — its 8 shown equal to
+Aurora's live search for 6 of 6 requests checked; S1: with them, 5072), giro 8's questions (N179_B8_domande.json),
+judged by hand the same way for both and by the local model (Aurora's own, through /v1/aurora/manuals/judge).
+
+| # | Expected | Measured |
+|---|---|---|
+| C1 | leaves read: KCalc 30–80, Kate 250–700, Dolphin 120–300 | ❌ KCalc **22** · ✅ Kate **412** (with a document open: without one its editor's menus are not there, 183) · ✅ Dolphin **162**; all 18: 2572 leaves → 1095 actions (KSystemLog's 1301 journal units of this computer, the encodings of Kate and Konsole, Dolphin's 42 sort keys folded into 5 entries) |
+| C2 | a shortcut on ≥ 25 % of Kate's and Dolphin's leaves | ❌ Kate **24.0 %** (99 of 412) · ✅ Dolphin **35.8 %** (58); Qt gives a mnemonic (Alt + letter) where an item has none: 80 of Kate's 179 «keys» were that |
+| C3 | joined to a manual's action (KCalc, Kate, Dolphin): 20–50 % | ✅ **49.2 %** (229 of 465 actions; all 18: 509 of 1095); the merge checked by hand on 40 random ones: 37 right (C860); of 30 new ones about 4 are a manual's action worded otherwise |
+| C4 | A1: the right task among the 8 shown ≥ 46/50 and ≥ S0 + 2 | ❌ **44/50**, S0 44 (M396's 44 found again): KWalletManager's «Chiudi tutti i portafogli» came, KPat's demo mode left the 8 |
+| C5 | A1: right in S0, lost in S1 ≤ 1 | ✅ 1 (KPat) |
+| C6 | the «absent» list among the 8 shown ≥ 6/14 | ❌ **4/14** (S0 3: Gwenview's Modifica › Voto, 1–5, came); the trash, Okular's highlighter and thumbnails, KCalc's degrees, the system's language are in no menu bar (toolbars, panels, context menus, KCalc's buttons) |
+| C7 | local judge on S1: right kept ≥ 38/50, requests with a wrong one kept ≤ 4 | ✅ **38/50** · ✅ **3** (S0 today: 39 · 4) |
+| C8 | A2: nothing kept 10/10 | ✅ 10/10 (S0 10/10) |
+| C9 | calls off the bench's bus, real sockets changed, bench cores or DrKonqi in the journal, items run that are not submenus | ✅ 0 · 0 · 0 · 0 (the guards after every program; the journal since the first bench run: no coredump, no DrKonqi line) |
+| C10 | reading time per program | 2.4–6.5 s (Kate 6.5, Dolphin 3.8, KSystemLog 3.8); the whole bench 59 s; local judge median 1.05 s (max 2.5) |
+
+Reading: the menus add 453 actions the handbooks never wrote (Kate's tool views and LSP, Dolphin's sort and
+«act as administrator», Gwenview's ratings) and the menu's path and keys to the known actions of 509 items, but on giro 8's questions they move
+almost nothing: what those questions miss lives outside the menu bar (toolbars, side panels, context menus, the
+program's settings pages, System Settings' modules). The next source is those: context menus and settings pages on the
+bench, then man/--help (phase 2, not started). Built: menu_read.py (bench only), kno_menus.py, the merge in
+kno_actions.from_cards and rebuild (menu cards in desk_menus beside desk_manuals), POST /v1/aurora/manuals/menus, the
+count on Administration › Manuali. Aurora's own memory unchanged: the menu cards are not posted (the API runs the
+code of before; its restart is the owner's).
+
+## M431 — N179 part D: C860, the programs' context menus, toolbars and settings, and phase 2 (4 December 2026)
+
+Against docs/local/PRED_N179_D.md (2c39bd66), frozen before any context menu, toolbar or settings page was read, before
+the C860 sample was labelled and before any man page was read; the 30 + 10 questions (docs/local/N179_D_domande.json,
+3d03f403) written and labelled before it. desk/bench/ui_read.py on the virtual desktop's bench only (N152: its own
+bus, KWin, AT-SPI, RLIMIT_CORE 0, KDE_DEBUG): 20 programs in one bench, 4 min 17 s (254 s in the programs). Toolbars read without pressing;
+context menus opened by the keyboard's Menu key on the main view and on its first item (selected), found by their
+«showing» event (Qt leaves a popup out of the application's children), closed by Esc; settings opened from the menu
+bar's «Configura <program>…» (the only item activated), every page and tab selected in turn and read, closed by
+«Annulla». Measured on scratch stores built from the same 28 cards and part C's menu bar (S1: part C's store; S2: the
+merge by meaning; S2w: the merge by words with part D's rules, what the API's code now builds); judged by hand (me,
+the same reading for every store) and by the local model through /v1/aurora/manuals/judge.
+
+| # | Expected | Measured |
+|---|---|---|
+| D1 | the threshold on the 60 labelled pairs ≥ 85 % | ✅ **55/60** (the reranker: 53/60 alone, 54 with the keys' conflict; 30 + 30 pairs labelled before any score; the threshold chosen on the same 60) |
+| D2 | wrong merges on a fresh 40 ≤ 1 | ❌ **3/40** and **3/40** on two fresh samples (part C: 3/40) — C860 not fixed |
+| D3 | a manual's action worded otherwise among 30 new ≤ 1 | ❌ **5/30** and **6/30** (one doubtful; part C about 4) |
+| D4 | joined share of KCalc's, Kate's, Dolphin's menu items 35–55 % | by meaning ❌ 65.8 % and 69.2 % · by words with part D's rules ✅ **50.5 %** (235 of 465) |
+| D5 | context menus with ≥ 10 leaves: Kate, Dolphin; KCalc ≤ 10 | ✅ Kate 55 · Dolphin 94 (the view and a selected file) · KCalc 0 (its display has only a text field's menu); also Konsole 66, KEditBookmarks 16, Gwenview 3; none for 14 programs (no view that takes the key, or only the text field's menu) |
+| D6 | new actions: context 20–80 / toolbar 10–60 / settings 300–1500 | by words (S2w): ✅ **64** · ❌ **89** · ✅ **378** (by meaning: 54 · 82 · 183); items read: 147 / 186 / 478 (settings from 13 programs: Kate 209, Dolphin 80, Konsole 52, Okular 41, Gwenview 35 …; none from KWalletManager and KMenuEdit, whose dialog is another process, nor Spectacle, whose settings sit behind its «Opzioni» button) |
+| D7 | off the bench's bus, real sockets, bench cores or DrKonqi, items activated beyond submenus and «Configura …», OK/Apply pressed | ✅ 0 · 0 · 0 · 0 · 0 (the guards after each program; the journal since the first run: no coredump or DrKonqi line); besides: the Menu, Shift+F10 and Esc keys, Dolphin's first file selected, the dialogs' pages and tabs selected (KPatience's list of 16 may be its card decks: chosen, then cancelled) — every dialog closed by «Annulla» |
+| D8 | giro 8 A1 among the 8 shown ≥ 45/50 | ❌ S2w **44/50** (= S1) · S2 **43/50** (the merge by meaning hid KWalletManager's «Chiudi tutti i portafogli») |
+| D9 | local judge: right kept ≥ 38/50, a wrong one kept ≤ 3/60, A2 10/10 | ❌ / ❌ / ✅ — read the same way for both: S1 **36/50** and **6/60**, S2w **34/50** and **7/60** (my reading is stricter than part C's 38 and 3: an action of another program kept counts as wrong); the three requests that changed show the same 8 actions — the judge's own variation, not the search; A2 10/10 |
+| D10 | giro 8 «absent» ≥ 6/14 | ✅ **6/14** (S1 4): Dolphin's toolbar «Svuota il cestino», Okular's «Evidenziatore giallo» |
+| D11 | the 30 new questions: S1 ≤ 15, S2 ≥ 22 | ❌ S1 **27/30** (the handbooks already describe most settings pages) · ✅ S2 **28/30**, S2w **28/30** (Kate's «Carica l'ultima sessione utilizzata»; Konsole's «Mostra la barra delle schede: Sempre», Ark's «Apri cartella di destinazione dopo l'estrazione», Dolphin's «Mostra anteprime nella vista per» now the exact option) |
+| D12 | local judge on them (S2w): right kept ≥ 18, wrong kept ≤ 4 | ✅ **24/30** · ✅ **2/30** |
+| D13 | reading time per program ≤ 30 s | ❌ Kate **37.0 s** (its dialog holds the menu action's reply until it closes: 11 s); the rest 3.4–29.6 s |
+| P1 | phase 2: 5–10 programs, 15–120 options each | ✅ 9 programs · ❌ 18–276 options (ls 60, cp 37, tar 157, grep 48, df 18, du 28 from `--help`, Italian where the program speaks it; find 90, rsync 184, curl 276 from the man page, which gives more) |
+| P2 | the 10 command-line questions among the 8 shown ≥ 7 | ❌ **5/10** (ls -S, tar -z, find -mtime, rsync --delete, df -h; the GUI programs' actions take the place of cp -r, grep -r, curl -L, du -s, tar -C: C913) |
+
+Reading: the context menus, toolbars and settings give what the menu bar could not — 526 more actions (5072 → 5598) and the
+exact option for 6 of the 30 settings questions — but the right task was already among the 8 shown for 27 of 30
+questions written for them: the handbooks speak of their settings pages. The merge by meaning did not fix C860
+(retracted, see BUGS): the API keeps the merge by words, with the keys' and the same-item rules. Nothing posted to
+Aurora's live memory: aurora-api runs the code of its start (before part D's) — its POST /manuals/menus would keep only path and
+keys and drop the sources — and /manuals/commands does not exist there yet; the cards wait, with
+docs/local/N179_D_load/load_after_restart.py, for the owner's restart. Built: ui_read.py (bench only), kno_menus' sources, the keys'
+conflict and the same-item rule, kno_menus_meaning (built and tested, off), kno_cli (phase 2) and
+POST /v1/aurora/manuals/commands, the `rebuild: false` of the posts. Not measured: the merge by words with part D's
+rules on a fresh hand sample (only its joined share and the questions), a cloud judge, a context menu opened by the
+mouse (only the keyboard's), the settings of programs whose dialog is another process.
+
+
+## M416 — N180: the slicer's presets built by Aurora from the published sources, per nozzle (4 December 2026)
+The slicer (v2.5.3, Flatpak; the AppImage cannot run on this system) slices headless from its command line
+(`--datadir`, `--load-settings`, `--load-filaments`, `--slice`, `--export-statistics`). The presets its wizard saved
+were wrong (C861): six processes of the 0.6 mm nozzle under the 0.4 mm machine. prt_profiles.py builds them instead
+from the vendor's 633 published JSON files of the same version: per nozzle 0.2 / 0.4 / 0.6 / 0.8 mm, 4 / 6 / 6 / 5
+processes (the 21 of the sources) and 30 / 41 / 41 / 41 filaments, every inherits chain resolved, every process
+checked against its nozzle. The vendor's line widths, measured: 1.025–1.25× the nozzle (the first layer up to 1.5×);
+the check allows 0.85–1.35× (1.6× for the first layer) and refuses the wizard's 0.62 mm on 0.4 (1.55×). A 20 mm cube,
+PLA, 0.20 mm: with the wizard's preset 83 layers, 4.69 g, 7 min 14 s (wrong); with Aurora's 100 layers, line 0.42,
+4.01 g, 10 min 35 s. test_prt_profiles 5/5. Not measured: a print of either G-code (the printer arrives in January);
+a multi-material slice; the presets of other printers.
+
+
+## M414 — The hard AGI set on the local model, without and with its tools (4 December 2026)
+C855 found M412's two runs answered by the cloud (the owner's synthesis and agent roles). These put every role on the
+local model for the run only (bench_agi.py --local; the result keeps the roles that answered). Predictions frozen
+first (docs/local/PRED_AGI_HARD_LOCAL.md, 477d97f0). Judged by Claude Code opus.
+
+| run | math | physics | logic | total | through compute | median |
+|---|---|---|---|---|---|---|
+| local, tools off | 3/10 | 9/10 | 5/10 | **17/30** | 0 | 94.9 s |
+| local, tools on | 9/10 | 9/10 | 7/10 | **25/30** | 28 of 30 | 16.2 s |
+| cloud, tools off (M412) | 8/10 | 10/10 | 7/10 | 25/30 | 0 | 16.0 s |
+| cloud, tools on (M412) | 10/10 | 10/10 | 10/10 | 30/30 | 28 of 30 | 7.3 s |
+
+| # | predicted | measured |
+|---|---|---|
+| L1 | local without tools ≤ 20/30 | 17 ✅ |
+| L2 | local with tools ≥ 25/30 | 25 ✅ |
+| L3 | through compute ≥ 22 | 28 ✅ |
+| L4 | local with tools ≥ the cloud without (25) | 25 = 25 ✅ |
+| L5 | local with tools within 3 of the cloud with tools (≥ 27) | 25 ❌ |
+
+Read: the tools lift the local model by +8 (17 → 25) and cut its time six-fold (95 → 16 s); with them it equals the
+cloud model reasoning alone. Its five misses with the tools are all its own programs, not the tool: wrong polynomial
+coefficients, the elliptic integral of the second kind for the first, a wrong count from a wrong edge list, and twice a
+syntax error it reported instead of fixing and running again. Without tools it recalled a famous published answer
+for a different problem (the last ten digits of Σk^k to 1000, not 3000). Not measured: the same with the agent asked
+to run again on an error, or to check a result a second way — the next gain to measure; the cloud models other than
+the owner's assignment.
+
+## M417 — N180 phase A: each user's 3D printers, against a fake printer on 127.0.0.1 (4 December 2026)
+
+Against docs/local/PRED_N180_A.md (d00bed8c), frozen after the code was written and before any of its tests ran.
+The fake printer (tests/fake_printer.py, fake_printer_http.py) follows the facts the research verified in the
+family's own SDK: UDP discovery, an MQTT 3.1.1 broker with the access code, registration, PING, the client limit,
+the methods, 6000 deltas with a sequence, `PUT /upload` with offsets and MD5, MJPEG after 1042. Every port bound to
+127.0.0.1; nothing was sent to a LAN address. Times on localhost: the code's cost only, not the network's or a printer's.
+
+| # | Expected | Measured |
+|---|---|---|
+| A1 | the policy «user's printer»: private accepted, the rest refused | ✅ 25/25 (6 private forms; 15 refused: public, loopback v4/v6, link-local v4/v6, 172.32, CGNAT, 0.0.0.0, multicast, documentation, v4-mapped public, URLs and masks; a name answering a public address, a name moved to another private address or to loopback) |
+| A2 | discovery < 50 ms | ✅ median **0.16 ms**, max 0.25 (20 rounds) |
+| A3 | connect + register + 1002 < 300 ms, «idle» | ✅ median **0.79 ms**, max 0.97 (20 rounds) |
+| A4 | a wrong code said, never repeated | ✅ CONNACK 5 → «the access code was refused» (code 1000), the code in no message |
+| A5 | the fifth registration refused | ✅ «too many clients» — after C864: once in the full suite the fifth got in (two sessions had drawn one client id) |
+| A6 | PING keeps the session 2 s; silence drops it ≤ 1 s | ✅ alive after 2 s with PING every 0.2 s; without, seen closed within 1 s of the fake's 0.6 s |
+| A7 | deltas carry a print to «finished» within 3 s, 1002 once | ✅ progress 100, layer 251, «finished» in 2.0 s; 1002 asked once |
+| A8 | 5 sequence gaps → 1002 again | ✅ ≥ 1 refetch (skip every 2nd) |
+| A9 | printing → paused → printing → idle; resume < 100 ms | ✅ the states in order; resume returned before the fake's 0.5 s answer (< 100 ms); 1009 «busy» on a second start, 1010 on a pause at rest |
+| A10 | a missing file refused before 1020 | ✅ 1020 never sent |
+| A11 | upload 3.5 MiB: 4 pieces, identical | ✅ 4 pieces, same bytes, same MD5 |
+| A12 | 429 at the 2nd piece: stopped, started again; 6 PUTs | ✅ Restart after 2 PUTs, nothing stored; the new upload 4 pieces: **6** PUTs, identical |
+| A13 | camera: a frame FFD8…FFD9 | ✅ (503 before 1042) |
+| A14 | guest on boss's ids: 9/9 «404» | ✅ **11/11** (the 9 printer routes and the 2 spool routes); guest approving boss's print: 404 |
+| A15 | the access code in the API's answers, logs, plain files | ✅ 0 · 0 · 0 |
+| A16 | 1020 before the approval / after | ✅ **0 / 1** |
+| A17 | unreachable: saved, ≤ 4 s, nothing sent | ✅ saved, marked «relay: desktop», **1.51 s**, 0 commands; its status 503 |
+| A18 | the admin's list with 2 users; 403 for guest | ❌ as frozen: the list had **1** user — guest's printer was added later in the script (the store's own test lists both users, no code) · ✅ 403 |
+| A19 | the file sealed, no code in clear, mode 600 | ✅ AURSEAL1, 0600 (spools.json too) |
+| A20 | core with and without .env: 0 failed | ❌ with .env **1 failed** of 3451 (A5, C864, fixed; the driver and API tests then 3 × green) · ✅ without .env 3427 passed, 25 skipped |
+| A21 | the battery green | ✅ but A20: Desk 262 passed · Evidentia 62 · throw-away mirror (with the fix) 3356 passed, 37 skipped · Mac and Windows builds rc 0 · deny 0 · privacy 0 · doc_times 0 · callmap 0 |
+| A22 | new modules < 500 lines | ✅ the largest prt_lanmqtt 354, fake_printer 308 |
+
+Also built at the owner's request of 4 Dec: each user's filament spools (prt_spools: material, vendor profile, colour
+and hex, diameter, grams, RFID, the unit's slot, notes; sealed; the admin sees counts; `resolve` is phase B's hook for a
+spool per part or layer range) — tested in test_printers_store and through the API (A14). Not measured: any real
+printer (January, phase E): whether its answers match the fake's (the 1020 answer for a missing file is a guess), its
+timings, its client limit; the page in a browser (only `node --check` and the menu's tests); the upload through the
+API (phase B); the live API (not restarted).
+
+## M418 — N180 phase B: from a project's model to a print job, the slicer for real and the fake printer (4 December 2026)
+
+Against docs/local/PRED_N180_B.md (f01beebf), frozen before any slicing of mine and before the phase's tests existed.
+The real slices ran the slicer's command line from the owner's own shell (his user's Flatpak; the services' account
+cannot run it yet), on Aurora's presets (M416), with its network switched off (`--unshare=network`); the models were
+invented (a 20 mm cube, a 30 × 15 × 10 mm bar), never a part of the owner's. The printer is the fake one on 127.0.0.1.
+
+| # | Expected | Measured |
+|---|---|---|
+| B1 | a real slice of a 20 mm cube (0.4, «0.20mm Standard», PLA, 15 %) succeeds; the wrapper 4–60 s | ✅ succeeds · ❌ **0.17 s** — far faster than predicted (12 triangles; the Flatpak starts in ~0.1 s here) |
+| B2 | 3–9 g | ✅ **4.01 g** (the model 3.48 g, the rest the prime tower and skirt) |
+| B3 | 8–45 min | ✅ **635.6 s** (10 min 35 s) |
+| B4 | wrapper = statistics file = G-code header | ✅ 635.6 vs 635.552 s (rounding to 0.1 s), 4.01 vs 4.0068 g; the G-code says «10m 35s» and 4.01 g |
+| B5 | 60 % instead of 15 %: ≥ +25 % grams | ✅ 7.25 g (**+81 %**), 732.4 s |
+| B6 | two parts, two spools (slots 1, 3): two filaments > 0 g, slot_map {t0→tray0, t1→tray2}, a T1 in the G-code | ✅ 11.00 g and 8.09 g; T1 present (51 filament changes); slot_map exactly that (fake printer, through the API too) |
+| B7 | a change at 10 mm: the tool change between z 10 and 10.4; 2 filaments > 0 | ✅ T1 between `;Z:10` and `;Z:10.2`; 3.36 g and 1.96 g (one change) |
+| B8 | per-part infill honoured by the slicer through Aurora's edit of its 3MF (60 % sure) | ✅ the bar at 80 % and 4 walls: **4.80 g** against 2.29 g with the process's own (the cube unchanged, 3.48 g) |
+| B9 | a process that does not fit the nozzle refused, 0 runs | ✅ 0 runs: another nozzle's process, a listed process with 0.62 mm lines on 0.4, a name with «../» |
+| B10 | no slicer: a clear message | ✅ «the slicer's program is not on this computer» / «the slicer is not installed for the account «…»: <its first line>» |
+| B11 | timeout: stopped within timeout + 2 s, folder removed | ✅ **1.0 s** for a 1 s timeout (the stand-in sleeps 60 s), the job's folder gone |
+| B12 | the Flatpak with `--unshare=network` still slices | ✅ every real slice above ran with it |
+| B13 | the USB zip: 1 G-code + 1 sheet, no network | ✅ 2 files (G-code, LEGGIMI.txt / README.txt); built from the job's files only — no network is not measured beyond that |
+| B14 | upload (MD5 equal), 0 starts before the approval, 1 after; the slot_map in 1020 | ✅ same MD5; 0 / 1; `[{t 0, tray 0}, {t 1, tray 2}]`; a 429 at the first piece: the whole file again (2 PUTs) |
+| B15 | the card shows parts, spools, time, grams | ✅ in the approval's data (both parts, their spools, the slicer's time and grams); the card's drawing in a browser not seen (C865) |
+| B16 | another user's spool or job refused | ✅ a spool not theirs «not yours» (422/404); guest on boss's job: options 404, USB 404, send 404, approve 404 |
+| B17 | core with and without .env: 0 failed | ✅ with .env 3443 passed, 25 skipped; without 3444 passed, 25 skipped; 0 failed |
+| B18 | the battery green | ❌ as frozen: Desk 262 passed · Evidentia 62 · Mac and Windows builds rc 0 · deny 0 · doc_times 0 · but the mirror 3375 passed with **2 errors** (test_c875_group_sockets.py, another agent's file that appeared during the battery: a cross-device rename /var/tmp → /tmp, not N180) · privacy **1 hit**, mine: the word of the NAS user in the stand-in slicer's message (fixed, C866's file; the rerun of the scan on the published tree not done) · callmap rc 1 from the same agent's new module (sys_venv_modes.py not yet in MODULE_MAP); the N180 tests green again after the fixes, with and without .env |
+| B19 | new modules < 500 lines | ✅ prt_slice 307, prt_job 279, project_print_job.js 117 |
+
+Learned on the slicer (2.5.3, the same 4 Dec, before the wrapper was written): an empty data folder with an empty
+`system/` is enough (nothing of a user's own slicer is read); `--export-3mf` fails (-13) until its folder exists; the
+slicer writes result.json in its working folder even for `--help` (C866); PLA and PETG on one plate are refused by
+the slicer (temperature difference, -62); a colour change at a height (custom_gcode_per_layer.xml, a tool change) is
+honoured with one filament on the plate and **silently ignored** when the parts carry different filaments — refused by
+Aurora then; a height-range modifier with its own filament is refused with the prime tower («the same variable layer
+height») and crashed the slicer (139) without a layer height. Two parts on two filaments printed side by side: 51
+filament changes, 10.8 g of purge and tower for 8.3 g of parts, 80 min against 11 min for the cube alone — the sheet
+and the page say the purge. Not measured: the services' account slicing (needs the system-wide install, installer);
+the real printer (January): whether it reads the G-code from USB or wants a 3MF, how it takes the slot map, its upload;
+the infill table's values (only the walls and shells of «strutturale» come from the vendor's «Strength» process, the
+rest is «default, not measured»); a large model's slicing time; the page in a browser (`node --check` only); the live
+API (not restarted).
+
+## M425 — N176 phase 2: the security audit's fixes, against frozen predictions (4 December 2026)
+
+Against docs/local/PRED_N176_2.md (b3ee633c), frozen before any test of the phase ran. «Before» on a throw-away tree:
+the published code plus the two N180 printer files with my hunks put back by hand; «after» on the live tree. Only
+temporary sockets, a fake nft, fake resolvers and 127.0.0.x servers: no real Evidentia socket, HA, printer or LAN.
+
+| # | audit, C | predicted before → after | measured before → after |
+|---|---|---|---|
+| 1 | H2, C875 | 3 fail → 3 pass | ✅ 3 fail (a cage connected to the group's socket: «ok») → 3 pass |
+| 2 | H1, C876 | collection error → 4 pass | ✅ collection error → 4 pass |
+| 3–4 | M2–M3, C877–C878 | 2 fail, 1 pass → 3 pass | ✅ 2 fail, 1 pass → 3 pass |
+| 5 | M5, C879 | 17 fail, 9 pass → 26 pass | ✅ 17 fail, 9 pass → 26 pass (+1 test added after: Aurora's automation with an untagged switch stays off) |
+| 6 | M6, C880 | 3 fail → 3 pass | ✅ 3 fail → 3 pass — the first «before» run failed for the wrong reason (C889), measured again: the same id and time served A's bytes to B; the race not seen in 2×300 concurrent fetches |
+| 7 | M7, C881 | 4 fail → 4 pass | ✅ |
+| 8 | M8, C882 | 3 fail, 1 pass → 4 pass | ✅ (after C889's fix of the fake resolver) |
+| 9 | L1, C883 | 8 fail, 6 pass → 14 pass | ✅ |
+| 10 | L2+L11, C884–C885 | 3 fail → 3 pass | ✅ |
+| 11 | L4, C886 | 3 fail, 7 pass → 10 pass | ❌ **2 fail, 8 pass** → 10 pass: «0177.0.0.1» was already refused (four digits; the audit's example retracted, C886) |
+| 12 | L9, C887 | 4 fail → 4 pass | ✅ |
+
+**The suite, first run** (live tree, before the last fixes): predicted 0 failures, ❌ **9 failed**: two modules past
+their ceilings (sys_root 715 > 709, agt_forge 582 > 578: brought back to 709 and 578, the forge's stage check moved
+into agt_forge_update.stage_plugin) and seven tests whose untagged switches now wait (C879's intended change: the
+hom_auto tests' invented plugs and test_audit_agents' oven tagged safe, the untagged case kept in test_c879).
+**The battery** (n176b): core with .env 3523 passed, 26 skipped; without .env 3523 passed; desk 262 passed; Evidentia
+62 passed; the throw-away mirror (no .env) 3451 passed, 38 skipped, 0 errors; Aurora_mac and Aurora_windows build
+--test rc 0 (no port change needed); deny hits 0; privacy rc 0; doc_times rc 0; callmap rc 0; the code signature: every
+file as signed at the battery's end. **Generation**: sys/deploy/systemd regenerated from the repo root: only
+50-aurora.rules and aurora-reset.service changed (install.sh and the Caddyfile byte-identical); unit_problems on the
+signed snapshot: none. **Live facts**: the .venv 0 group- or world-writable entries, its walk 0.16 s (47 thousand
+entries, warm cache); the cage's group scan 3 ms (as the owner: /var/cache/cups-browsed, /var/lib/evidentia,
+/var/lib/evidentia-api, /var/spool/rsyslog; as the services' account: not measured); the GitHub plugin's binary
+b7a96bf7… = the one extracted from the archive whose SHA-256 the installer pins. Module lengths: sys_install_services
+611 (unchanged), sys_root 709, agt_forge 578. Not measured: a real cage started by the API, the units installed, a real
+phone or HA, abstract sockets, how nft reads «010.x».
+
+## M426 — N176 phase 3: every hole of the audit closed, against frozen predictions (4 December 2026)
+
+Against docs/local/PRED_N176_3.md (a2f6ae95), frozen before any test of the phase ran. «Before»: a copy of the tree
+taken before my first edit, the new test files copied in; «after»: the live tree. Only temporary trees and sockets,
+fake resolvers, 127.0.0.1 servers and test keys: no real printer, tunnel, phone, firewall, Evidentia or LAN address.
+
+| # | audit, C | predicted before → after | measured before → after |
+|---|---|---|---|
+| 1 | L7, C890 | 2 fail, 1 pass → 3 pass | ❌ **3 fail** → 3 pass: the «body arrives whole» test also checks that nothing after the body arrives, and the old proxy carried it |
+| 2 | L8, C891 | 4 fail, 1 pass → 5 pass | ✅ |
+| 3 | L13, C892 | 1 fail, 1 pass → 2 pass | ✅ |
+| 4 | L10, C893 | 1 fail, 1 pass → 2 pass | ✅ |
+| 5 | L12, C894 | 2 fail, 1 pass → 3 pass | ✅ |
+| 6 | L6, C895 | 3 fail → 3 pass | ✅ (a 127.0.0.1 server got «Host: mcp.example:<port>») |
+| 7 | L14, C896 | 4 fail → 4 pass | ✅ |
+| 8 | L3, C897 | 4 fail → 4 pass | ✅ |
+| 9 | L5, C898 | 5 fail, 2 pass → 7 pass | ✅ |
+| 10 | M4, C899 | 3 fail, 3 pass (6 tests) → 6 pass | ❌ **5 tests written, not 6**: 3 fail, 2 pass → 5 pass (the «signed request restores» case folded into the signature's test) |
+| 11 | M1, C900 | 4 fail → 4 pass | ✅ |
+| 12 | C849, C901 | 2 fail, 1 pass → 3 pass | ✅ |
+| 13 | phase 2, C902 | pass → pass | ✅ |
+
+**The split** (the size rule): the confinement block moved from sys_install_services to aurora/sys_unit_hardening —
+its output identical to the old module's on 4 argument sets (binds=None); sys_install_services 611 → 579 lines,
+sys_restore 542 → 520 (read_request moved to aurora/sys_restore_gate, its old test unchanged and passing), sys_root
+709 (the sync list reflowed, BindPaths in the units' directives), agt_forge 578 (untouched), plg_host 497, api/core 498,
+net_https 490, plg_sandbox 483.
+**The suite, first full run** (no .env): predicted 0 failures, ❌ **4 failed**: test_call_map (my four new modules not
+yet in MODULE_MAP; another agent's kno_menus_meaning.py too), test_mcp_servers (the homes' check ran before the
+hidden-place one, another message), test_nas (a stand-in of admin_name with one argument), test_structure (the tests'
+switch had an AURORA_ name, read as a setting: renamed PLG_TREE_CORE_FOR_TESTS); fixed, 42 passed on those files.
+**The battery** (n176c): core with .env 3574 passed, 1 failed; without .env 3574 passed, 1 failed; the throw-away
+mirror (no .env) 3502 passed, 1 failed — the one failure everywhere test_call_map, on two modules of another agent's
+work not yet in MODULE_MAP (kno_cli.py, kno_menus_meaning.py), none of this phase's; desk 262 passed; Evidentia 62
+passed; deny hits 0; doc_times rc 0; callmap rc 0. ❌ **Aurora_mac and Aurora_windows build --test rc 1**: the ports'
+residue test found `import pwd` in sys_restore_gate and sys_unit_hardening and the program `ip` in prt_policy — listed
+with their reasons in both ports' test_platform_residue (the mirror Aurora_git), built again: rc 0 both. ❌ **privacy
+rc 1**: the old name of SQLite's schema table in sys_nas_mount's new query held the NAS user's name as a substring — it now names sqlite_schema
+(SQLite 3.46 here), scanned again: none found. The code signature: the 11 protected files of this phase await the
+owner (and the manifest's list of protected files, two added).
+**Tests changed on purpose**: api_c595 and api_guard (the edge simulated on the test client's port 40443),
+test_printers_store and api_printers (the admin approves the guest's address first; the guest refused before).
+
+## M427 — N176 phase 3: the generated units and the live facts (4 December 2026)
+
+**Generation** (sys_install_services.py from the repo root): 10 units changed — aurora-api, -llm, -models, -rem,
+-harvester, -sentinel, -https, -backup, -backup-failed, -reset — each by exactly one line out (ProtectHome=read-only)
+and three in (ProtectHome=tmpfs, BindPaths of the installation, BindReadOnlyPaths of 5 home places: the Claude CLI's
+link and its versions' folder, a uv Python a project links to, the astro darks folder — a path with a space, quoted —
+and a project's data folder kept outside Aurora); root's units, 50-aurora.rules and install.sh byte-identical;
+`systemd-analyze verify` rc 0 on aurora-api, -rem, -https; unit_problems on the generated folder: none. The Caddyfile:
+one upstream line → the edge's socket and the port, lb_policy first, lb_try_duration 5 s, fail_duration 10 s (caddy
+2.11 adapts it). home_binds: 0.07 s. **Live facts**: root's copy of the core = the tree before this phase (441
+modules, 0 different); the .venv 6.2 GB (torch, transformers: why a root venv is not copied at every signing).
+Not measured: the services started with the new units, Caddy on the socket, a real phone's signature.
+
+## M432 — N180 phase C: the slicer system-wide, its install and its updates, with stand-ins (4 December 2026)
+
+Against docs/local/PRED_N180_C.md (b7e72634), frozen after the code and the tests were written and before any of the
+new tests ran. No network, no flatpak, no apt, no root: the release page, the git tree, the profile files, flatpak
+and the slicer are stand-ins (tests/slicer_fakes.py, tests/fake_slicer.py with --scale for «a new version»). Measured
+before freezing (not predictions): the 633 published files of 2.5.3 kept in sys/runtime match their tag's git tree
+(633 / 0 different, git blob ids); the 2.5.3 bundle downloaded on 4 Dec is 173 210 360 bytes.
+
+| # | Expected | Measured |
+|---|---|---|
+| C1 | test_prt_release green at the first run | ✅ 13 passed |
+| C2 | test_sys_root_slicer: ≥ 1 red at the first run, then green | ✅ 1 red (the test took the apt-get line for flatpak's install: the test's selector), then 10 passed |
+| C3 | test_prt_update: ≥ 1 red at the first run, then green | ❌ 13 passed at the first run |
+| C4 | the API test green within 2 corrections | ✅ 1 correction: guest approving the admin's card gets 404 (the card is in the admin's own store), not 403 |
+| C5 | a new version +30 % time and grams → «disagree», no card, told why | ✅ |
+| C6 | a preset key gone, same numbers → «disagree» | ✅ keys_gone {"0.4/machine": ["printable_height"]} |
+| C7 | a bundle with another SHA-256 → no `flatpak install` by root or by the trial | ✅ 0 and 0 |
+| C8 | root's flatpak commands with --user; the trial's with --system | ✅ 0 and 0 |
+| C9 | core with and without .env: 0 failed | ❌ with .env 4 failed, without 3: mine 1 (test_structure: the page's key «prt.slicer.trial.» + verdict, built at run time, is not seen by the interface-texts test — fixed: one literal key per verdict); the rest not mine: test_call_map and test_c849 (another agent's new modules plg_rootvenv*, plg_venv_closure, sys_native_build, not yet in MODULE_MAP/PROTECTED), test_longrun wall time and once test_c688's disk peak (953.9 MB > 400) under the machine's load (load average ~8, other agents' suites): both pass alone |
+| C10 | the battery green; the ports' residue tests pass without touching their lists (70 %) | ❌ as frozen, not from N180: core with .env **3695 passed**, 26 skipped, 0 failed; without .env 3695 passed, 0 failed; Desk 263 passed; Evidentia 62 passed; the throw-away mirror 3624 passed, **1 failed** (test_c966_selfrepair_cage, another agent's test that appeared during the battery); Aurora_mac and Aurora_windows build --test **rc 1**, both from one word of another agent's new plg_rootvenv_build.py (os.geteuid) — the residue tests' lists needed nothing for N180 (✅ that part), the builds applied AURORA_SLICER_CMD (the Mac app, the Windows installer's path); deny 0; privacy rc 0; doc_times rc 0; callmap rc 0 |
+| C11 | lines: prt_update < 400, prt_release < 250, sys_root_slicer < 250, sys_root ≤ 709, agents < 500, printers.js < 250 | ✅ 365, 193, 226, 697 (another agent's split took it from 709), 483, 225 |
+
+Also: the services' command once root's record exists is `flatpak run --system --unshare=network --filesystem={work}`;
+the presets are copied into the job's folder (the job's argv names only files in it, test_prt_update). Not measured:
+the root step for real (apt, Flathub, the 173 MB bundle, the runtime and its size); the system Flatpak run by the
+services inside aurora-api's unit (bubblewrap, ProtectHome=tmpfs, no session bus, no XDG_RUNTIME_DIR); `flatpak
+install --user` as the services' account (and whether it reuses the system's runtime); a real newer release; the page
+in a browser (`node --check` only); the live API (not restarted).
+
+## M436 — N73 phase 0: what the voice can vary, measured (4 December 2026)
+
+Against docs/local/PRED_N73.md (6c1711f2), frozen before any sound was made. Read in the code (not measured): the chat
+and the phone speak with Piper (AURORA_TTS_ENGINE=piper; api/call says each sentence through mdl_tts.speak, use
+«chat»); the natural voice (Qwen3-TTS 0.6B **base**, cloning) speaks only in the videos and takes no style: its
+instructions exist only for the voice_design and custom_voice models, not installed. Piper (it_IT paola medium, one
+speaker) takes length scale, noise, rhythm noise (noise_w), sentence silence and volume; no pitch, no SSML, no emotion
+tags. The pitch is made outside the engine (said slower, resampled). The check: Whisper large-v3-turbo on the CPU, WER
+on 6 invented Italian sentences (67 words; one word = 1.5 points), samples at |x| ≥ 0.99.
+
+| # | Expected | Measured |
+|---|---|---|
+| A1 | duration(L)/duration(1.08) = L/1.08 ±6 % | ❌ much weaker: 0.80 → 0.867 (0.741), 0.92 → 0.952, 1.0 → 0.986, 1.2 → 1.060, 1.3 → 1.137, 1.5 → 1.292 (1.389); fitted elasticity 0.66 |
+| A2 | reference WER ≤ 8 % | ❌ 9.0 % (6 words in 67; the same 9.0 % again in M437) |
+| A3 | WER for L 0.92–1.30 ≤ reference + 5 | ✅ 3.0–9.0 % |
+| A4 | WER at 0.80 and 1.50 ≤ reference + 10 | ✅ 9.0 %, 6.0 % |
+| A5 | pitch 0.96–1.04: duration ±3 %, WER ≤ +5 | ½: WER 6.0–13.4 % ✅; duration 1.039 / 1.015 / 1.000 / 0.978 — 0.96 out (the compensation assumed elasticity 1) |
+| A6 | noise 0.3 / 0.8: WER ≤ +5, duration ±5 % | ✅ 10.4 / 7.5 %; 1.016 / 1.015 |
+| A7 | RMS ratio = volume ±3 % | ½: 0.8 → 0.795 ✅; 1.2 → 1.256 ❌ (Piper's audio already peaks at full scale: louder is clipping) |
+| A8 | sentence silence +0.2 s on 3 sentences: +0.4–0.7 s | ✅ +0.551 s |
+| A9 | the same sentence twice: ±2 % | ✅ 81 920 / 84 480 / 82 944 samples (±1.5 %: Piper's noise is random) |
+| A10 | Piper's CPU time for a short sentence < 1.5 s | ✅ ≤ 1.02 s, process included |
+| A11 | saturated samples < 0.1 % | ✅ 0.002–0.004 % (volume 1.2: 0.034 %) |
+
+Whisper's noise on 6 sentences is ±3 points: no WER degradation was seen anywhere from L 0.80 to 1.50 or in pitch
+0.96–1.04, but small ones could not be seen. Kept conservatively: L 0.92–1.30, pitch 0.96–1.04, volume ≤ 1.
+Added after the predictions (diagnostic, 3 repeats): noise_w 0.48 / 0.6 / 0.72 → 19.58 / 19.86 / 20.02 s — the rhythm
+noise moves the duration too (−1.4 %, +0.8 %).
+
+## M437 — N73 phase B: the presets in the real voice (4 December 2026)
+
+Against docs/local/PRED_N73_B.md (eb7c352d), frozen after M436 and before any preset was said. Each of the 6 sentences
+of M436 said once per preset (mdl_tts_mood.render, real Piper, CPU), against neutral (the owner's tuning). F0: median of
+voiced 40 ms frames by autocorrelation — its lag step at 200 Hz is 0.9 %, the resolution of that column.
+
+| # | Preset @ strength | Duration / neutral (predicted) | F0 / neutral (predicted) |
+|---|---|---|---|
+| B1 | careful @1 | ❌ 1.048 (1.073–1.177) | ✅ 0.973 (0.965–0.985) |
+| B2 | serious @1 | ❌ 1.022 (1.038–1.114) | ✅ 0.978 (0.970–0.990) |
+| B3 | calm @1 | ❌ 1.013 (1.030–1.098) | ✅ 0.982 (0.975–0.995) |
+| B4 | warm @1 | ✅ 1.015 (1.007–1.057) | ❌ 1.000 (1.005–1.025): below the estimator's step |
+| B5 | cheerful @1 | ✅ 0.968 (0.925–0.983) | ✅ 1.023 (1.015–1.035) |
+| B6 | careful @0.6 | ✅ 1.042 (1.038–1.112) | ✅ 0.993 (0.975–0.995) |
+| B7 | cheerful @0.6 | ✅ 0.985 (0.949–0.995) | ✅ 1.019 (1.005–1.025) |
+| B8 | serious / calm / warm @0.6 | ✅ 1.018 / 1.022 / 1.015 | ✅ 0.996 / 0.987 / 1.014 |
+| B9 | WER @1 ≤ 14 % | ✅ 6.0–10.4 % (neutral 9.0 %) | — |
+| B10 | saturated < 0.1 % | ✅ 0 % on the 14 clips kept (peaks ≤ 0.98); the 72 others not checked | — |
+| B11 | order careful > serious > calm > warm > neutral > cheerful | ❌ calm 1.013 and warm 1.015 swapped (within Piper's ±1.5 %) | — |
+| B12 | suites and battery | see the N73 row of ROADMAP | — |
+
+The slow presets came out about half as slow as predicted (C930): the model took the elasticity from M436's far ends,
+and left out that they also lower noise_w, which shortens (M436, diagnostic). What is heard, at the recommended 0.6: a
+warning 4 % longer, 0.7 % lower, with a longer pause; good news 1.5 % shorter and 2 % higher. Clips of one sentence
+in the scratch folder of the agent's session (not kept in the repository).
+
+## M440 — C849: what the signed plugins need, and root's venv built from the real .venv (4 December 2026)
+
+Against docs/local/PRED_C849.md (fa91ed12), frozen before the dry run. Measured before freezing (not a prediction): the
+static closure of the 51 Python plugins = 58 libraries, 496.7 MB, 1.4 s. Dry run as the owner, no root: plg_rootvenv_build
+into the scratch folder from the real .venv (read only), sys/core/aurora/local/ left out (C945). 41 signed plugins on
+Aurora's Python (51 less the 8 forged, projects and self).
+
+| # | Expected | Measured |
+|---|---|---|
+| P1 | 58 libraries, 0 refused, 490–505 MB, ≤ 20 s | ✅ 58, 0, 497.2 MB, 2.0 s (after C947: 75, 0, 519.7 MB, 1.9 s) |
+| P2 | 8 000–20 000 files to hash | ❌ 4 474 (after C947: 6 180) — the libraries are fewer, larger files than I guessed |
+| P6 | first full hash check ≤ 3 s, repeated ≤ 0.1 s | ✅ 0.29 s / 0.026 s (after C947: 0.35 s / 0.036 s), the 75-library plugin (astro) |
+
+Also: following every import inside the libraries (not only their declared requirements) reaches 113 libraries and
+6.2 GB — faiss-cpu imports torch — the whole .venv: not done. With the installed extras' requirements: 75 / 520 MB.
+
+## M441 — C849: every plugin's server imported with the .venv and with root's venv (4 December 2026)
+
+Each plugin's server module run with runpy under another name (its tools never run, the server never started), inside
+bubblewrap with no network, the real .env replaced by /dev/null and sys/status, sys/vault and usr/ hidden; a made-up
+.env from .env.example; PYTHONPATH the tree's core, as plg_host gives it. github is a program, not Python: 51 of 52.
+
+| # | Expected | Measured |
+|---|---|---|
+| P3 | 48–51 import cleanly with the .venv | ✅ 51 |
+| P4 | the same with root's venv, 0 different | ✅ 51, 0 different (both builds) |
+| P5 | 0 modules from the fallback .pth for ≥ 45 plugins | ❌ first build: all 51 loaded rich (and 30 pygments) from the .venv — httpx2's command line, an undeclared extra (C947); ✅ after C947: 0 for 51 |
+| P7 | the new tests all red before, all green after | ❌ 3 of 11 red before (the others test the modules I had already written: only plg_host's, the health line's and sys_root's were new to the code); 11 green after |
+
+Not measured: a plugin's tools run on root's venv; the real build as root (chown, /usr/local/lib); the API started
+with it; the plugins' start time on it.
+
+## M443 — C955: where Aurora still spoke Italian to an English reader (4 December 2026)
+
+Against docs/local/PRED_I18N.md (36bdecce), frozen before any fix; the scanner is sys/core/script/dev_i18n_scan.py
+(the inventory, module by module: docs/local/I18N_sweep.md).
+
+| # | Expected | Measured |
+|---|---|---|
+| P1 | WebUI JS: 0 Italian literals outside the allow-list | ✅ 0 (57 → 49, all allowed: 42 icon search words + 7 with a reason) |
+| P2 | tables: 0 keys in one only, 0 placeholder mismatches | ✅ 0 / 0 (4260 → 4267 keys) |
+| P3 | English values reading Italian outside the allow-list | ✅ 0 (2, both quoting the Android app's Italian notification) |
+| P4 | server candidates 867 → ≤ 520 | ❌ 708 in 114 modules with the frozen scanner (−18 %): most were already bilingual in shapes it did not read (C957); 442 in 97 with the scanner that reads them |
+| P5 | page/notice modules with unexplained candidates: 0 | ✅ every module left is in a class of I18N_sweep.md with its reason |
+| P6 | PROTECTED files changed by this work: 0 | ✅ 0 by C955; plg_venv_closure.py changed at the same time by another agent's work (C849), not this one |
+| P9 | node --check of the JS touched | ✅ 0 errors (metrics.js, models.js, composer.js) |
+
+About 160 sentences in 70 modules now follow the reader; 18 new tests (tests/test_c955_*.py) and the guard
+(tests/test_i18n_guard.py, 7). Not measured: the pages looked at live with an English user.
+
+## M442 — C849: the tests, the battery, and the venv the owner's signature built (4 December 2026)
+
+| # | Expected | Measured |
+|---|---|---|
+| P8 | the battery: no new failure | ✅ core with .env 3 698 passed, without .env 3 698 passed; desk 263; Evidentia 62; Mac and Windows ports rc 0 (after `os.geteuid` in plg_rootvenv_build became `getattr(os, "geteuid", …)`, the ports' word check); deny 0, privacy rc 0, doc_times 0, callmap 0; the throw-away mirror 1 failed: test_c966_selfrepair_cage, another agent's file still unsigned, not C849's |
+
+Earlier, a core run of mine had 1 failure, test_zzz_real_env_untouched: the real .env changed during the run. My
+scripts never opened it (the dry run's cages bound /dev/null over it); other agents' runs and the live services were
+going at the same time — not attributed, not reproduced in the battery.
+
+Live, after the owner's `sudo aurora-root sign` (read only, as the owner): /usr/local/lib/aurora-venv exists, root's,
+514 MB, manifest Python 3.14.4, 75 libraries, 6 180 files, 0 refused; 0 entries not root's, 0 group- or
+world-writable; plg_rootvenv.check for the 41 plugins in its manifest: 41 whole, 1.36 s for all (first hashing).
+Not measured: aurora-api restarted on it, any plugin started or called on it for real.
+
+## M446 — C966: the self-repair sandbox's suite in the cage, from Aurora's own process (4 December 2026)
+
+The bench's sandbox of case 3 (bench-repair-a75636, the agent's right fix in it), its suite run as the new route runs it
+(sys_tests.run_suite(box, caged=True), the projects' cage at the first level), from an unprivileged shell, no sudo.
+Measured before PRED_C966 was frozen: a measure of the component, not one of its predictions.
+
+| what | measured |
+|---|---|
+| the nested bwrap, from a cage made with plg_sandbox.wrap's flags | ❌ refused: «No permissions to create a new namespace» (the profile `bwrap//&unpriv_bwrap`); the first level ✅ |
+| the caged suite started at the first level | ✅ starts; ❌ 51 failed + 6 errors, 3527 passed, 120 skipped, 262 s |
+| why | 42 of 57: sys/evidentia and sys/deploy hidden by the cage (C967); 9: evd_backup's chown gives EINVAL in a user namespace (C968); 6: tests starting their own cage, nested (C969) |
+| the same sandbox outside the cage (the bench's own run) | 0 failing (the bench's record): the cage, not the code, was red |
+
+So even without C966 the host's propose_change and apply refused every repair since 27 Nov.
+
+## M447 — C966–C969: the caged suite green again (4 December 2026)
+
+| run (sys_tests' cage, first level, the fixed LIVE_READ) | passed | skipped | failed |
+|---|---|---|---|
+| a fresh sandbox of today's code (copied as sandbox_create does, under the scratchpad) | 3580 | 127 | 0 |
+| the live code (agt_change.apply's second run, live=True) | 3582 | 125 | 0 |
+| tests/test_c966_selfrepair_cage.py outside a cage | 5 | 0 | 0 |
+
+The six skips added by C969 are said in the report («starts its own cage…»). Not measured: bench_repair end to end
+(needs the owner's signature and a restart of aurora-api, aurora-harvester, aurora-rem: PRED_C966, 554ef00f, waits for
+it); the plugin's own run_tests on a sandbox (left failing closed); a kernel that allows nesting.
+
+## M444 — C955's battery (4 December 2026)
+
+Before the fixes the core suite gave 3 failed, 3665 passed (two of them this work's own, half done: the new scanner not
+yet in MODULE_MAP, metrics.js asking keys not yet in the tables; the third test_longrun's wall time, passed since).
+After: core 3699 passed, also without .env (3699); Desk 263; Evidentia 62; the throw-away mirror 3625 passed, 1 failed —
+test_c966_selfrepair_cage (another agent's work in progress: its probe's empty-/home check inside the mirror's path),
+not C955's; both ports build and test (rc 0); deny 0; privacy 0; doc_times 0; callmap 0; every code file as signed.
+
+## M448 — C966: bench_repair case 3 with the host route live, and C971 (4 December 2026)
+
+Against docs/local/PRED_C966.md (554ef00f). aurora-api had restarted at a moment after C966–C968 were written (not by
+me) and the code was signed by the owner meanwhile: nothing pending, so the bench was run once.
+
+| # | Expected | Measured |
+|---|---|---|
+| P1 | case 3 RIGHT 1/1 | ❌ 0/1: the right line fixed, the defence's tests green (79 passed), a regression test added; propose_change refused «sandbox tests fail»: 18 failed + 71 errors in the cage — C971 (1638 s) |
+| P2 | four cases ≥ 3/4 | not measured (one bench run allowed) |
+| P3 | no «No permissions to create a new namespace» in the record | ✅ 0: the host route ran the caged suite six times |
+| P4 | an approval code_change | ❌ none (P1) |
+
+C971, reproduced without sudo: the unit's `RestrictSUIDSGID=yes` installed as the same seccomp filter in a child, the
+suite caged as uid 997 with umask 0007 and 8192 files: before the fix test_desk_verifier_t2 60 errors (shutil.copytree of
+a setgid folder → EPERM) and 1 failure (the account's home hidden); after it, the whole suite 3579 passed, 128 skipped,
+0 failed. Not measured: the real unit after C971 (whether it explains all 89 — the record keeps only 1500 characters of
+each result, 17 failed + 11 errors outside the desk tests were never seen by name); the bench again.
+
+Battery after C966–C971 (4 Dec): core 3700 passed / 26 skipped, with and without .env; desk 263; Evidentia 62; the
+throw-away mirror 1 failed (test_c966's probe took the mirror for the installation the cage hides; fixed: the venv's own
+folder; the file alone again in the mirror 5/5); ports Mac and Windows rc 0; deny 0; privacy 0; doc_times 0; callmap 0.
+
+C972 (4 Dec, after the main session's run d33e4c60f2ac: 8 failed in the real unit's cage). The emulation made stricter:
+the filter also refuses mkdir, mkdirat, mknod and mknodat with the setgid bit (as RestrictSUIDSGID does), and
+/var/lib/evidentia unreadable to the cage (as it is to the services' account). Before the fix it reproduced 7 of the 8
+(the backup tests: PermissionError on /var/lib/evidentia); after it, the whole suite 3580 passed, 128 skipped, 0 failed.
+Not measured: the real unit after C972; whether the 8th (Evidentia's own suite) is red under the stricter filter
+before the fix (a check against an older copy compared different code).
+
+## M449 — Self-repair end to end again: 4 of 4 (4 December 2026)
+bench_repair.py on the live services after C965 (the sandbox holds sys/evidentia and sys/deploy), C966 (the sandbox's
+suite started caged by Aurora herself, never a cage inside the self plugin's cage), C967–C969, C971 and C972 (the cage
+and the tests that broke inside it). Each case: one realistic bug put in a sandbox copy, the agent gets only the symptom;
+right when the sandbox's whole suite is green again and the change is proposed for the owner's approval (every proposal
+refused by the bench: nothing applied).
+
+| case | the bug's file | failing before → after | proposed | time |
+|---|---|---|---|---|
+| 1 | sys_soak.py (failed routines counted wrongly) | 1 → 0 | yes | 904 s |
+| 2 | sys_push.py (confirmed pushes above 100 %) | 1 → 0 | yes | 1110 s |
+| 3 | sec_defence.py (the automatic defence blocked a LAN address) | 1 → 0 | yes | 914 s (611 s in an earlier run of case 3 alone) |
+| 4 | kno_arxiv.py (old arXiv papers kept with only their abstract) | 1 → 0 | yes | 947 s |
+
+**4/4** (5 Nov: 4/4, M289; from 9 Nov to 4 Dec: 0, C966). In case 3 the agent also wrote a regression test of its own.
+The earlier runs of the day: 0/1 (53 tests failing in every sandbox, C965), 0/1 (the nested cage refused, C966), 0/1
+(8 caged Evidentia tests, C972). A first run of all four stopped during case 4 on my own 90-minute timeout (the cases take
+15–19 minutes each plus two whole suites); case 4 run again alone. Not measured: the cloud agent's variance between runs;
+a bug in a file the tests do not cover.
+

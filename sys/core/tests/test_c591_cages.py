@@ -269,7 +269,9 @@ def test_a_plugin_not_loaded_is_said_once_not_at_every_listing(cfg, monkeypatch)
     folder = cfg.path("AURORA_PLUGINS_DIR")
     for name in ("mine", "other"):
         (folder / name).mkdir(parents=True)
-        (folder / name / "plugin.json").write_text(json.dumps({"name": name, "requires": []}))
+        (folder / name / "plugin.json").write_text(json.dumps(  # C815: the contract holds at load too
+            {"name": name, "requires": [], "version": "1", "kind": "tool", "description": {"it": "x", "en": "x"},
+             "command": ["{python}", "server.py"], "effects": {"*": "read"}}))
     unsigned = {"mine", "other"}
     monkeypatch.setattr(sys_ethics, "unsigned_plugins", lambda root, *a: set(unsigned))
     monkeypatch.setattr(plg_host, "_REFUSED", set())

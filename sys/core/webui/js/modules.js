@@ -62,6 +62,7 @@ import ideas from "./modules/ideas_page.js";
 import https from "./modules/https.js";
 import home from "./modules/home.js";
 import keys from "./modules/keys.js";
+import printers from "./modules/printers.js";   // 🖨️ each user's 3D printers (N180)
 import people from "./modules/people.js";
 import backup from "./modules/backup_page.js";
 import { kinds as homeKinds } from "./modules/home.js";
@@ -80,7 +81,7 @@ try {
   }
 } catch { /* not signed in yet, or no add-on */ }
 
-export const views = [today, advanced, chat, anonchat, interpret, approvals, reports, secFirewalls, secEdge, security, ciso, firewall, aurorafw, secDefence, secWatch, secOut, secEgress, secTrace, autonomy, diary, dreams, memory, social, dj, care, expenses, astro, home, consoles, calendar, projects, routines, models, accounts, plugins, importDocs, manuals, uploads, harvester, synapses, runs, status, notifications, updates, users, usage, settings, https, ups, hosts, guide, bugreport, ideas, phoneApp, keys, people, backup];
+export const views = [today, advanced, chat, anonchat, interpret, approvals, reports, secFirewalls, secEdge, security, ciso, firewall, aurorafw, secDefence, secWatch, secOut, secEgress, secTrace, autonomy, diary, dreams, memory, social, dj, care, expenses, astro, home, consoles, calendar, projects, routines, models, accounts, plugins, importDocs, manuals, uploads, harvester, synapses, runs, status, notifications, updates, users, usage, settings, https, ups, hosts, guide, bugreport, ideas, phoneApp, keys, people, backup, printers];
 // the public pages this installation's own replace (local.hides: ids), out of the menu
 const shownKinds = homeKinds.filter((v) => !(local.hides || []).includes(v.id));
 views.push(...shownKinds, ...local.views);
@@ -109,7 +110,7 @@ export const groups = [
   // voce sistema… anche autonomia»)
   // N165 F3 (owner, 27 Nov): ⚙️ the system was 14 pages — split: 💻 the machine, 🗝️ the people and the rules
   { id: "system", icon: "💻", title: "nav.g.system", views: ["status", "models", "updates", "https", "ups", "hosts", "keys"] },
-  { id: "admin", icon: "🗝️", title: "nav.g.admin", views: ["users", "accounts", "usage", "autonomy", "settings", "backup", "plugins", "phoneapp", "manuals"] },
+  { id: "admin", icon: "🗝️", title: "nav.g.admin", views: ["users", "printers", "accounts", "usage", "autonomy", "settings", "backup", "plugins", "phoneapp", "manuals"] },
   { id: "help", icon: "❓", title: "nav.g.help", views: ["guide", "bugreport", "ideas"] },
 ];
 // the machine's pages (owner, 2026-10-06, multi-user): a user sees neither them in the menu nor their data (the API

@@ -17,7 +17,8 @@ def fake(tmp_path, cfg):
     v.parent.mkdir(parents=True)
     v.write_bytes(b"onnx")
     v.with_suffix(".onnx.json").write_text("{}")
-    cfg.values.update(AURORA_TTS=True, AURORA_TTS_BIN=str(b), AURORA_TTS_DIR=str(tmp_path / "voices"), AURORA_TTS_ENGINE="piper")
+    cfg.values.update(AURORA_TTS=True, AURORA_TTS_BIN=str(b), AURORA_TTS_DIR=str(tmp_path / "voices"), AURORA_TTS_ENGINE="piper",
+                      AURORA_TTS_MOOD=False)                    # the plain voice: its tones are test_tts_mood's
     return calls
 
 

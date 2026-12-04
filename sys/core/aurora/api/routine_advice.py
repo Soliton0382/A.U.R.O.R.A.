@@ -39,8 +39,12 @@ def _review(who: str | None) -> None:
         added = sys_routine_advice.remember(cfg, fresh)
         log.info("routine advice: Aurora reviewed the routines: %d proposals, %d new", len(fresh), added)
         if added:
-            note("routines", "routine.advice", {"text": f"💡 Ho {added} suggerimenti per i tuoi agenti e routine: "
-                                                        "li trovi nella pagina 🤖 Agenti e routine, con «Applica»."})
+            from aurora import sys_lang                  # the reader's language (C955)
+            note("routines", "routine.advice", {"text": sys_lang.say(
+                f"💡 Ho {added} suggerimenti per i tuoi agenti e routine: li trovi nella pagina 🤖 Agenti e routine, "
+                "con «Applica».",
+                f"💡 I have {added} suggestions for your agents and routines: they are in the 🤖 Agents and routines "
+                "page, with «Apply».")})
     except Exception:                                    # noqa: BLE001 - a failed review is retried tomorrow
         log.exception("routine advice: review failed")
     finally:

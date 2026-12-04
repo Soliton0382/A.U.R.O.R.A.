@@ -66,7 +66,9 @@ def test_a_plugin_scan_asks_the_signature_once_not_once_a_plugin(cfg, monkeypatc
     folder = cfg.path("AURORA_PLUGINS_DIR")
     for name in ("one", "two", "three"):
         (folder / name).mkdir(parents=True)
-        (folder / name / "plugin.json").write_text(json.dumps({"name": name, "requires": []}))
+        (folder / name / "plugin.json").write_text(json.dumps(  # C815: the contract holds at load too
+            {"name": name, "requires": [], "version": "1", "kind": "tool", "description": {"it": "x", "en": "x"},
+             "command": ["{python}", "server.py"], "effects": {"*": "read"}}))
     asked = []
     monkeypatch.setattr(sys_ethics, "unsigned_plugins", lambda root, *a: asked.append(1) or {"two"})
     monkeypatch.setattr(plg_host, "_REFUSED", set())

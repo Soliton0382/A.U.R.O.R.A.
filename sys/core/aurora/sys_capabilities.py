@@ -44,7 +44,7 @@ def connections(cfg: sys_config.Config) -> list[dict]:
         if spec.get("key"):
             ready = mdl_router.configured(name, cfg)
             out.append(_line(f"cloud:{name}", ready, spec["label"], spec["label"],
-                             _t("pronto" if ready else "nessuna chiave o indirizzo", "ready" if ready else "no key or address"), f"{spec.get('base_key') or spec['key']} (🧠 Modelli)"))
+                             _t("pronto" if ready else "nessuna chiave o indirizzo", "ready" if ready else "no key or address"), f"{spec.get('base_key') or spec['key']} " + _t("(🧠 Modelli)", "(🧠 Models)")))
     found = shutil.which(str(cfg["AURORA_CLAUDE_CODE_BIN"]))    # where the calls look (C497: not on the services' PATH)
     out.append(_line("cloud:claude_code", bool(found), "Claude Code (abbonamento)", "Claude Code (subscription)",
                      _t("programma trovato" if found else "programma non trovato", "program found" if found else "program not found"), "AURORA_CLAUDE_CODE_BIN"))
@@ -96,7 +96,8 @@ def abilities(cfg: sys_config.Config) -> list[dict]:
     def synapses():
         from . import kno_synapse
         s = kno_synapse.stats(cfg)
-        return _line("synapses", s["links"] > 0, "Sinapsi", "Synapses", f"{s['links']} collegamenti, {s['concepts']} concetti")
+        return _line("synapses", s["links"] > 0, "Sinapsi", "Synapses",
+                     _t(f"{s['links']} collegamenti, {s['concepts']} concetti", f"{s['links']} links, {s['concepts']} concepts"))
 
     def study():
         n = int(cfg["AURORA_STUDY_PER_NIGHT"])

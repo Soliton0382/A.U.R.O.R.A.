@@ -16,7 +16,7 @@ import uuid
 
 from collections import OrderedDict
 from pathlib import Path
-from aurora import sol_reader, sys_config, sys_context, sys_features, sys_log
+from aurora import net_edge, sol_reader, sys_config, sys_context, sys_features, sys_log
 from aurora.sys_lang import say as _t   # each sentence in the reader's language (C526)
 from aurora.sys_devices import COOKIE, Devices
 from fastapi import HTTPException, Request
@@ -189,8 +189,8 @@ def _from_this_machine(request) -> bool:
 
 
 # Failed logins per client address: after AURORA_AUTH_MAX_FAILS in AURORA_AUTH_WINDOW_S the address is refused
-# for the same window (429), and the owner is told (a security incident notification). A direct loopback
-# caller (no proxy header) is counted too, all of them as one address with a ceiling LOCAL_TIMES higher (C568: it was
+# for the same window (429), and the owner is told (a security incident notification). A loopback caller
+# (whatever header it sends, C896) is counted too, all of them as one address with a ceiling LOCAL_TIMES higher (C568: it was
 # never counted — a plugin or a local process could guess a password against the API's own port without limit);
 # never firewalled: Aurora's own services live there, and their valid key passes a lockout anyway (auth).
 _fails: dict[str, list[float]] = {}
@@ -199,10 +199,11 @@ _fails_lock = threading.Lock()
 
 
 def _client(request: Request) -> str:
-    """The caller's address; behind Caddy (a local proxy) the first X-Forwarded-For is the real one."""
-    peer = request.client.host if request.client else "?"
-    fwd = request.headers.get("x-forwarded-for", "")
-    return fwd.split(",")[0].strip() if peer in ("127.0.0.1", "::1") and fwd else peer
+    """The caller's address; through the HTTPS edge's own socket (Caddy) the first X-Forwarded-For is the real one —
+    from anywhere else the peer itself (C896, N176 L14: any local process named any address on the loopback port)."""
+    if net_edge.via(request):
+        return request.headers.get("x-forwarded-for", "").split(",")[0].strip() or "?"
+    return request.client.host if request.client else "?"
 
 
 def via_tunnel(ip: str) -> bool:
@@ -213,8 +214,8 @@ def via_tunnel(ip: str) -> bool:
 
 
 def _local(request: Request) -> bool:
-    peer = request.client.host if request.client else "?"
-    return peer in ("127.0.0.1", "::1") and not request.headers.get("x-forwarded-for")
+    """A process of this machine on the loopback port, with or without a header naming another address (C896)."""
+    return not net_edge.via(request) and bool(request.client) and request.client.host in ("127.0.0.1", "::1")
 
 
 def _ceiling(local: bool) -> int:
@@ -260,7 +261,8 @@ def _failed(request: Request) -> None:
             from aurora import sec_hostfw
             r = sec_hostfw.block(cfg, ip, f"{n} credenziali sbagliate")
             if r.get("ok"):
-                note("security", "hostfw.block", {"title": f"🧱 {ip} bloccato sul computer di Aurora", "text": "login falliti"})
+                from aurora.sys_lang import say          # the reader's language (C955)
+                note("security", "hostfw.block", {"title": say(f"🧱 {ip} bloccato sul computer di Aurora", f"🧱 {ip} blocked on Aurora's computer"), "text": say("login falliti", "failed logins")})
         threading.Thread(target=keep_out, name="hostfw", daemon=True).start()
 
 

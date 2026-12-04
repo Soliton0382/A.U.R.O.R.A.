@@ -61,6 +61,9 @@ def make_sandbox(case: dict) -> tuple[str, Path]:
     # the phone app's sources, for their tests, as the self plugin (C507): without them the suite stops at its collection
     shutil.copytree(cfg.root / "sys" / "app", box / "sys" / "app", symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "keys", "tools", "build", "out"))
+    for part in ("evidentia", "deploy"):                 # as the self plugin (C965): the tests read them
+        if (cfg.root / "sys" / part).is_dir():
+            shutil.copytree(cfg.root / "sys" / part, box / "sys" / part, ignore=ignore, symlinks=True)
     shutil.copy2(cfg.root / "pyproject.toml", box / "pyproject.toml")
     for name in ("install.sh", "uninstall.sh", ".env.example", "CHANGELOG.md", "README.md", "README.en.md", ".github"):
         src = cfg.root / name                          # the root's files the tests read, as the self plugin (C312)

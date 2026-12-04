@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+import threading
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -12,15 +13,28 @@ from fastapi.responses import FileResponse
 from .core import auth, cfg, log, pipeline
 
 router = APIRouter()
-_opened: dict = {}                                     # the last sealed file opened: a video's ranges, one decrypt
+# the last sealed files opened (a video's ranges: one decrypt), by person, file and its time. C880 (N176 M6): it was one
+# dict cleared, filled and read back by every request — two people at once could get each other's plaintext
+_opened: dict = {}
+_opened_lock = threading.Lock()
+KEEP_OPENED = 4
 
 
-def _plain(path, uid: str) -> bytes:
-    stamp = (uid, path.stat().st_mtime_ns)
-    if _opened.get("stamp") != stamp:
-        _opened.clear()
-        _opened.update(stamp=stamp, data=path.read_bytes())
-    return _opened["data"]
+def _plain(path, uid: str, user: str | None = None) -> bytes:
+    from aurora import sys_context
+    key = (user if user is not None else (sys_context.user() or ""), uid, str(path))
+    stamp = path.stat().st_mtime_ns
+    with _opened_lock:
+        hit = _opened.get(key)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    data = path.read_bytes()                           # opened outside the lock: a long video does not stop the others
+    with _opened_lock:
+        _opened.pop(key, None)
+        _opened[key] = (stamp, data)
+        while len(_opened) > KEEP_OPENED:
+            _opened.pop(next(iter(_opened)))
+    return data
 
 
 def _range(header: str, size: int) -> tuple[int, int] | None:

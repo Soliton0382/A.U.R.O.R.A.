@@ -207,7 +207,8 @@ class AgentCalls:
             m.mask(args[field])                               # alone — the owner decides
             private += [v for v in m.to_ph if v not in private]
         from . import hom_safety                          # C536: lowering the house's security always waits for the owner
-        lowers = hom_safety.call_lowers(self.host.get(plugin).manifest if self.host.get(plugin) else {}, tool, args)
+        lowers = hom_safety.call_lowers(self.host.get(plugin).manifest if self.host.get(plugin) else {}, tool, args,
+                                        hom_safety.safe_entities(self.cfg))   # C879: the entities the owner tagged
         manifest = self.host.get(plugin).manifest if self.host.get(plugin) else {}
         carried = agt_asked.carries_out(self, manifest, args)   # C590: a way out after a network read
         held = bool(carried) or (agt_asked.owner_decides(self, effect) and tool not in (manifest.get("home_commands") or []))
@@ -248,7 +249,9 @@ class AgentCalls:
             emit("tool.cached", {"plugin": plugin, "tool": tool})
             r = {"ok": True, "text": cached}
         else:
-            r = self.host.call(plugin, tool, args, run_id)
+            # C966: a sandbox's caged suite is started here, not in the self plugin's cage (a nested bwrap is refused)
+            r = self._box_tests(args, emit) if (plugin, tool) == ("self", "run_tests") and args.get("sandbox_id") \
+                else self.host.call(plugin, tool, args, run_id)
             if keep and r["ok"]:
                 plg_shadow.put(self.cfg, plugin, tool, args, r["text"])
         if r["ok"] and plugin == "projects" and tool == "project_create" and args.get("name"):

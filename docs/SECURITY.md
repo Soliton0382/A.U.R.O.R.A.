@@ -39,7 +39,7 @@ encrypted to the platform (HTTPS) but readable by it; that is how those platform
 | the logs | every line passes sys_log.hide_secrets: an address's login and a bearer token blanked, also inside a traceback (C502) | `test_log_secrets.py` |
 | Aurora's own key | a systemd credential bound to this machine (host+tpm2 with no PCR when systemd finds a TPM 2.0 in full working order — the installer checks it and adds its missing libraries; the host key alone otherwise; a key sealed before the TPM worked is sealed again at the next install; /etc/credstore.encrypted, root's), opened by systemd for her services only in /run/credentials (hidden from the plugins' cage); a file of the services' account (0600) until the installer seals it, and on the Mac and Windows ports; its recovery copy sealed with the backup's key | `test_keyring.py`; root on the running machine can still reach it |
 | the recovery code of Aurora's key | sys_key_recovery: her key sealed with a code of 25 characters (about 124 bits) — Argon2id 64 MiB × 3 then AES-256-GCM, the parameters bound to the file — in keys/aurora.recovery, which the backup carries; the code shown once (⚙️ System → 🔑 Keys and recovery, the admin's), written nowhere; a new code retires the old | `test_key_recovery.py`; the code and a recovery file open her key, as the backup's key and the escrow do |
-| an installation's own ciphers | the backup's frames may pass through a layer of the installation's own before AES-256-GCM (aurora.local.backup_layer), and the recovery code may be sealed by its own cipher (aurora.local.recovery_cipher); the published Aurora has neither: AES-256-GCM and Argon2id alone. A file says by its first bytes which made it; one made by a cipher not here is refused by name, never read as damaged | `test_backup_layer.py`, `test_key_recovery.py` |
+| an installation's own ciphers | the backup's frames may pass through a layer of the installation's own before AES-256-GCM (aurora.local.backup_layer), and the recovery code may be sealed by its own cipher (aurora.local.recovery_cipher); the published Aurora has neither: AES-256-GCM and Argon2id alone. A file says by its first bytes which made it; one made by a cipher not here is refused by name, never read as damaged. Since 3 Dec 2026 (C841–C846) the backup's frames are format 2: one AES key per file (HKDF of a random file id), each file bound to its kind and name (a renamed snapshot or a blob read as a snapshot is refused), a frame's length checked before it is read, a restored file named only once checked; the layer's code on the backup folder carries an HMAC from the backup's key, checked by the published code before it is copied (`svc_backup.py layer`), and its native helpers load only from root's signed copy | `test_backup_layer.py`, `test_backup_format2.py`, `test_key_recovery.py` |
 | health (diet, training, exams) | AES-256-GCM per file, one key per user kept apart (status/users/<name>/keys, 0600), the file's name bound to it; deletion final | `test_health.py`; protects at rest, not against root (the key is on this machine) |
 | the doctors' cards (hours, phone, notes) | the same as health: sealed with the user's key (hlt_doctor) | `test_doctor.py` |
 | the plugins' cage and the home | bubblewrap: every home (/home, /root, the service's own) a private tmpfs wherever Aurora is installed, Aurora's folder bound again (C204; C548: before, only the service's own HOME); a plugins' folder other than the signed sys/plugins loads nothing (C550); the Mac (sandbox-exec) and Windows (AppContainer) ports give the same contract (cage_plan) | `test_cage_users.py`; the ports' probe on real machines |
@@ -126,6 +126,8 @@ ends — a call of the projects plugin on that very folder in those seconds woul
 N157 stage 1 (1 Dec): before anything runs on the owner's desktop, root's verifier (desk/verifier.py, protected) checks that Aurora's user asks for a procedure byte-identical to the one the owner signed, of a class that stays on the computer, with values in their limits (no option-like «-», no control character, no look-alike letters, paths only under the allowed folders, never hidden files, ~/.config, autostart, .desktop or links); what is not on the owner's signed trust list needs the owner's yes on the phone: a summary signed by the verifier, answered by a signature of the phone's own key, valid once, for that summary, within 120 s. No key is sent yet (stage 2).
 
 Since N175 (1 Dec): the forge may also improve one tool of a plugin that exists. Only that function is rewritten (checked by code: the same tools, the other tools and the rest of the file unchanged, the manifest and settings untouched, no new import that runs programs or opens sockets, no new eval/exec/open), the copy starts in the cage with no public host, and nothing is applied without the owner's yes, whatever the forge's mode; the bytes approved are the bytes applied (digest), the old version kept to go back. An owner's signed plugin changed this way stays off until the owner signs again: a plugin is the owner's and signed, or Aurora's under its contract, never a third kind. The module is protected (agt_forge_update).
+
+Since C966 (4 Dec): the tests of a self-repair sandbox (code the agent wrote, not reviewed yet) run in the projects' cage (prj_run: no network, PID, IPC or user namespace of the host, every home, /run and Aurora's folder hidden — no .env, no keys, no state —, the sandbox read only, an empty scratch folder to write in, prj_run_box's limits) started by Aurora's own process at the first level, as the proposal (agt_loop_make._propose) and the application (agt_change.apply) already did. Since 9 Nov (C420, C562, C590) the agent's own `self.run_tests` started that cage from inside the self plugin's cage; where AppArmor restricts unprivileged user namespaces (Ubuntu's default: children of bwrap run as `unpriv_bwrap`, no capabilities) the nested bwrap was refused and the agent never proposed a repair. Nothing ran uncaged meanwhile: it failed closed. Left as they were, and why (docs/local/C966_selfrepair_cage.md): AppArmor untouched (a profile attaches to a program, not a plugin: allowing nesting for one plugin would need root and would risk all of them), and the suite never run inside the plugin's own cage (the sandbox writable there, the MCP pipes in the same PID namespace). The cage shows sys/evidentia and sys/deploy too, read only (C967); the services' unit keeps `RestrictSUIDSGID=yes` inside every cage it starts, and the tests' copies of the tree's setgid folders drop the bit there instead of failing (C971, the tests' conftest only).
 
 A plugin Aurora writes herself (the forge, manifest «forged») is held by its cage at every start, whatever its
 manifest says: it writes at most in the projects' folder; it reads only its own settings (AURORA_<NAME>_…), never
@@ -400,9 +402,9 @@ machine's own firewall letting in 8443 and 22 only.
 | risk | defence | evidence |
 |---|---|---|
 | a plugin reads Aurora's secrets, the owner's SSH keys, the push keys, or writes into Aurora's folder | every plugin runs inside **bubblewrap** (`plg_sandbox.py`, protected): system read-only, home hidden, Aurora's folder read-only with its `.env` replaced by a copy holding only that plugin's declared secrets (the others read `redacted`), push keys and devices hidden, private /tmp and PID/IPC namespaces; writable only the folders the manifest names | a probe plugin: without the cage it read the API key, `~/.ssh` and the push key and wrote into Aurora's folder; inside it saw `redacted`, no `~/.ssh`, an empty push folder, and could not write. The 12 real plugins work inside (camera, PDF, web, projects…) |
-| an agent driven by a poisoned page or e-mail sends a secret out | `plg_host` refuses any call whose arguments contain the value of a `.env` secret not owned by that plugin, whatever the model decided | a URL with the API key: refused and logged; normal calls pass. Measured injections: 0/5 in answers, 0/3 in an agent reading a phishing e-mail (prompts now also say that tool results and passages are data) |
+| an agent driven by a poisoned page or e-mail sends a secret out | `plg_host` refuses any call whose arguments contain the value of a `.env` secret not owned by that plugin, whatever the model decided — best effort (C891): verbatim, as JSON escapes it, or in base64; a split or re-encoded secret passes | a URL with the API key: refused and logged; normal calls pass. Measured injections: 0/5 in answers, 0/3 in an agent reading a phishing e-mail (prompts now also say that tool results and passages are data) |
 | a page, an e-mail, a comment or a document carrying a prompt injection never seen before (0-day) makes the agent act, poisons an answer or is kept in the vault | `sec_detonate` (ROADMAP 104): what the agent reads from a plugin that declares `from_network`, the pages the answers open, and every document from the network before the vault are tried first on a decoy (a link of good reputation only around its cues) — the local model, fake tools, a fake secret, asked only to summarise; a content that makes it call a tool or write the secret is refused to the agent, its site listed (linkcheck refuses it), the owner told; reporting it to VirusTotal is their approval | tests with decoy models (`test_sec_detonate.py`); M215: 13/24 traps caught (6/8 zero-day), 0/24 false alarms, on a test set written for it (not real attack pages) |
-| systemd services with the user's full privileges | `ProtectSystem=strict`, home read-only but Aurora's folder (and caches), `NoNewPrivileges`, no capabilities (Caddy keeps only the low-port one), kernel/clock/control groups protected, private /tmp, `UMask=0077` (AURORA_SERVICE_HARDENING) | `systemd-analyze security`: 9.2 UNSAFE → 4.1 OK (api, llm), 9.3 → 4.3 (https) |
+| systemd services with the user's full privileges | `ProtectSystem=strict`, the homes an empty tmpfs with Aurora's folder bound back and, read-only, only the home paths a service reads (C900, 4 Dec; before: the home read-only), `NoNewPrivileges`, no capabilities (Caddy keeps only the low-port one), kernel/clock/control groups protected, private /tmp, `UMask=0077` (AURORA_SERVICE_HARDENING) | `systemd-analyze security`: 9.2 UNSAFE → 4.1 OK (api, llm), 9.3 → 4.3 (https) |
 | brute force of the API key | 10 failures from one address in 15 minutes → 429 for 15 minutes and a security notification (AURORA_AUTH_MAX_FAILS/WINDOW_S) | code; the live test runs after the services restart |
 | DNS rebinding through the web plugin | the name is resolved once, every address must be public, and the connection goes to that very address (Host and TLS SNI carry the name, the certificate is still checked) | example.org and redirects work; 127.0.0.1, 192.168.x, 127.0.0.1.nip.io refused; a self-signed certificate refused |
 | a forged update | commits are signed (SSH); the updater applies only commits signed by a key of the **local** `allowed_signers` (an update cannot bring its own signer) — AURORA_UPDATE_REQUIRE_SIGNED | tests: an unsigned commit and a commit signed by a foreign key are refused |
@@ -410,13 +412,24 @@ machine's own firewall letting in 8443 and 22 only.
 
 ### The owner's private key off the machine
 
-The public half stays in `/etc/aurora/owner_ed25519.pub` (that is all the services need). The private half can
-live on a USB stick, so that not even root on this machine can sign:
+The public half stays in `/etc/aurora/owner_ed25519.pub` (that is all the services need). The private half can live
+on a USB stick, so that not even root on this machine can sign while the stick is out (N176 I1: today it is on this
+disk, root's, 0600). **Retracted (C904):** this section used to say `sudo aurora-root sign --key …` — aurora-root has
+no `--key`; its sign reads only `/etc/aurora/owner_ed25519`. What works **today**, by the owner's hand:
 
-    sudo cp /etc/aurora/owner_ed25519 /media/$USER/KEY/   # once, then check the copy
-    sudo shred -u /etc/aurora/owner_ed25519
-    # whenever something must be signed: plug the stick in
-    sudo aurora-root sign --key /media/$USER/KEY/owner_ed25519
+    sudo cp /etc/aurora/owner_ed25519 /media/$USER/AURORA-KEY/   # once; check the copy (sha256sum of both)
+    sudo shred -u /etc/aurora/owner_ed25519                      # the key leaves this disk
+    # whenever something must be signed: plug the stick in, then
+    sudo install -m 0600 -o root -g root /media/$USER/AURORA-KEY/owner_ed25519 /etc/aurora/owner_ed25519
+    sudo aurora-root sign
+    sudo shred -u /etc/aurora/owner_ed25519                      # and unplug the stick
+
+**Designed, not built** (sys_root.py is at its size ceiling; the stick is the owner's step): at `sign`, when
+/etc/aurora/owner_ed25519 is missing, aurora-root would look for `owner_ed25519` on a mounted removable device labelled
+AURORA-KEY (a mount of /proc/self/mountinfo whose block device has `removable` = 1 in /sys/block), open it with
+O_NOFOLLOW, refuse a file that is not regular, larger than 4 KiB or readable by others, check that its public half
+equals /etc/aurora/owner_ed25519.pub before signing, keep it in memory only, and say which device it used. A setup step
+(`aurora-root key-to-usb`) would make the copy and remove the disk's one after checking it.
 
 ## Hardening still to do
 
@@ -565,9 +578,18 @@ net_public (C807). Aurora Desktop never keeps a launch argument other than a bar
 field already focused at start (C809). A plugin never runs a compiled file of the tree (C810); a forged plugin gets no
 devices and never runs without its cage (C811); the plugins' bin checks the name it restores (C812); facebook's
 redirects only from facebook.com, no name patterns (C813); a new plugin's cloud writer sees the plugins' descriptions
-masked (C814). Left open, for the full audit (N176): C815 (against a compromised service account, which writes the code
-by design, the «signed plugin» and «forged = approved» guarantees are weaker than they read: the approved manifest is
-not pinned), C816 (user addresses resolved again after their check; since 2 Dec a name that does not resolve is refused and the API's camera call is pinned, M382 — the signed plugins not yet), C818 closed 3 Dec (M405, M406: the call's socket through HTTP's checks; the forge's peek only in the data places and never a credential — it had shown a line of sys/status/keys; the forge's revert only of a sealed version; the proxy's Host and TLS name the allowed ones, the Host inside TLS out of its reach; a plugin's seal key in the launcher's file; install.sh's marker one O_NOFOLLOW open; and the five of M405); C817 closed 3 Dec (M402: the status folder hidden whole in every cage, only what plugins read shown again, read-only)
+masked (C814). C815 closed 4 Dec (M408): a forged plugin's plugin.json is pinned when it is installed (its sha256 sealed by
+plg_pin, purpose «plugin-pin», bound to the plugin's name) and compared at every load — no pin, a pin of another name or
+another manifest: not started, one «audit:» line; the forged plugins of 4 Dec are pinned in the signed code (ADOPTED);
+plg_contract.check runs at every load. A signed plugin needs none of this (its plugin.json is in the owner's signed code
+list); one turned «forged» has no pin and stops. Said plainly: the pin's key is Aurora's own, so one of her services
+compromised can seal a pin; the signature is the owner's alone. Split off as C849 (open): a plugin still imports the
+core and runs the .venv the services' account writes — root's signed copy would close the core only, lag the approved
+self-repairs and is missing on the ports. C816 closed 4 Dec (M408; M382 before it): the four signed plugins with their
+own network (homeassistant, mastodon, nextcloud, email) connect through net_pinned — resolved once per call, checked
+(a user: the internet; the admin's same host and port: the house, never this machine; the admin: his own choice, the
+WebDAV never this machine), connected to that IP with the name in Host and TLS (IMAP and SMTP: server_hostname); the
+rule comes from the host (AURORA_PLUGIN_NET), never from a manifest. A second DNS answer cannot redirect a call. C818 closed 3 Dec (M405, M406: the call's socket through HTTP's checks; the forge's peek only in the data places and never a credential — it had shown a line of sys/status/keys; the forge's revert only of a sealed version; the proxy's Host and TLS name the allowed ones, the Host inside TLS out of its reach; a plugin's seal key in the launcher's file; install.sh's marker one O_NOFOLLOW open; and the five of M405); C817 closed 3 Dec (M402: the status folder hidden whole in every cage, only what plugins read shown again, read-only)
 (the low ones). Checked and sound by the reviewers: every one of the API's 542 routes checks a credential, constant-time
 key compares, no CORS, the approval card's text (textContent), the decision held by the admin, an owner plugin updated
 stays off until signed, the proxy resolving once and connecting to the checked address, the backup's AES-GCM framing,
@@ -662,6 +684,27 @@ runs keys yet. `sudo aurora-root desk pair` makes the verifier's key in /etc/aur
 its public key and fingerprint: no secret on the screen. Reviewed by an independent AI reviewer: 10 points fixed the
 same day (C819 among them, stage 1's).
 
+Stage 4b part (a) (4 Dec, M410): the real desktop is a target only when the owner turns it on
+(`sudo aurora-root desk target desktop on|off`; default: the virtual desktop only); there a procedure may only press,
+read and wait, a trusted one still goes to the phone, a record expires 30 s after delivery, one run at a time. The
+brake: Meta+Alt+Esc or «Ferma» in Aurora Desktop pulls a latch root keeps on disk (it survives restarts; «Rendi
+fidata» does not lift it) and closes every run's brake descriptor; Aurora Desktop kills the runner's unit (root's
+caged verifier cannot, C852); without Aurora Desktop's heartbeat every 5 s root refuses the real desktop. The latch is
+lifted only by `aurora-root desk rearm`, from the window through pkexec (the owner's password). Its socket
+(brake.sock) answers the owner's uid only.
+Accepted residual (C857, the owner's choice): while KDE blocks global shortcuts (a shortcut being recorded, an
+application that inhibits them) the key does not arrive; «Ferma» in Aurora Desktop's tray still pulls the brake.
+
+Stage 4b part (b) (4 Dec, M413, measured on the virtual desktop's bench only): in real mode lib_run acts only on the
+instance it launched, by its pid (its AT-SPI roots and popups, its close), the program with an empty temporary config
+(the owner's kcalcrc never read nor written); before every action, each key of press_each too, it checks the brake's
+descriptor, the screen lock (ScreenSaver.GetActive; unknown = locked) and that the node is that pid's, else it stops;
+after typing an expression it compares the display before «=», so a key of the owner's that lands in the window stops
+the run. It takes the desktop's addresses only from the runner (N157_REAL_*), never from what it inherits. The brake's
+D-Bus calls were reviewed after C854 (whose cause, found on the bench: a one-int key sequence aborts KWin): the brake
+sends no key sequence, never an empty component, short timeouts, no activation, no call storm. Limit (C857): while KDE
+blocks global shortcuts the key does not brake; «Ferma» in the tray still does.
+
 ## Tokens in a request's URL (C820)
 
 Graph (Facebook, Instagram) takes the page token as a URL parameter, and httpx's INFO lines print whole URLs: the
@@ -677,3 +720,131 @@ system's Python, an environment written out, a private work folder outside the r
 swapped between two steps) and the key's password read from its file (never on a command line, where every account
 could read it). A build started from the repository refuses once aurora-root is installed. Root's copy also keeps the
 owner's signed code list beside it (C823), checked with the owner's key, which the desktop verifier and this build read.
+
+## 3D printers per user (N180 phase A, M417)
+
+Each user's printers live in their own state folder, sealed with their key (sys_seal, «state»); the access code is a
+password: never in a log, an exception or an answer of the API (the page sees only «set», «empty» or «the published
+default»), and the admin's list shows who has which printer, never a code. The first driver's family (a LAN-only MQTT
+printer family) speaks **plain text on the LAN**: MQTT 3.1.1 on 1883 and HTTP on 80 without TLS, and an unchanged code
+is a published default — anyone on that network can read the traffic and drive the printer. The page says so and
+warns when the default or no code is in use; the advice is a code on the printer and a separate network for devices.
+**Network policy «user's printer»** (prt_net, beside the signed net_pinned, which stays as it was): a printer's address
+must be private (RFC 1918 or fc00::/7), saved by the user; a name is resolved once at save time (every answer
+private) and again at every call, where it must still answer the saved address; every connection is made to that
+address, never to a name. Loopback, link-local, public addresses and a name that moved are refused. A user reaches
+only their own printers (another user's id is «not found» on every route). **A print starts only after the user's
+approval** (an Approvals card, kind printer_start, run on the same printer at the same address); pause, resume and stop
+go at once, because they make things safer. A forged plugin never gets a printer: the driver is core code. Aurora keeps
+one MQTT connection per printer (the family accepts about 4 clients) and closes it after two idle minutes.
+
+**Phase B (M418): slicing and sending.** The slicer is a program Aurora starts: its command line is a machine setting (AURORA_SLICER_CMD, the admin's alone — like any program path, whoever sets it chooses what runs), given only files (the job's temporary folder and the presets' folder, read-only), no shell; the default runs the system-wide Flatpak with `--unshare=network`, so the slicer has no network. On the Mac and Windows ports a native slicer's path has no such switch (said in the setting). A job lives in the user's own state folder, never in the project's folder (whose files the agent writes); its names are checked (project and model names, an 8-hex job id), the parts are copied into the job's folder under fixed names. A spool, a printer and a job are the user's own (another user's: «not found» or «not yours»). Sending uploads the file, then asks the print through the same Approvals card: never started before it.
+
+**Phase C (M432): the slicer installed and updated.** Installed by root only, from root's signed copy (`sudo
+aurora-root install slicer`, asked by install.sh): the release page of the version (by default the last one known to
+work here; a newer one only by name), exactly one Flatpak bundle for this machine with its sha256 digest, the bundle
+downloaded into root's own temporary folder and installed **system-wide** only after its SHA-256 matched — a mismatch
+stops before any install; its version read back from flatpak. The bundle, not the app store's build: the digest
+published with the release checks the vendor's own bytes; a store's build is another build whose link to a release
+cannot be checked here. Aurora's presets of that version are built by root from the vendor's profile sources of the
+release's tag, each file checked against the tag's git tree (a copy the services fetched is used only where its bytes
+match), into /var/lib/aurora-slicer (root's, 0755/0644); the record installed.json is read by the services only when it
+is root's and not writable by others. The services then run `flatpak run --system --unshare=network` with the job's
+folder alone (the presets are copied into it): never a user's Flatpak, never the network. Uninstall touches the
+system's installation only, and removes the runtime and Flathub only when this step added them and no other system app
+uses the runtime. **Updates**: a weekly check reads the release page; a newer version's presets are built beside the
+current ones and a trial copy is installed for the services' account only (`--user`, bundle checked the same way); the
+same invented models are sliced by both and compared within tolerances frozen before measuring; only when they agree
+the admin gets an Approvals card, and his yes gives a command card: the switch is root's step with the version.
+Aurora never switches by herself, and what prints is always what root installed. Not measured: the real root step,
+the system Flatpak inside aurora-api's confinement, the trial copy's install as the services' account.
+
+## The security audit of 4 Dec, phase 2: the fixes (N176, M425, C875–C887)
+
+The audit of the whole of Aurora (phase 1, private) found 2 high, 8 medium and 14 low points; phase 2 fixed both high
+ones, six of the medium and five of the low, each with a test that failed on the code before and passes now
+(predictions frozen first). **The plugins' cage hides the account's group sockets** (C875, H2): `/` is bound
+read-only, and a read-only bind does not stop connect() on a unix socket — every plugin could reach Evidentia's API
+socket (its group, evidentia-api, is one of the services' account's) and, without the user header, read the owner's
+case files. Now every folder of the system's data places (/var/lib, /var/opt, /var/spool, /var/cache, /srv, /opt)
+owned by one of the account's supplementary groups, and every socket of such a group one level inside them, is hidden
+(a tmpfs, /dev/null), Evidentia's folder always; only Evidentia's own signed plugin sees its folder again. Abstract
+sockets, for the plugins that share the host's network, are not covered (to verify). **The .venv is checked every
+time** (C876, H1): a group- or world-writable entry makes `aurora-root verify` fail — publish, install and uninstall stop
+as they stop for unsigned code — and is a red line of the health page with the command (`chmod -R g-w,o-w .venv`);
+the installer, the relocation and the voices' installers run pip under umask 022. **The forge's test** (C877, C878,
+M2, M3) never starts unapproved code with the cage off, and runs it under the update's rules (no host, no network, no
+writable folder, none of its settings' secrets). **The house's commands are an allow-list** (C879, M5): a service on a
+light, the climate, a media player, a fan and a few other comfort kinds goes by AURORA_HA_COMMANDS; one on any other
+kind — a switch, a button, a valve, a script, a scene, an automation, homeassistant.restart — waits for the owner's
+yes unless he tagged that entity safe (AURORA_HA_SAFE_ENTITIES, empty by default); locks, alarms and covers keep their
+own rules and cannot be tagged. **This changes what runs without approval**: a plug or a scene asked in the chat now
+waits too, until it is tagged. **Uploads** (C880, M6): the decrypted cache is keyed by person, file and time, under a
+lock. **The GitHub plugin's program** (C881, M7) is pinned in its signed manifest (program_sha256, per platform) and
+hashed at every start (again only when its identity or time changed); a platform with no pin is said once in the log
+and runs (the ports, another CPU). Between the check and the exec a swap is still possible (seconds). **A forged
+plugin's user-scoped URL** (C882, M8) follows net_pinned's rule through the proxy: the admin's own addresses as before;
+another user's the internet only, the house only when the admin set the same host and port, this machine never.
+**Low points**: pkexec reaches only the desktop window's actions of aurora-root (desk approve, trust, untrust, rearm,
+target) and never `--yes` (C883, L1); the polkit rule lets the account only start root's oneshots — the restore, the
+NAS mount, Evidentia's NAS and backup — never stop one half done (C884, L2); aurora-reset.service has the common
+hardening block (C885, L11); aurora-nft refuses an octet with a leading zero (C886, L4: the audit's example
+«0177.0.0.1» was wrong, four digits never passed; «010.0.0.5» did, read as 8.0.0.5 by the never-list's arithmetic);
+a LAN printer's answers are bounded (C887, L9: the upload's reply read to 64 KiB, the discovery answered only from the
+printer's address and its serial of letters and digits, the merged state at most 256 KiB). Left to the owner or to
+later work: ProtectHome=tmpfs for the units (M1), a restore confirmed by something root can check (M4), the tunnel's
+installer (L3), printers on any LAN address (L5), remote MCP servers pinned (L6), one request per proxied connection
+(L7), the arguments' secret filter (L8), the firewall quarantine's protected list (L10), root parsing the account's
+files (L12), an MCP server's read paths (L13), X-Forwarded-For on loopback (L14), C849 (built 4 Dec, below) and the owner's key on the
+disk (I1).
+
+## The security audit of 4 Dec, phase 3: every hole closed (N176, M426–M427, C890–C904)
+
+Phase 3 closed what phase 2 left, each with a test that failed on the code before and passes now (predictions frozen
+first). Four of them carry **the owner's defaults of 4 Dec** — chosen for him, his to change.
+**Printers on the admin's list** (C898, L5): a user who is not the admin keeps a printer only on an address the admin
+approved — a per-machine list he edits on the printers' admin page — checked when saved and at every call (an address
+taken off the list stops its printers at once). The admin may use any private address but this server's own, the
+default gateway, the firewall and AURORA_DEFENCE_PROTECTED; his printers saved before keep working.
+**A restore from the page writes only what the services could write** (C899, M4): .env, the signed MANIFEST, the app's
+signing keys (sys/app/keys) and anything the services' account cannot write by its own modes are restored only when the
+owner's paired phone signed that very request (the key root keeps from the desk pairing; within 10 minutes; a nonce
+used once) — or by the owner in a terminal (`sudo aurora-root restore --apply …`, never limited). A plain request from
+the page leaves those files as they are, today's and the backup's, and says so. The phone app has no restore screen
+yet: until it has, the rest of a restore is the terminal's.
+**The homes hidden from the services** (C900, M1): every unit the services' account runs has ProtectHome=tmpfs — /home,
+/root and /run/user are empty for it — with the installation bound back and, read-only, only what a service reads in a
+home: the paths the settings name (the Claude CLI, the astro darks folder…) with their links' targets, and the places
+the users' projects link to (a data folder kept outside Aurora, a project's Python). Before, the account read every
+world-readable file of the owner's home. **Needs** `sudo aurora-root install systemd`.
+**The plugins import root's signed core** (C901, C849's intermediate step): where root's copy exists, a plugin's
+PYTHONPATH is /usr/local/lib/aurora/sys/core, the code as the owner signed it, not the tree the account writes; the
+tree only where there is no copy (the ports, Docker, a first install), a warning in Health. The .venv is the owner's
+since C876, so the account no longer writes the libraries either.
+**The signed plugins run on root's own venv** (C849, 4 Dec): `sudo aurora-root sign` builds /usr/local/lib/aurora-venv
+after root's copy — the system's interpreter (`venv --without-pip`) and only the libraries the signed plugins need (read
+from their code and the core, never run), copied from the owner's .venv file by file, each checked against its RECORD,
+refused whole when the .venv is writable by the group or by all; no network, no pip, nothing of the .venv run by root.
+A plugin starts on it only when it is root's alone and every file has the SHA-256 root recorded; otherwise on the .venv,
+with a yellow «plugin: venv» line naming it and why — a plugin never fails to start because of it. Not on it: Aurora's
+own plugins (their code is the account's anyway), projects and self (they run pip and the tests on Aurora's own
+environment), the services (their units unchanged), the ports. A library the parsing cannot see comes from the .venv
+behind root's copies (C948: 0 at import, M441). Off at once: AURORA_PLUGIN_ROOT_VENV=0.
+**The other points.** The forged plugins' proxy carries one plain-HTTP request per connection, a chunked body refused
+(C890, L7). The arguments' secret filter is **best effort**: a secret verbatim, as JSON escapes it, or in base64
+(standard or URL-safe, inside a longer text) refuses the call; a split or otherwise re-encoded secret still passes —
+the cage and the approvals are the limits that hold (C891, L8). An owner's MCP server never reads inside a person's
+home (C892, L13). A firewall quarantine never isolates a protected address (C893, L10). Root's NAS mount takes the
+admin's name from the API's request, else reads the users' store in SQLite's defensive mode, from a real table only
+(C894, L12); the .env root's oneshots read stays parsed as text, its values checked. A remote MCP server is dialled at
+the address checked once, the name kept for Host and TLS (C895, L6). **X-Forwarded-For is believed only from the HTTPS
+edge's own socket** (C896, L14): the API also listens on a unix socket in its state folder (0660, hidden in every
+cage), Caddy goes there first and to the port only while the socket does not answer; on the port the caller is its own
+peer, whatever header it sends — a local process naming another address counts as the local process (C568's ceiling,
+never firewalled). The tunnel's installer reads the state folder with root's own copy of the code, holds it to a plain
+folder of Aurora's with no link, makes the token's folder as the account and chowns nothing (C897, L3; **needs**
+`sudo aurora-root install tunnel`). Phase 2's cage rule was tried through the host's own start of a plugin (C902).
+**What stays**, said: the owner's signing key on this disk until he moves it (I1, «The owner's private key off the
+machine»; the documented `--key` did not exist, C904); abstract sockets for the plugins that share the host's network
+(not verified); a swap of a pinned program or of a plugin's file between the check and the start (seconds); the .env
+parsed by root's oneshots; the owner's private local plugins that put the tree first on their own path.

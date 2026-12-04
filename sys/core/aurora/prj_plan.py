@@ -25,7 +25,7 @@ import re
 import time
 from pathlib import Path
 
-from . import sys_config, sys_seal, sys_users_layout as L
+from . import sys_config, sys_lang, sys_seal, sys_users_layout as L
 
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 TRIES = 3                      # failures on one step before it is blocked and told
@@ -193,5 +193,6 @@ def daily_line(cfg: sys_config.Config, project: str, now: float | None = None) -
     plan["told_day"] = day
     save(cfg, project, plan)
     done = sum(s["status"] == "done" for s in plan["steps"])
-    return (f"{project}: {done}/{len(plan['steps'])} passi fatti; nelle ultime 24 ore {len(runs)} tentativi, "
-            f"{sum(r['exit'] == 0 for r in runs)} riusciti.")
+    n, ok = len(plan['steps']), sum(r['exit'] == 0 for r in runs)
+    return sys_lang.say(f"{project}: {done}/{n} passi fatti; nelle ultime 24 ore {len(runs)} tentativi, {ok} riusciti.",
+                        f"{project}: {done}/{n} steps done; in the last 24 hours {len(runs)} attempts, {ok} succeeded.")

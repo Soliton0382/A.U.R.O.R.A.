@@ -174,6 +174,11 @@ def sandbox_create(label: str = "change") -> str:
     if (ROOT / "sys" / "app").is_dir():
         _tree(ROOT / "sys" / "app", box / "sys" / "app",
               shutil.ignore_patterns("__pycache__", "*.pyc", "keys", "tools", "build", "out"))
+    # Evidentia's sources and the deploy folder (units, nft, the tunnel's installer), read by the tests: without them
+    # 53 tests failed in every sandbox since Evidentia came inside Aurora (27 Nov), so no repair could be proposed (C965)
+    for part in ("evidentia", "deploy"):
+        if (ROOT / "sys" / part).is_dir():
+            _tree(ROOT / "sys" / part, box / "sys" / part, ignore)
     # the starting copy: the diff and the change applied are what was done HERE, not what moved in the live code (C145)
     _tree(box / "sys" / "core", box / ".base" / "sys" / "core")
     shutil.copy2(ROOT / "pyproject.toml", box / "pyproject.toml")

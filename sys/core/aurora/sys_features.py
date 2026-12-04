@@ -184,18 +184,23 @@ def config_problems(cfg: sys_config.Config) -> list[str]:
     """Settings that contradict each other: a step given to a provider without its key, a switch on without its
     model. Each one would fail only when used; said here, at once."""
     from . import mdl_router
+    from .sys_lang import say                         # health lines: in the reader's language (C955)
     out = []
     for role, a in mdl_router.assignments(cfg).items():
         p = mdl_router.PROVIDERS.get(a["provider"], {})
         if p.get("kind") not in ("local", "claude_code", None) and not mdl_router.configured(a["provider"], cfg):
-            out.append(f"{role} → {a['provider']}: {p.get('base_key') or p.get('key')} vuota (ricade sul locale)")
+            key = p.get('base_key') or p.get('key')
+            out.append(say(f"{role} → {a['provider']}: {key} vuota (ricade sul locale)",
+                           f"{role} → {a['provider']}: {key} empty (falls back to local)", cfg))
         if p.get("kind") == "openai" and not a.get("model"):
-            out.append(f"{role} → {a['provider']}: nessun modello scelto (ricade sul locale)")
+            out.append(say(f"{role} → {a['provider']}: nessun modello scelto (ricade sul locale)",
+                           f"{role} → {a['provider']}: no model chosen (falls back to local)", cfg))
     for name, (_, _, _, _, switch, _) in FEATURES.items():
         if switch and cfg[switch]:
             c = check(cfg, name)
             if not c["ok"]:
-                out.append(f"{switch} acceso ma {', '.join(c['missing'])} manca")
+                out.append(say(f"{switch} acceso ma {', '.join(c['missing'])} manca",
+                               f"{switch} on but {', '.join(c['missing'])} missing", cfg))
     return out
 
 

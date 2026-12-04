@@ -19,8 +19,9 @@ router = APIRouter()
 async def create_pdf(request: Request) -> dict:
     """{"title", "text" (Markdown)} -> a PDF in AURORA_DOCUMENTS_DIR, marked as AI-generated."""
     from aurora import doc_pdf, txt_lang
+    from aurora.sys_lang import say
     body = await request.json()
-    text, title = str(body.get("text", "")).strip(), str(body.get("title", "")).strip() or "Documento di Aurora"
+    text, title = str(body.get("text", "")).strip(), str(body.get("title", "")).strip() or say("Documento di Aurora", "Aurora's document")
     if not text:
         raise HTTPException(status_code=400, detail="empty document")
     try:

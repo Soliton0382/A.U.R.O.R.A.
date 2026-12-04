@@ -37,7 +37,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from aurora import sys_backup, sys_backup_parts, sys_config, sys_formats, sys_seal  # noqa: E402
+from aurora import sys_backup, sys_backup_parts, sys_config, sys_formats, sys_restore_gate, sys_seal  # noqa: E402
+from aurora.sys_restore_gate import REQUEST, SNAP, read_request  # noqa: E402,F401 — moved there (the size rule)
 
 KEEP_FROM_CODE = ("sys/core/ethics/MANIFEST.json",)       # the signature of the code here, never an old one
 UNITS = ("aurora-api", "aurora-rem", "aurora-sentinel", "aurora-models", "aurora-harvester", "aurora-llm")
@@ -255,10 +256,11 @@ def covered(cfg, root: Path, rel: str) -> bool:
     return any(rel.startswith(b.rstrip("/") + "/") for b in bases)
 
 
-def apply_parts(cfg, p: dict, parts: tuple[str, ...], users: tuple[str, ...] = ()) -> None:
+def apply_parts(cfg, p: dict, parts: tuple[str, ...], users: tuple[str, ...] = (), full: bool = True) -> None:
     """Only some parts back; the rest of this installation is not touched. File by file: what a part holds here today
     goes aside, whole, so that a shard of today never stays next to a registry of the backup. Any failure puts all back
-    as it was, and Aurora starts again either way."""
+    as it was, and Aurora starts again either way. full=False (C899: a request from the page the owner's phone did not
+    sign): only what the services' account could write itself — the rest left as it is, today's and the backup's."""
     root = cfg.root.resolve()
     stage, aside = Path(p["stage"]), Path(p["aside"])
     print(f"1/6 formats: {p['compat']['verdict']} {p['compat']['why']}")
@@ -276,7 +278,13 @@ def apply_parts(cfg, p: dict, parts: tuple[str, ...], users: tuple[str, ...] = (
     done: list[tuple[Path, Path]] = []
     T = _Trees(root, aside)                              # C557: every write below through directory fds, no link followed
 
+    who = sys_restore_gate.account(cfg)
+
     def move(src: Path, dst: Path) -> None:
+        rel = (dst if dst.is_relative_to(root) and not dst.is_relative_to(aside) else src).relative_to(root).as_posix()
+        if not full and sys_restore_gate.beyond(root, rel, who):     # C899: past the account's own reach
+            print(f"    kept as it is, past the services' own reach (the owner confirms it: phone or terminal): {rel[:120]}")
+            return
         T.move(src, dst)
         done.append((src, dst))
     changed = "config" in parts and other_keys(cfg, stage)
@@ -320,7 +328,7 @@ def apply_parts(cfg, p: dict, parts: tuple[str, ...], users: tuple[str, ...] = (
         if "config" in parts:
             env_sync = Path(__file__).with_name("sys_env_sync.py")
             # -I (C592): as root nothing of the environment or of the folder it stands in is imported
-            if subprocess.run([sys.executable, "-I", str(env_sync)], cwd=root, capture_output=True).returncode == 0 and (root / ".env.proposed").exists():
+            if full and subprocess.run([sys.executable, "-I", str(env_sync)], cwd=root, capture_output=True).returncode == 0 and (root / ".env.proposed").exists():
                 T.swap_env()
         if _as_root():                                   # what stays there is for Aurora's account to clear
             uid = cfg.path("AURORA_STATUS_DIR").stat().st_uid
@@ -404,39 +412,9 @@ def notes(parts: tuple[str, ...]) -> str:
 # snapshot's name, parts and users from their own lists, nothing else; no older than 10 minutes; read once. What it
 # does is what --apply does (today's data aside, never deleted). The result goes to /var/lib/aurora-restore, root's,
 # readable by the page after Aurora is back.
-REQUEST = "restore-request.json"
 RESULT = Path("/var/lib/aurora-restore/result.json")
-SNAP = __import__("re").compile(r"^(latest|\d{8}-\d{6})$")
 EVD_PY = "/usr/local/lib/aurora-evidentia/venv/bin/python"
 EVD_BACKUP = "/usr/local/lib/aurora/sys/evidentia/script/evd_backup.py"
-
-
-def read_request(cfg, max_age: float = 600) -> dict:
-    """The request, checked; ValueError for anything else. Removed once read."""
-    folder = cfg.path("AURORA_STATUS_DIR") / "backup"
-    f = folder / REQUEST
-    fd = os.open(f, os.O_RDONLY | os.O_NOFOLLOW)
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > 4096 or st.st_uid != folder.stat().st_uid or st.st_mode & 0o022:
-            raise ValueError("the request is not a small file of Aurora's own, writable by her alone")
-        raw = os.read(fd, 4097)
-    finally:
-        os.close(fd)
-        f.unlink(missing_ok=True)                       # once: a request is never run twice
-    r = json.loads(raw)
-    kind = r.get("kind")
-    snap = str(r.get("snapshot", ""))
-    if kind not in ("aurora", "evidentia") or not SNAP.match(snap):
-        raise ValueError("a request: kind aurora or evidentia, and a snapshot's name")
-    if not isinstance(r.get("at"), (int, float)) or not 0 <= time.time() - r["at"] <= max_age:
-        raise ValueError("the request is older than 10 minutes: ask again from the page")
-    parts = sys_backup_parts.chosen(",".join(r["parts"])) if r.get("parts") else ()
-    users = tuple(str(u) for u in r.get("users") or ())
-    from aurora.sys_users_groups import NAME
-    if any(not NAME.match(u) for u in users):
-        raise ValueError("a user's name: lowercase letters, digits, _ and -")
-    return {"kind": kind, "snapshot": snap, "parts": parts, "users": users, "by": str(r.get("by", ""))[:64]}
 
 
 def write_result(out: dict, path: Path | None = None) -> None:
@@ -472,7 +450,7 @@ def from_request(cfg) -> int:
             p = plan(cfg, r["snapshot"])
             if not p["restorable"]:
                 raise SystemExit(f"⛔ not restorable here: {p['compat']['why']}")
-            apply_parts(cfg, p, r["parts"] or sys_backup_parts.PARTS, r["users"])
+            apply_parts(cfg, p, r["parts"] or sys_backup_parts.PARTS, r["users"], full=bool(r.get("confirmed")))
             out = {"snapshot": p["snapshot"], "aside": p["aside"]}
     except (SystemExit, Exception) as e:            # noqa: BLE001 — said on the page; apply_parts puts all back itself
         write_result({"ok": False, "kind": r["kind"], "snapshot": r["snapshot"], "error": str(e)[:300]})

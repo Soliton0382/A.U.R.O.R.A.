@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent))
 
-from desk.bench import a11y, bench as benchmod, guard  # noqa: E402
+from desk.bench import a11y, bench as benchmod, guard, lib_mode  # noqa: E402
 
 LOCALES = {"it": "it_IT.UTF-8", "en": "C.UTF-8"}
 KEYS = {}              # input by real keys (portal + libei, ei_input.py) when a job asks for it: {"kb": Keyboard}
@@ -425,7 +425,8 @@ def inner(a) -> int:
             if "proc_json" in j:
                 import hashlib
                 raw = j["proc_json"].encode()
-                if j.get("sha256") and hashlib.sha256(raw).hexdigest() != j["sha256"]:
+                want = lib_mode.expected_sha(a, j)       # N6: root's, by argument from the runner
+                if want and hashlib.sha256(raw).hexdigest() != want:
                     raise RuntimeError("procedure bytes differ from the ones shown")
                 proc = json.loads(raw)
             else:
@@ -458,12 +459,22 @@ def main() -> int:
     ap.add_argument("--scratch", default=str(benchmod.default_scratch()))
     ap.add_argument("--job")
     ap.add_argument("--inside", action="store_true")
+    lib_mode.add_args(ap)                                # N157 4b (a): mode and sha256 by argument only (R1b)
     a = ap.parse_args()
+    if a.mode == "real":                                 # never the bench, never a key: lib_real (N157 4b part b)
+        try:
+            jobs = json.loads(Path(a.job).read_text())
+            lib_mode.check_real(a, jobs)
+        except lib_mode.ModeRefused as e:
+            print(f"desk.bench.guard.BenchRefused: {e}", file=sys.stderr)   # the runner says it (C830)
+            return 3
+        from desk.bench import lib_real
+        return lib_real.main(sys.modules[__name__], a, jobs)
     if a.inside:
         return inner(a)
     desc = benchmod.prepare(Path(a.scratch))
     argv = ["/usr/bin/python3", "-I", "-B", str(Path(__file__).resolve()), "--inside", "--job",
-            str(Path(a.job).resolve())]
+            str(Path(a.job).resolve()), *(["--sha256", a.sha256] if a.sha256 else [])]
     rc = benchmod.reexec_inside(desc, argv)
     print(f"results: {desc['base']}/lib")
     return rc

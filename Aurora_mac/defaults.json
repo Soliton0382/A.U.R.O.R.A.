@@ -13,5 +13,10 @@
   "linux": "/usr/bin/google-chrome",
   "value": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "why": "Chrome's own place on a Mac"
+ },
+ "AURORA_SLICER_CMD": {
+  "linux": "flatpak run --unshare=network --filesystem={work} --filesystem={profiles}:ro --command=orca-slicer com.orcaslicer.OrcaSlicer",
+  "value": "/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer",
+  "why": "N180 C: the slicer's own Mac app (its installer); no Flatpak, so the network is not switched off by the command"
  }
 }

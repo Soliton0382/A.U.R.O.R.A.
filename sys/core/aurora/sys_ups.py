@@ -180,11 +180,11 @@ class Watch:
             state += f", {j['runtime'] / 60:.0f} min"
         if j["on_battery"] and not self.was_battery:
             events.append("power_lost")
-            self.tell("ups.power_lost", "⚡ Corrente mancata: Aurora va a batteria", f"UPS {state}")
+            self.tell("ups.power_lost", _t("⚡ Corrente mancata: Aurora va a batteria", "⚡ Power lost: Aurora runs on battery"), f"UPS {state}")
         if self.was_battery and not j["on_battery"]:
             events.append("power_back")
             self.lows, self.told_low = 0, False
-            self.tell("ups.power_back", "🔌 Corrente tornata", f"UPS {state}")
+            self.tell("ups.power_back", _t("🔌 Corrente tornata", "🔌 Power is back"), f"UPS {state}")
         self.was_battery = j["on_battery"]
         self.lows = self.lows + 1 if j["low"] else 0
         if self.lows >= CONFIRM and not self.shutting:
@@ -194,7 +194,8 @@ class Watch:
                 self.shutting = True
                 events.append("shutdown")
                 self.log.warning("UPS low (%s): powering off", why)
-                self.tell("ups.shutdown", "🔋 Batteria quasi scarica: spengo il computer", f"{why}. UPS {state}")
+                self.tell("ups.shutdown", _t("🔋 Batteria quasi scarica: spengo il computer", "🔋 Battery nearly empty: I am powering the computer off"),
+                          f"{why}. UPS {state}")
                 try:                               # after the last notification: without the firewall nothing goes out
                     gone = self.others_off()
                     if gone:

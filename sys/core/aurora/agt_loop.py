@@ -448,7 +448,7 @@ class Agent(AgentMakers, AgentReport, AgentCalls):
             if (m := OPENED.search(report)):                 # a broken call is not a report: what came before it (C302)
                 report = report[:m.start()].strip()
             limit = time.time() - t0 >= limit_s or steps >= self.max_steps
-            summary = ((f"(Limite raggiunto: {steps} passi, {round((time.time() - t0) / 60, 1)} min.) " if limit else "")
+            summary = ((_t(f"(Limite raggiunto: {steps} passi, {round((time.time() - t0) / 60, 1)} min.) ", f"(Limit reached: {steps} steps, {round((time.time() - t0) / 60, 1)} min.) ") if limit else "")
                        + (report or self._from_record()))
         summary = self._honest(summary.strip()) + "\n\n" + self._record(self.english(summary))
         seconds = round(time.time() - t0, 1)

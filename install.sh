@@ -18,6 +18,7 @@
 #            --with-lean (formal proofs: Lean 4 + Mathlib, about 11 GB; asked otherwise, default no)
 #            --with-fem (finite elements: FEniCSx, about 2.1 GB; asked otherwise, default no)
 #            --with-evidentia (the document investigator add-on: its wheels, about 300 MB; asked otherwise, default no)
+#            --with-print3d (3D printing: the slicer system-wide for the services, its bundle 173 MB plus its runtime)
 #
 # Steps: system check → packages → NVIDIA (driver present, CUDA toolkit 13) or cloud → your answers → venv → cloud
 # key and model checked → hardware profile → .env → models from Hugging Face → llama.cpp for your GPUs (not in the
@@ -27,7 +28,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
-YES=0; SERVICES=1; OPTIONAL=1; RESET_VENV=0; BUILD=1; VIDEO=0; LEAN=0; FEM=0; EVD=0
+YES=0; SERVICES=1; OPTIONAL=1; RESET_VENV=0; BUILD=1; VIDEO=0; LEAN=0; FEM=0; EVD=0; P3D=0
 for a in "$@"; do
   case "$a" in
     --yes|-y) YES=1 ;;
@@ -37,9 +38,10 @@ for a in "$@"; do
     --with-lean) LEAN=1 ;;
     --with-fem) FEM=1 ;;
     --with-evidentia) EVD=1 ;;
+    --with-print3d) P3D=1 ;;
     --reset-venv) RESET_VENV=1 ;;
     --skip-build) BUILD=0 ;;
-    -h|--help) sed -n '4,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '4,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option $a"; exit 2 ;;
   esac
 done
@@ -300,10 +302,14 @@ fi
 # ---------------------------------------------------------------------------------------------------
 step "5. Python (venv)"
 if [ "$RESET_VENV" = 1 ] && [ -d .venv ]; then mv .venv ".venv.old-$(date +%s)"; fi
+# C876 (N176 H1): the owner's umask 002 under the setgid «aurora» folder made pip's files group-writable — the services
+# could have changed the code the owner runs; the .venv is made and filled under 022 (aurora-root verify checks it)
+UMASK_WAS=$(umask); umask 022
 [ -x .venv/bin/python ] || python3 -m venv .venv
 .venv/bin/pip install -q --upgrade pip
 # every package byte for byte as tested: versions and SHA-256 pinned in requirements.lock
 .venv/bin/pip install -q --require-hashes -r requirements.lock || die "pip install --require-hashes -r requirements.lock"
+umask "$UMASK_WAS"
 ok "$(.venv/bin/python --version), torch $(.venv/bin/python -c 'import torch; print(torch.__version__, "cuda", torch.cuda.is_available())')"
 
 if [ "$BACKEND" = cloud ] && [ "$UPDATE" = 0 ]; then
@@ -441,9 +447,9 @@ else ok "$(t 'dimostrazioni formali: no (si aggiungono dopo con' 'formal proofs:
 # Evidentia, the document investigator (an add-on, 27 Nov): its service's wheels downloaded here with every SHA-256
 # required (sys/evidentia/config/requirements-root.lock), then root builds its venv offline from them and installs it
 if [ "$EVD" = 1 ] || [ -f /etc/aurora/evidentia.env ] || yesno "$(t 'Evidentia, l investigatore dei documenti (+300 MB, rete)?' 'Evidentia, the document investigator (+300 MB, network)?')" n EVD; then
-  if .venv/bin/python -I -m pip download -q --only-binary=:all: --require-hashes -d sys/runtime/evidentia-wheels \
+  if (umask 022; .venv/bin/python -I -m pip download -q --only-binary=:all: --require-hashes -d sys/runtime/evidentia-wheels \
        --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cpu \
-       -r sys/evidentia/config/requirements-root.lock >/dev/null 2>&1; then
+       -r sys/evidentia/config/requirements-root.lock >/dev/null 2>&1); then
     ok "$(t 'Evidentia: pacchetti pronti; per installarla: sudo aurora-root install evidentia (con le fonti sul NAS: --nas smb://indirizzo/condivisione/cartella)' 'Evidentia: wheels ready; to install it: sudo aurora-root install evidentia (with its sources on the NAS: --nas smb://address/share/folder)')"
   else warn "$(t 'Evidentia: pacchetti non scaricati (si riprova rilanciando install.sh)' 'Evidentia: wheels not downloaded (run install.sh again)')"; fi
 fi
@@ -509,6 +515,12 @@ fi
 if command -v ufw >/dev/null && sudo ufw status 2>/dev/null | grep -q "Status: active"; then
   HTTPP=$("${AS_SVC[@]}" .venv/bin/python -c 'import sys; sys.path.insert(0, "sys/core"); from aurora import sys_config; print(sys_config.get()["AURORA_HTTP_PORT"])')
   warn "$(t 'firewall attivo: per usare Aurora da altri dispositivi' 'firewall active: to use Aurora from other devices'): sudo ufw allow $PORT/tcp && sudo ufw allow $HTTPP/tcp"
+fi
+# 3D printing (N180 C): the slicer system-wide, so the services' account can slice — root's step from its signed copy
+# (the official bundle, its SHA-256 checked against the release page; Aurora's presets of that version), asked once
+if [ -x /usr/local/sbin/aurora-root ] && { [ "$P3D" = 1 ] || [ -f /var/lib/aurora-slicer/installed.json ] || yesno "$(t 'Stampa 3D: lo slicer di sistema per Aurora (173 MB più il suo runtime da Flathub, rete)?' '3D printing: the system-wide slicer for Aurora (173 MB plus its runtime from Flathub, network)?')" n PRINT3D; }; then
+  if (umask 022; sudo /usr/local/sbin/aurora-root install slicer); then ok "$(t 'slicer di sistema per la stampa 3D' 'system-wide slicer for 3D printing')"
+  else warn "$(t 'slicer non installato (si aggiunge dopo con' 'slicer not installed (add it later with') sudo aurora-root install slicer)"; fi
 fi
 
 # ---------------------------------------------------------------------------------------------------

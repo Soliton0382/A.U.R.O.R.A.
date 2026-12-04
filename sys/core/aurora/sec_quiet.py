@@ -28,7 +28,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import sys_config
+from . import sys_config, sys_lang
 
 PROPOSE_FA = 3            # false alarms on one device's pattern before a proposal (M262: 14 proposals, 94 of 158)
 PROPOSE_RIGHT = 0.2       # at most this share of its verdicts right (M262: 7 right inside the 14)
@@ -89,12 +89,12 @@ def pattern(incident: dict) -> str | None:
     return f"{w}|{device(incident)}" if w else None
 
 
-def label(p: str, lang: str = "it", name: str = "") -> str:
-    """The pattern as the owner reads it: what, on which device."""
+def label(p: str, lang: str | None = None, name: str = "") -> str:
+    """The pattern as the owner reads it: what, on which device (lang None: the reader's, C955)."""
     parts = p.split("|")
     dev = name or parts[-1]
     parts = parts[:-1]
-    it = lang != "en"
+    it = (lang or sys_lang.reader()) != "en"
     if parts[0] == "ips_alert":
         where = ("da" if it else "from") if parts[1] == "in" else ("da Internet," if it else "from the Internet,")
         return (f"allarme IPS {where} {dev} verso la porta {parts[2]}" if it
@@ -139,7 +139,7 @@ def _still_no(entry: dict, p: str, items: list[dict]) -> bool:
     return since.count("false_alarm") < AGAIN_FA or "right" in since
 
 
-def proposals(cfg: sys_config.Config, items: list[dict], lang: str = "it") -> list[dict]:
+def proposals(cfg: sys_config.Config, items: list[dict], lang: str | None = None) -> list[dict]:
     """The patterns worth quieting that the owner has not answered yet, most false alarms first."""
     st, named = load(cfg), names(items)
     out = []
@@ -152,7 +152,7 @@ def proposals(cfg: sys_config.Config, items: list[dict], lang: str = "it") -> li
     return sorted(out, key=lambda x: -x["false_alarm"])
 
 
-def quiet_list(cfg: sys_config.Config, lang: str = "it") -> list[dict]:
+def quiet_list(cfg: sys_config.Config, lang: str | None = None) -> list[dict]:
     return [{"pattern": p, "label": label(p, lang, v.get("name", "")), **v}
             for p, v in load(cfg).items() if v.get("state") == "quiet"]
 
@@ -218,7 +218,7 @@ def by_kind(cfg: sys_config.Config, items: list[dict]) -> list[str]:
     return done
 
 
-def after_verdict(cfg: sys_config.Config, items: list[dict], incident: dict, lang: str = "it") -> dict | None:
+def after_verdict(cfg: sys_config.Config, items: list[dict], incident: dict, lang: str | None = None) -> dict | None:
     """After a verdict: a «right» on a quiet pattern wakes it ({"woke"}); a pattern that now qualifies is proposed
     once ({"propose"}); else None."""
     p = pattern(incident)

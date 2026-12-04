@@ -40,6 +40,19 @@ function preview(a) {
     const d = el("details");
     d.append(el("summary", "", "server.py"), el("pre", "diff", p["server.py"] || ""));
     box.append(d);
+  } else if (a.kind === "printer_start") {          // N180: a print — where, which file, and the job's parts and spools
+    const j = p.job || {};
+    const min = Math.round((j.time_s || 0) / 60);
+    box.append(el("div", "", `${t("appr.prt_printer")}: ${p.printer || "?"} · ${t("appr.prt_file")}: ${p.file || "?"}`),
+      el("div", "", `${t("appr.prt_slots")}: ${(p.slot_map || []).map((s) => `T${s.t}→${s.tray_id + 1}`).join(", ") || "—"}`));
+    if (p.job) {
+      box.append(el("div", "", `${t("appr.prt_time")}: ${min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}`
+        + ` · ${t("appr.prt_grams")}: ${j.weight_g} g · ${j.nozzle} mm · ${j.process}`),
+        el("div", "", (j.filaments || []).map((f) => `T${f.t} ${f.spool}: ${f.weight_g} g`).join(" · ")));
+      const ul = el("ul");
+      for (const q of j.parts || []) ul.append(el("li", "", `${q.name} — ${q.spool}, ${q.role}, ${q.weight_g ?? "?"} g`));
+      box.append(el("div", "", `${t("appr.prt_parts")}:`), ul);
+    }
   } else {
     box.append(el("div", "", `${p.plugin}.${p.tool}`), el("pre", "", JSON.stringify(p.arguments || {}, null, 1)));
   }

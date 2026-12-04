@@ -41,7 +41,9 @@ def test_the_originals_bind_is_optional():
 
 def test_aurora_root_passes_the_nas_and_copies_the_module():
     src = (ROOT / "sys" / "core" / "script" / "sys_root.py").read_text(encoding="utf-8")
-    assert 'sys_root_evidentia.main("install", _write, REPO, yes, extra)' in src and '"sys_root_evidentia_nas.py"' in src
+    # N180 C: the add-ons share one call (ADDONS), the extra words (--nas) still passed
+    assert '__import__(ADDONS[step]).main("install", _write, REPO, yes, extra)' in src and '"sys_root_evidentia_nas.py"' in src
+    assert '"evidentia": "sys_root_evidentia"' in src
     assert E.main.__code__.co_varnames[:5] == ("action", "write", "repo", "yes", "extra")
 
 

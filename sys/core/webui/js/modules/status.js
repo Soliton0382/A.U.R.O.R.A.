@@ -66,7 +66,7 @@ export default {
     if (items.length) tiles.push(["services", "⚙️", t("status.services"), `${up}/${items.length}`, up === items.length]);
 
     if (b) {                                       // the owner's data: where it is copied, when, how many copies
-      const ok = b.querySelector(".ic")?.textContent === "✅";
+      const ok = [...b.querySelectorAll(".ic")].every((i) => i.textContent === "✅");   // Aurora's and Evidentia's
       part(box, "backup", t("status.backup"), null, true, b, b && restoreBox());   // the row, and ♻️ restore under it (27 Nov)
       tiles.push(["backup", "💾", t("status.backup"), ok ? "✅" : "⚠️", ok]);
     }

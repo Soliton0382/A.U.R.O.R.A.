@@ -487,10 +487,10 @@ def test(host, manifest: dict, stage: Path, llm=None, sample: str = "", masker=N
          hours: float | None = None) -> list[str]:
     """Run the manifest's tests in the cage, from the stage folder: every call must work and say something, and
     (with a sample of the data) a judge must find the output true to it: "no data" on data is a failure (M53)."""
-    from .plg_host import Plugin
-    # audit 9 Nov: before the owner's approval a plugin reaches no public host it declared — at most the address the
-    # owner set in its own settings (the proxy, plg_netproxy): nothing leaves for a place he has not seen
-    p = Plugin(manifest["name"], stage, {**manifest, "hosts": []})
+    from .agt_forge_update import stage_plugin
+    p, why = stage_plugin(host, manifest, stage)      # C877, C878: only in the cage, under stage_manifest's rules
+    if why:
+        return why
     errs = []
 
     async def tools(session):

@@ -159,7 +159,7 @@ def publish(cfg: sys_config.Config, host, emit, run_id: str | None = None, fmt: 
             req = approvals.request("tool_call", "external", title, f"video «{item['topic']}» — {why}", action, action, run_id)
             _mark(item, published="waiting", result=req["id"])
             emit("approval.request", {"id": req["id"], "kind": "tool_call", "title": req["title"]})
-            return f"Il video «{item['topic']}» aspetta la tua approvazione ({why})."
+            return _t(f"Il video «{item['topic']}» aspetta la tua approvazione ({why}).", f"The video «{item['topic']}» waits for your approval ({why}).")
         r = host.call(target["plugin"], how["tool"], args, run_id)
         if not r["ok"] and how.get("format") and "lasts" in r["text"]:      # too long for a Reel: a video post
             args[how["format"]] = "post"
@@ -167,6 +167,6 @@ def publish(cfg: sys_config.Config, host, emit, run_id: str | None = None, fmt: 
         approvals.record_auto(title, f"video «{item['topic']}»", action, r["text"], run_id)
         _mark(item, published=time.time() if r["ok"] else None, result=r["text"][:300])
         log.info("audit: scheduled video %s %s: %s", item["video"], "published" if r["ok"] else "NOT published", r["text"][:200])
-        return (f"Pubblicato il video «{item['topic']}» su {target['label']}: {r['text']}" if r["ok"]
-                else f"Video «{item['topic']}» non pubblicato: {r['text']}")
+        return (_t(f"Pubblicato il video «{item['topic']}» su {target['label']}: ", f"Published the video «{item['topic']}» on {target['label']}: ") if r["ok"]
+                else _t(f"Video «{item['topic']}» non pubblicato: ", f"Video «{item['topic']}» not published: ")) + r["text"]
     return "NOTHING: no video ready"

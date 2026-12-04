@@ -184,7 +184,7 @@ def active(cfg: sys_config.Config) -> list[dict]:
 def block(cfg: sys_config.Config, ip: str, reason: str, hours: float = 24, auto: bool = False) -> dict:
     ip = blockable(cfg, ip)
     if not 1 <= float(hours) <= 24 * 30:
-        raise CloudflareError("durata: da 1 ora a 30 giorni")
+        raise CloudflareError(_t("durata: da 1 ora a 30 giorni", "duration: from 1 hour to 30 days"))
     if any(b["ip"] == ip for b in active(cfg)):
         raise CloudflareError(_t(f"{ip} è già bloccato su Cloudflare", f"{ip} is already blocked at Cloudflare"))
     c, now = _conf(cfg), time.time()

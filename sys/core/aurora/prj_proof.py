@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 from . import prj_run, sys_config
+from .sys_lang import say as _t   # the reader's language (C955)
 from . import sys_users_layout as L
 
 NAME = "proof_check"
@@ -167,14 +168,14 @@ def toolchain(cfg: sys_config.Config) -> dict:
     try:
         tc = (ws / "lean-toolchain").read_text(encoding="utf-8").strip()
     except OSError:
-        raise RuntimeError(f"Lean non installato (no workspace in AURORA_LEAN_HOME = {cfg['AURORA_LEAN_HOME']})") from None
+        raise RuntimeError(_t("Lean non installato", "Lean not installed") + f" (no workspace in AURORA_LEAN_HOME = {cfg['AURORA_LEAN_HOME']})") from None
     tdir = home / "elan" / "toolchains" / tc.replace("/", "--").replace(":", "---")
     lean = tdir / "bin" / "lean"
     mathlib = ws / ".lake" / "packages" / "mathlib" / ".lake" / "build" / "lib" / "lean"
     if not lean.is_file():
-        raise RuntimeError(f"Lean non installato (no toolchain {tc} in AURORA_LEAN_HOME)")
+        raise RuntimeError(_t("Lean non installato", "Lean not installed") + f" (no toolchain {tc} in AURORA_LEAN_HOME)")
     if not mathlib.is_dir():
-        raise RuntimeError("Lean non installato (Mathlib not built in the workspace)")
+        raise RuntimeError(_t("Lean non installato", "Lean not installed") + " (Mathlib not built in the workspace)")
     libs = sorted(str(p) for p in (ws / ".lake" / "packages").glob("*/.lake/build/lib/lean") if p.is_dir())
     libs += [str(p) for p in (ws / ".lake" / "build" / "lib" / "lean", tdir / "lib" / "lean") if p.is_dir()]
     return {"home": home.resolve(), "lean": lean, "lean_path": ":".join([BUILD, *libs])}

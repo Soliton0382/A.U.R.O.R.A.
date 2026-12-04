@@ -13,6 +13,7 @@ from __future__ import annotations
 import ipaddress
 
 from .. import sec_fwmodel as M
+from .. import sys_lang
 
 IDS = ("pfSense-pkg-suricata", "pfSense-pkg-snort")
 
@@ -68,11 +69,11 @@ def read_model(cfg, group: str) -> dict:
     if pkgs is not None:
         have = [p.get("name") for p in pkgs if p.get("name") in IDS]
         # installed is not running in IPS mode: not read here, so not judged (state None)
-        m["threat"] = {"what": "Suricata" if "pfSense-pkg-suricata" in have else ("Snort" if have else "Suricata o Snort"),
+        m["threat"] = {"what": "Suricata" if "pfSense-pkg-suricata" in have else ("Snort" if have else sys_lang.say("Suricata o Snort", "Suricata or Snort")),
                        "state": None if have else "off"}
     logs = _get(api, "/status/logs/settings", err, "syslog")
     if logs is not None and logs.get("enableremotelogging"):
-        threats_off = [] if (logs.get("logall") or logs.get("filter")) else ["filter (le regole del firewall)"]
+        threats_off = [] if (logs.get("logall") or logs.get("filter")) else [sys_lang.say("filter (le regole del firewall)", "filter (the firewall's rules)")]
         for k in ("remoteserver", "remoteserver2", "remoteserver3"):
             if logs.get(k):
                 host = str(logs[k]).rsplit(":", 1)[0] if str(logs[k]).count(":") == 1 else str(logs[k])

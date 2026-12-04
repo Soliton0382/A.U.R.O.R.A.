@@ -362,7 +362,12 @@ def forge_cloud(cfg: sys_config.Config):
 def label(provider: str, cfg: sys_config.Config) -> str:
     """A provider's name on the Models page: "local" says what it is on a machine without a local reasoner."""
     if provider == "local" and cloud_only(cfg):
-        return f"Predefinito: {cfg['AURORA_CLOUD_PROVIDER']} {cfg['AURORA_CLOUD_MODEL'] or ''}".rstrip() + " (nessun modello locale)"
+        from .sys_lang import say
+        what = f"{cfg['AURORA_CLOUD_PROVIDER']} {cfg['AURORA_CLOUD_MODEL'] or ''}".rstrip()
+        return say(f"Predefinito: {what} (nessun modello locale)", f"Default: {what} (no local model)", cfg)
+    if provider == "custom":                             # the one label that is words, not a name (C955)
+        from .sys_lang import say
+        return say(PROVIDERS[provider]["label"], "Other service (OpenAI-compatible)", cfg)
     return PROVIDERS[provider]["label"]
 
 

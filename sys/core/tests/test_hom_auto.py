@@ -10,6 +10,13 @@ import pytest
 from aurora import hom_auto as A
 from aurora import hom_scenes, sns_clock
 
+@pytest.fixture(autouse=True)
+def plugs_tagged_safe(cfg):
+    """C879: a switch in Aurora's automations waits for the owner unless he tagged it safe — these tests are about the
+    clock and the scenes, so their invented plugs are tagged (test_c879 holds the untagged case)."""
+    cfg.values["AURORA_HA_SAFE_ENTITIES"] = "switch.presa_esempio, switch.presa"
+
+
 PLUGS = [{"entity_id": "switch.presa_esempio", "service": "turn_on"},
          {"entity_id": "light.lampada_giardino", "service": "turn_on", "data": {"brightness_pct": 140}}]
 

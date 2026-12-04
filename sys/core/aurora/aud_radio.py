@@ -74,6 +74,24 @@ GENRES = [
                    ("culture", "Cultura"), ("public radio", "Radio pubblica"), ("christian", "Cristiana"),
                    ("kids", "Per bambini")]),
 ]
+# the names in English (C955): a family by its Italian name; a genre shown in Italian by its tag (English already),
+# these few written out
+FAMILIES_EN = {"🎛️ Elettronica": "🎛️ Electronic", "🌙 Ambient e chill": "🌙 Ambient and chill",
+               "🎸 Rock e Metal": "🎸 Rock and Metal", "🎤 Pop": "🎤 Pop", "🎷 Jazz, Blues e Soul": "🎷 Jazz, Blues and Soul",
+               "🎻 Classica": "🎻 Classical", "🎧 Hip hop e Urban": "🎧 Hip hop and Urban", "🌍 Dal mondo": "🌍 World",
+               "📅 Decenni": "📅 Decades", "🗞️ Parlato": "🗞️ Talk"}
+GENRES_EN = {"lofi": "Lo-fi", "hits": "Hits", "film": "Film", "retro": "Retro", "public radio": "Public radio",
+             "space": "Space"}
+PRESETS_EN = {"space": "🛰️ Space and ambient"}
+
+
+def label(tag: str, name: str, lang: str = "it") -> str:
+    """A genre's name in the reader's language: the Italian as it is, else the English one."""
+    if lang != "en" or name.lower() == tag.lower():
+        return name
+    return GENRES_EN.get(tag) or tag[:1].upper() + tag[1:]
+
+
 MIN_STATIONS = 3
 # The tags read for the counts: every tag with at least MIN_STATIONS stations must be among them, or a family's genre
 # reads 0 and is hidden (C488). By stations those were about 4,300 of 11,911 on 3 Nov.
@@ -150,7 +168,7 @@ def is_genre(tag: str) -> bool:
     return any(re.search(r"(?<![^\W\d_])" + re.escape(r), tag) for r in GENRE_ROOTS)   # at a word's start: not «alaska»
 
 
-def genres() -> dict:
+def genres(lang: str = "it") -> dict:
     """{"families": [{"label", "genres": [{"tag", "label", "stations"}]}], "more": [tag, …]}: every family's genres
     with their stations counted by the directory (one call, kept KEEP_S), the ones with fewer than MIN_STATIONS left
     out; «more», the directory's other tags with most stations that name music (is_genre), for a search by genre.
@@ -162,12 +180,12 @@ def genres() -> dict:
     except RuntimeError:
         counts = {}
     fams, mine = [], set()
-    for label, items in GENRES:
-        shown = [{"tag": t, "label": n, "stations": counts.get(t)} for t, n in items
+    for family, items in GENRES:
+        shown = [{"tag": t, "label": label(t, n, lang), "stations": counts.get(t)} for t, n in items
                  if not counts or counts.get(t, 0) >= MIN_STATIONS]
         mine |= {t for t, _ in items}
         if shown:
-            fams.append({"label": label, "genres": shown})
+            fams.append({"label": FAMILIES_EN.get(family, family) if lang == "en" else family, "genres": shown})
     more = [t for t, n in sorted(counts.items(), key=lambda kv: -kv[1])
             if t not in mine and n >= 20 and 2 <= len(t) <= 30 and is_genre(t)][:300]
     return {"families": fams, "more": more}

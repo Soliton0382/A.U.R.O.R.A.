@@ -32,7 +32,7 @@ export default {
       <div class="md-tab" data-tab="media" hidden><p class="muted" data-i18n="md.media_hint"></p><div class="md-media"></div></div>
       <div class="md-tab" data-tab="limits" hidden><p class="muted" data-i18n="md.limits_hint"></p><div class="md-limits"></div></div>
       <div class="md-tab" data-tab="stats" hidden>
-        <div class="ev"><select class="md-days"><option value="1">24 h</option><option value="7" selected>7 gg</option><option value="30">30 gg</option></select></div>
+        <div class="ev"><select class="md-days"><option value="1">24 h</option><option value="7" selected data-i18n="md.days7"></option><option value="30" data-i18n="md.days30"></option></select></div>
         <div class="md-stats"></div></div>
       <div class="md-tab" data-tab="local" hidden><div class="md-custom"></div></div>
       <div class="md-tab" data-tab="overview" hidden><p class="muted" data-i18n="md.hint"></p><div class="md-state"></div>

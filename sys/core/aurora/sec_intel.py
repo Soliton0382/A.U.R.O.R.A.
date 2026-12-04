@@ -27,6 +27,9 @@ FEEDS = {
     "firehol_l1": ("https://iplists.firehol.org/files/firehol_level1.netset",
                    "FireHOL livello 1: attaccante noto"),
 }
+FEEDS_WHY_EN = {"spamhaus_drop": "Spamhaus DROP: a network run by criminals",
+                "feodo": "abuse.ch Feodo: a botnet's command server",
+                "firehol_l1": "FireHOL level 1: a known attacker"}       # the why in the reader's language (C955)
 # Shared infrastructure (owner, 2026-10-07: Aurora blocked three Cloudflare addresses in one day): networks that serve
 # millions of sites and the owner's own tunnel. Not attackers — kept apart from FEEDS: an address here is never blocked
 # by Aurora alone (sec_defence) and is named in the hunt's judgement.
@@ -151,7 +154,8 @@ def lookup(cfg: sys_config.Config, ip: str) -> list[dict]:
         if s <= x <= e:
             found.add(name)
         j -= 1
-    return [{"list": n, "why": FEEDS[n][1]} for n in sorted(found)]
+    from .sys_lang import say
+    return [{"list": n, "why": say(FEEDS[n][1], FEEDS_WHY_EN[n])} for n in sorted(found)]
 
 
 def summary(cfg: sys_config.Config) -> dict:

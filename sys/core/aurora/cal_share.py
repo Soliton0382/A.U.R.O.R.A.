@@ -190,12 +190,15 @@ def invitation(item: dict, z, maker: str, organizer: str, method: str = "REQUEST
     ics = ics.replace("BEGIN:VEVENT\r\n", "BEGIN:VEVENT\r\n" + "".join(x + "\r\n" for x in extra), 1)
     when = item["start"].replace("T", " ") if not item.get("all_day") else item["start"][:10]
     where = f" — {item['location']}" if item.get("location") else ""
+    from .sys_lang import say           # to addresses outside Aurora: in the sender's language (C955)
     if method == "CANCEL":
-        subject = f"Annullato: {item['title']} ({when})"
-        body = f"{maker} ha annullato l'appuntamento «{item['title']}» del {when}{where}."
+        subject = say(f"Annullato: {item['title']} ({when})", f"Cancelled: {item['title']} ({when})")
+        body = say(f"{maker} ha annullato l'appuntamento «{item['title']}» del {when}{where}.",
+                   f"{maker} cancelled the appointment «{item['title']}» of {when}{where}.")
     else:
-        subject = f"Invito: {item['title']} ({when})"
-        body = (f"{maker} ti invita: «{item['title']}», {when}{where}.\n"
+        subject = say(f"Invito: {item['title']} ({when})", f"Invitation: {item['title']} ({when})")
+        body = (say(f"{maker} ti invita: «{item['title']}», {when}{where}.\n", f"{maker} invites you: «{item['title']}», {when}{where}.\n")
                 + (f"\n{item['notes']}\n" if item.get("notes") else "")
-                + "\nL'invito allegato (.ics) lo aggiunge al tuo calendario, che ti avviserà.")
+                + say("\nL'invito allegato (.ics) lo aggiunge al tuo calendario, che ti avviserà.",
+                      "\nThe attached invitation (.ics) adds it to your calendar, which will remind you."))
     return subject, body, ics

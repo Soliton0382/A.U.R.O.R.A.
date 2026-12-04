@@ -13,7 +13,7 @@ answers «s» to sign it: one command, one question.
 
     sudo aurora-root                    what is signed, what changed, the root copy
     sudo aurora-root sign               sign what changed (the list first), then root's copy follows
-    sudo aurora-root install systemd    the units, polkit, Aurora's sealed key (also: nft, tunnel; tunnel status|remove)
+    sudo aurora-root install systemd    the units, polkit, Aurora's sealed key (also: nft, tunnel [status|remove], evidentia, slicer [--version X])
     sudo aurora-root exempt | private-cloud | verify-key | keygen [--rotate]
     sudo aurora-root restore --plan latest | --apply latest [--parts config]   a backup back (C538)
     sudo aurora-root account [--dry-run]  the services on their own account (C556: never sudo .venv/bin/python)
@@ -46,9 +46,11 @@ LIB_SCRIPTS = ("sys_nas_mount.py", "sys_backup_retime.py", "sys_cert_perms.py", 
                "sys_root_sync.py", "sys_key_seal.py", "sys_restore.py", "sys_env_sync.py",
                "sys_service_account.py", "sys_nvidia.sh",      # C556: the account's and the GPU's cards, as signed
                "shadow_seed.py",       # C738: what the owner's own account runs, never the repo's writable copy
-               "sys_root_desk.py",     # N152: install/uninstall desk (the app runs from root's copy, C738)
+               "sys_root_desk.py", "sys_root_desk_units.py",   # N152: install/uninstall desk, its units (C738)
                "sys_root_desk_trust.py",   # N157: approve a draft, the trust list (from Aurora Desktop, pkexec)
-               "sys_root_evidentia.py", "sys_root_evidentia_nas.py")   # Evidentia as an add-on: its service runs from root's copy (27 Nov)
+               "sys_root_evidentia.py", "sys_root_evidentia_nas.py",   # Evidentia as an add-on: its service runs from root's copy (27 Nov)
+               "sys_root_slicer.py")   # N180 C: the 3D printing slicer system-wide (the add-ons: ADDONS)
+ADDONS = {"evidentia": "sys_root_evidentia", "slicer": "sys_root_slicer"}   # install/uninstall <name>: main(action, …)
 SHIM_TEXT = f'#!/bin/sh\n# aurora-root (sys/core/script/sys_root.py): root\'s copy, the system\'s Python\nexec /usr/bin/python3 -I {LIB}/sys/core/script/sys_root.py "$@"\n'
 
 
@@ -89,7 +91,7 @@ os.environ["AURORA_ROOT_LAUNCHER"] = "1"              # sys_ethics_sign: called 
 sys.path.insert(0, str(HERE.parents[1]))               # the package beside this script: root's copy (or the setup's)
 sys.path.insert(0, str(HERE.parent))
 
-from aurora import sys_ethics  # noqa: E402
+from aurora import sys_ethics, sys_venv_modes  # noqa: E402
 
 
 # ---- the code base, read once ----------------------------------------------------------------------------------
@@ -337,21 +339,7 @@ def sign_all(snap: dict[str, bytes], yes: bool = False) -> dict[str, bytes] | No
     return snap
 
 
-def _native(c: Path, run=subprocess.run) -> bool:
-    """C782 (29 Nov): a C helper beside its Python (lib<name>.so, loaded by ctypes when there, the Python otherwise)
-    compiled from the signed source inside root's copy. The copy held only .py, so a module with a native helper ran
-    in pure Python from root's units — about 200 times slower (M361). No compiler or a failed build: the Python stays,
-    said aloud, the copy is made all the same."""
-    so = c.with_name(f"lib{c.stem}.so")
-    try:
-        r = run(["cc", "-O3", "-fPIC", "-shared", "-std=c99", "-o", str(so), str(c)], capture_output=True, text=True,
-                timeout=120)
-        ok = r.returncode == 0 and so.is_file()
-    except (OSError, subprocess.TimeoutExpired):
-        ok = False
-    if not ok:
-        print(f"  ({c.name}: non compilato, resta la versione Python)")
-    return ok
+from aurora.sys_native_build import native as _native  # noqa: E402 — C782, moved as it was (C849)
 
 
 def sync_lib(snap: dict[str, bytes]) -> int:
@@ -362,11 +350,11 @@ def sync_lib(snap: dict[str, bytes]) -> int:
             or rel in {f"sys/core/script/{s}" for s in LIB_SCRIPTS}
             or (rel.startswith("sys/core/desk/") and rel.endswith(".py"))             # N152: Aurora Desktop runs
             or (rel.startswith("sys/core/desk/library/") and rel.endswith(".json"))   # as the owner, from here
+            or (rel.startswith(("sys/core/config/", "sys/core/prompts/")) and rel in code)   # C901: the plugins' data
             or (rel.startswith("sys/evidentia/") and rel.endswith((".py", ".json", ".md", ".lock")))   # Evidentia
             or (rel.startswith("sys/core/aurora/") and rel.endswith(".c"))     # C782: compiled below
-            or rel == "sys/app/build.py" or rel.startswith("sys/app/android/")  # C822: the app built from here
-            or rel == "sys/core/desk/attest_roots.json"                        # N157 3b: Google's roots, signed
-            or rel == "sys/core/webui/js/modules/brain_gray.js"}               # (its icon is drawn from this)
+            or rel == "sys/app/build.py" or rel == "sys/core/desk/attest_roots.json"   # C822; N157 3b: Google's roots
+            or rel.startswith("sys/app/android/") or rel == "sys/core/webui/js/modules/brain_gray.js"}   # its icon
     wrong = [rel for rel, b in pick.items() if code.get(rel) != _sha(b)]
     if wrong:
         die("not as signed, root's copy left as it was: " + ", ".join(wrong[:10]))
@@ -417,15 +405,15 @@ def sync_lib(snap: dict[str, bytes]) -> int:
 ROOT_UNITS = {"aurora-certs.service": "sys_cert_perms.py", "aurora-mount.service": "sys_nas_mount.py",
               "aurora-retime.service": "sys_backup_retime.py", "aurora-restore.service": "sys_restore.py",
               "aurora-evidentia-nas.service": "sys_root_evidentia_nas.py"}
-EXEC = ("ExecStart=", "ExecStartPre=", "ExecStartPost=", "ExecStop=", "ExecStopPost=", "ExecReload=",
-        "ExecCondition=")
+EXEC = ("ExecStart=", "ExecStartPre=", "ExecStartPost=", "ExecStop=", "ExecStopPost=", "ExecReload=", "ExecCondition=")
+DESK_WINDOW = (["approve"], ["trust"], ["untrust"], ["rearm"], ["target"])   # C883: all pkexec may ask (N157's window)
 # C592 (audit F9): the directives the generator writes (sys_install_services) and no other. A list of what is forbidden
 # missed what makes a unit root in all but name: Group=/SupplementaryGroups= (disk, shadow, docker), capabilities,
 # LoadCredential= (any file of root's handed over), StandardOutput=file: (opened by root), PAMName=, a root image…
 UNIT_KEYS = frozenset((
     "Description", "After", "Wants", "PartOf", "OnFailure", "WantedBy", "Type", "User", "WorkingDirectory", "Environment",
     "ExecStart", "ExecReload", "Nice", "UMask", "NoNewPrivileges", "LockPersonality", "ReadWritePaths",
-    "InaccessiblePaths", "BindReadOnlyPaths", "AmbientCapabilities", "CapabilityBoundingSet",
+    "InaccessiblePaths", "BindReadOnlyPaths", "BindPaths", "AmbientCapabilities", "CapabilityBoundingSet",  # C900
     "Delegate"))                                         # C654: the API's own cgroup subtree, a cgroup per long run
 UNIT_PREFIXES = ("Protect", "Restrict", "Private", "Limit", "Memory", "CPU", "IOScheduling", "IOWeight", "Timeout",
                  "Restart", "Kill", "StartLimit", "IPAddress", "SystemCall")
@@ -525,8 +513,8 @@ def old_sudoers(yes: bool, folder: Path | None = None) -> list[str]:
 
 
 def install(step: str, extra: list[str], yes: bool) -> int:
-    if step not in STEPS and step not in ("desk", "evidentia"):
-        die(f"install: one of {', '.join(STEPS)}, desk, evidentia")
+    if step not in STEPS and step != "desk" and step not in ADDONS:
+        die(f"install: one of {', '.join(STEPS)}, desk, {', '.join(ADDONS)}")
     snap = snapshot()
     d = drift(snap)
     if d["changed"] or d["added"] or d["removed"] or d["unsigned"]:
@@ -538,9 +526,8 @@ def install(step: str, extra: list[str], yes: bool) -> int:
     if step == "desk":                                  # N152: launcher, login unit, menu entry, icon (sys_root_desk)
         import sys_root_desk
         return sys_root_desk.main("install", _write, yes)
-    if step == "evidentia":                             # the add-on: account, root's venv, settings, unit (27 Nov)
-        import sys_root_evidentia
-        return sys_root_evidentia.main("install", _write, REPO, yes, extra)   # --nas smb://… (R22)
+    if step in ADDONS:     # Evidentia: account, venv, unit (27 Nov; --nas smb://…, R22); the slicer (N180 C: --version)
+        return __import__(ADDONS[step]).main("install", _write, REPO, yes, extra)
     if step == "systemd":
         bad = unit_problems(snap)
         if bad:
@@ -583,16 +570,16 @@ def status() -> int:
 def verify() -> int:
     """C556: what the owner's own scripts (publish, uninstall) ask before they run any of the folder's code as him: 0
     only when every file is as he signed it — read by root's copy with the system's Python, never by the folder's."""
-    snap = snapshot()
-    d = drift(snap)
+    d = drift(snapshot())
     ok, reason = sys_ethics.integrity(REPO)
     if not ok:
         print(f"✗ regole: {reason}")
+    (venv := sys_venv_modes.refusal(REPO)) and print(venv)   # C876: the .venv the owner runs, never the services'
     if show(d) or not ok:
         print("✗ codice non come firmato: sudo aurora-root sign (guarda la lista prima di dire «s»)")
         return 1
-    print("✅ codice come firmato")
-    return 0
+    print("✅ codice come firmato" if not venv else "✗ .venv da sistemare prima di eseguire il codice della cartella")
+    return 1 if venv else 0
 
 
 def _signed_run(cmd: list[str], yes: bool, seen: list | None = None) -> int:
@@ -605,8 +592,7 @@ def _signed_run(cmd: list[str], yes: bool, seen: list | None = None) -> int:
     print(f"  copia di root: {sync_lib(snap)} file")
     if seen is None:
         return subprocess.run(cmd, cwd=str(REPO), env={**os.environ, "INSTALL_ROOT": str(REPO)}).returncode
-    p = subprocess.Popen(cmd, cwd=str(REPO), env={**os.environ, "INSTALL_ROOT": str(REPO)}, stdout=subprocess.PIPE,
-                         text=True)
+    p = subprocess.Popen(cmd, cwd=str(REPO), env={**os.environ, "INSTALL_ROOT": str(REPO)}, stdout=subprocess.PIPE, text=True)
     for line in p.stdout:
         print(line, end="", flush=True)
         seen.append(line)
@@ -617,6 +603,8 @@ def main(argv: list[str]) -> int:
     yes = "--yes" in argv
     args = [a for a in argv if a != "--yes"]
     action = args[0] if args else "status"
+    if os.environ.get("PKEXEC_UID") and (yes or action != "desk" or args[1:2] not in DESK_WINDOW):   # C883 (N176 L1)
+        die("pkexec: solo desk approve|trust|untrust|rearm|target, mai --yes (il resto con sudo aurora-root dal terminale)")
     if action in ("status", "check"):
         return status()
     if action == "verify":
@@ -642,17 +630,18 @@ def main(argv: list[str]) -> int:
         if snap is None:
             return 1
         print(f"  copia di root: {sync_lib(snap)} file")
+        from aurora import plg_rootvenv_build             # C849: the signed plugins' own venv, from the owner's .venv
+        plg_rootvenv_build.after_sign(REPO, snap, LIB.with_name("aurora-venv"))
         return 0
     if action == "install":
         if len(args) < 2:
             die("install: systemd, nft or tunnel")
         return install(args[1], args[2:], yes)
     if action == "uninstall":
-        if args[1:2] == ["evidentia"]:                  # its unit, settings and venv; the archive stays the owner's
-            import sys_root_evidentia
-            return sys_root_evidentia.main("uninstall", _write, REPO, yes)
+        if args[1:2] and args[1] in ADDONS:             # Evidentia: its archive stays the owner's; the slicer: --system only
+            return __import__(ADDONS[args[1]]).main("uninstall", _write, REPO, yes)
         if args[1:2] != ["desk"]:
-            die("uninstall: desk or evidentia")
+            die(f"uninstall: desk, {', '.join(ADDONS)}")
         import sys_root_desk                            # root's copy: what install desk wrote, and nothing else
         return sys_root_desk.main("uninstall", _write, yes)
     if action == "app":                                 # C822: the app built and signed from root's copy, as the owner
@@ -673,11 +662,11 @@ def main(argv: list[str]) -> int:
             sys_root_desk.record_signer(_write, seen, "--new-signer" in args)
         return rc
     if action == "desk":                                # N157: `desk pair` (the verifier's key), `desk phone` (its key)
-        if args[1:2] in (["approve"], ["trust"], ["untrust"]):     # N157: from Aurora Desktop's window, via pkexec
+        if args[1:2] in DESK_WINDOW:                     # N157: the window, pkexec (C883: all pkexec may ask)
             import sys_root_desk_trust
             return sys_root_desk_trust.main(args[1:], _write, REPO, LIB)
         if args[1:2] not in (["pair"], ["phone"]):
-            die("desk: pair [--allow DIR] | phone | approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID")
+            die("desk: pair [--allow DIR] | phone | approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID | rearm | target desktop on|off")
         import sys_root_desk
         if args[1] == "phone":
             return sys_root_desk.main("phone", _write, yes, [str(REPO)])
@@ -700,8 +689,7 @@ def main(argv: list[str]) -> int:
         import sys_ethics_sign as S
         sys.argv = ["sys_ethics_sign.py", *args]
         return S.main()
-    die(f"unknown: {action} (status, verify, sign, install, uninstall, desk, app, restore, account, nvidia, exempt, private-cloud, "
-        "verify-key, keygen, setup)")
+    die(f"unknown: {action} (status, verify, sign, install, uninstall, desk, app, restore, account, nvidia, exempt, private-cloud, " "verify-key, keygen, setup)")
     return 1
 
 

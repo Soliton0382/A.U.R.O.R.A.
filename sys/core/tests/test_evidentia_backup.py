@@ -34,7 +34,9 @@ def _backup(tmp_path, monkeypatch):
     key = tmp_path / "k"
     key.write_bytes(os.urandom(32))
     env = tmp_path / "evidentia.env"
-    env.write_text(f"EVD_DATA_DIR={data}\nEVD_BACKUP_DIR={dest / 'evidentia'}\nEVD_BACKUP_KEY_FILE={key}\n")
+    # C972: the archives' folder too — left out, the run listed the machine's real /var/lib/evidentia
+    env.write_text(f"EVD_DATA_DIR={data}\nEVD_BACKUP_DIR={dest / 'evidentia'}\nEVD_BACKUP_KEY_FILE={key}\n"
+                   f"EVD_ARCHIVE_DIR={tmp_path / 'archives'}\n")
     monkeypatch.setattr(m, "ENV", env)
     monkeypatch.setattr(m, "STATE", tmp_path / "state")
     monkeypatch.setattr(m, "STATUS", tmp_path / "status" / "backup.json")
@@ -203,5 +205,5 @@ def test_c785_restore_refuses_a_blob_whose_content_is_not_its_name(tmp_path, mon
     m.run()
     blobs = sorted(p for p in (dest / "evidentia" / "blobs").glob("*/*"))
     blobs[0].write_bytes(blobs[1].read_bytes())
-    with pytest.raises(m.B.BackupError, match="does not match"):
+    with pytest.raises(m.B.BackupError, match="does not match|not what its name says"):   # C841: at its frames
         m.restore(tmp_path / "back")

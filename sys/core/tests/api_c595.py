@@ -65,7 +65,10 @@ out["status_guest_keys"] = sorted({k for v in st["guest"].values() if isinstance
 out["status_boss_has_more"] = any(set(v) - {"status"} for v in st["boss"].values() if isinstance(v, dict))
 
 # A8: wrong logins counted per account: 3 an address, 12 for the name, each from another address
-login = lambda ip, pw: client(client=("127.0.0.1", 40000)).post(                                   # noqa: E731
+from aurora import net_edge  # noqa: E402
+# C896: X-Forwarded-For is believed only through the edge's socket; here the test client's port 40443 stands for it
+net_edge.via = lambda r: bool(r.client) and r.client.port == 40443
+login = lambda ip, pw: client(client=("127.0.0.1", 40443)).post(                                   # noqa: E731
     "/v1/aurora/login", json={"name": "guest", "password": pw}, headers={"X-Forwarded-For": ip}).status_code
 out["guesses"] = sorted({login(f"198.51.100.{i}", "a wrong password") for i in range(12)})
 out["thirteenth_elsewhere"] = login("198.51.100.200", "a wrong password")

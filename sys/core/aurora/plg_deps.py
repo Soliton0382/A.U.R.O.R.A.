@@ -259,6 +259,48 @@ def verify(cfg, folder: Path, manifest: dict, log=None) -> None:
     _checked[str(folder)] = seen
 
 
+# ---- C881 (N176 M7): a program outside the signed code, pinned by the signed manifest ------------------------------------
+# The GitHub plugin's program lives in sys/runtime, the services' account's to write, and was checked only when it was
+# installed: a swapped binary ran with the GitHub token and the host's network. «program_sha256»: {platform: SHA-256} of
+# the manifest's command; checked at every start (hashed again only when the file's identity or time changed).
+_program_seen: dict[str, tuple] = {}
+_unpinned_said: set[str] = set()
+
+
+def platform_key() -> str:
+    import platform
+    return f"{sys.platform}-{platform.machine().lower()}"
+
+
+def program(manifest: dict, path: str, log=None) -> None:
+    """RuntimeError when the manifest pins its program for this machine and the file is not that one."""
+    pins = manifest.get("program_sha256")
+    if not isinstance(pins, dict) or not pins:
+        return
+    want = str(pins.get(platform_key(), "")).lower()
+    if not want:                                      # no pin for this system (a port, another CPU): said once
+        if log and (key := f"{manifest.get('name')}:{platform_key()}") not in _unpinned_said:
+            _unpinned_said.add(key)
+            log(f"plugin {manifest.get('name')}: its program has no SHA-256 pinned for {platform_key()}")
+        return
+    try:
+        st = os.stat(path)
+    except OSError:
+        raise RuntimeError(f"{manifest.get('name')}: its program {path} is missing: not run") from None
+    ident = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, want)
+    if _program_seen.get(path) == ident:
+        return
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    if h.hexdigest() != want:
+        _program_seen.pop(path, None)
+        raise RuntimeError(f"{manifest.get('name')}: {Path(path).name} is not the program its signed manifest pins: "
+                           "not run (install it again)")
+    _program_seen[path] = ident
+
+
 def uninstall(folder: Path) -> int:
     """The plugin's own libraries and programs removed; returns the bytes freed."""
     freed = _size(folder / DEPS) + _size(folder / BIN)

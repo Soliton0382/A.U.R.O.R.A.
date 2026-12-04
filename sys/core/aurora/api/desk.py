@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from aurora import desk_post, sys_line
+from aurora import desk_post, sys_lang, sys_line
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .core import BASE, cfg, log, note
@@ -77,7 +77,8 @@ async def answer(request: Request) -> dict:
     out = await asyncio.to_thread(_ask, {"op": "answer", "number": n, "rho": rho})
     log.info("audit: desk: approval %d → %s", n, out.get("status"))
     if out.get("status") == "not_delivered":            # approved, but nobody on the PC to do it: said, not hidden
-        note("desk", "desk.done", {"text": "🖥️ Approvata, ma l'esecutore sul PC non è collegato: non è successo niente."})
+        note("desk", "desk.done", {"text": sys_lang.say("🖥️ Approvata, ma l'esecutore sul PC non è collegato: non è successo niente.",
+                                               "🖥️ Approved, but the runner on the PC is not connected: nothing happened.")})
     return {"status": out.get("status"), **({"why": out["why"]} if "why" in out else {})}
 
 

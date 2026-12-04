@@ -126,8 +126,14 @@ def first_proposals(who: str | None) -> None:
         return                                         # not yet: the next tick looks again
     sys_people.mark_auto(_base(), who)
     if r["proposed"]:
-        note("people", "people.proposals", {"title": "🪪 La tua scheda", "text": f"🪪 Ho preparato {r['proposed']} frasi per "
-                                            "la tua scheda, dai nostri primi discorsi: guardale in ✨ Vita → 🪪 Persone di Aurora"})
+        from aurora import sys_context, sys_lang
+        with sys_context.acting_as(who):               # told in the language this person chose (C955)
+            note("people", "people.proposals", {
+                "title": sys_lang.say("🪪 La tua scheda", "🪪 Your card"),
+                "text": sys_lang.say(f"🪪 Ho preparato {r['proposed']} frasi per la tua scheda, dai nostri primi discorsi: "
+                                     "guardale in ✨ Vita → 🪪 Persone di Aurora",
+                                     f"🪪 I prepared {r['proposed']} lines for your card, from our first talks: see them "
+                                     "in ✨ Life → 🪪 Aurora's people")})
 
 
 @router.post("/v1/aurora/people/me/propose", dependencies=[Depends(auth)])

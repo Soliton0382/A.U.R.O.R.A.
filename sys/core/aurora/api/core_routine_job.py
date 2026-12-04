@@ -24,8 +24,8 @@ def _routine_job(r: dict):
                     ok = not text.startswith("Video «")
                 else:
                     out = kno_story_auto.make(pipeline(), cfg, plugin_host(), emit)
-                    text = f"🎬 Video pronto: «{out['topic']}» ({out['length_s']:.0f} s, {out['video']})" + (
-                        "\nScartati: " + " · ".join(out["tried"]) if out["tried"] else "")
+                    text = _t("🎬 Video pronto: ", "🎬 Video ready: ") + f"«{out['topic']}» ({out['length_s']:.0f} s, {out['video']})" + (
+                        _t("\nScartati: ", "\nDiscarded: ") + " · ".join(out["tried"]) if out["tried"] else "")
             except Exception as e:                       # noqa: BLE001 - a failed video is recorded and said
                 log.exception("routine %s (video) failed", r["id"])
                 ok, text = False, f"{type(e).__name__}: {str(e)[:300]}"
@@ -35,8 +35,8 @@ def _routine_job(r: dict):
             try:
                 out = sec_fwpower.restart(cfg)
                 ok = out["ok"]
-                text = (f"🔥 Firewall riavviato: di nuovo raggiungibile dopo {out['away_s']} s" if ok else
-                        f"⚠️ Firewall riavviato ma la sua API non risponde dopo {out['away_s']} s: controllalo")
+                text = (_t(f"🔥 Firewall riavviato: di nuovo raggiungibile dopo {out['away_s']} s", f"🔥 Firewall restarted: reachable again after {out['away_s']} s") if ok else
+                        _t(f"⚠️ Firewall riavviato ma la sua API non risponde dopo {out['away_s']} s: controllalo", f"⚠️ Firewall restarted but its API does not answer after {out['away_s']} s: check it"))
             except Exception as e:                       # noqa: BLE001 - a restart not sent is recorded and said
                 log.exception("routine %s (firewall) failed", r["id"])
                 ok, text = False, _t(f"Riavvio del firewall non inviato: {type(e).__name__}: {str(e)[:300]}", f"The firewall's restart was not sent: {type(e).__name__}: {str(e)[:300]}")
@@ -53,7 +53,7 @@ def _routine_job(r: dict):
                 res = host.call(r["plugin"], r["tool"], r.get("args") or {}, run_id=run_id)
                 ok, text = res["ok"], res["text"].strip()
             emit("routine.result", {"routine": r["id"], "ok": ok, "text": text[:2000]})
-            ans = Answer(run_id, q, text or "Niente da segnalare.", False, mode="agent")
+            ans = Answer(run_id, q, text or _t("Niente da segnalare.", "Nothing to report."), False, mode="agent")
         else:
             from aurora.agt_loop import Agent
             # the owner's words may carry the schedule ("ogni mattina..."): the schedule exists, the task is now (C68)

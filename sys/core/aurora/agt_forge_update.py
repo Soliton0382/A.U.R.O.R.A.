@@ -250,12 +250,21 @@ def stage_manifest(manifest: dict) -> dict:
             "sandbox": {**sb, "network": False}}
 
 
-def started(host, manifest: dict, stage: Path, want: set[str]) -> list[str]:
-    """The updated copy starts in the cage (no public host) and lists the same tools."""
+def stage_plugin(host, manifest: dict, stage: Path):
+    """A copy not yet approved — updated, or new (the forge's build test: C877, C878, N176 M2 and M3, which started it
+    with the cage off and with the projects folder writable) — only in the cage, under stage_manifest: (Plugin, []) or
+    (None, [why])."""
     from .plg_host import Plugin
     if not host.cfg["AURORA_PLUGIN_SANDBOX"]:
-        return ["the cage is off: code not yet approved is never started outside it"]
-    p = Plugin(manifest["name"], stage, stage_manifest(manifest))
+        return None, ["the cage is off: code not yet approved is never started outside it"]
+    return Plugin(manifest["name"], stage, stage_manifest(manifest)), []
+
+
+def started(host, manifest: dict, stage: Path, want: set[str]) -> list[str]:
+    """The updated copy starts in the cage (no public host) and lists the same tools."""
+    p, why = stage_plugin(host, manifest, stage)
+    if why:
+        return why
 
     async def tools(session):
         return await session.list_tools()

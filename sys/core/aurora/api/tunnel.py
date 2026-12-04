@@ -9,6 +9,7 @@ import threading
 
 from fastapi import APIRouter
 
+from .. import sys_lang
 from .core import log, note
 
 router = APIRouter()
@@ -40,7 +41,7 @@ def start_tunnel() -> bool:
             try:
                 r = net_cloudflare.apply(_fresh())
             except Exception as e:  # noqa: BLE001 — told, never a crash
-                r = {"ok": False, "text": f"errore: {type(e).__name__}: {e}"}
+                r = {"ok": False, "text": f"{sys_lang.say('errore', 'error')}: {type(e).__name__}: {e}"}
             log.info("audit: cloudflare tunnel set up: %s", "ok" if r["ok"] else r["text"].replace("\n", " | ")[:300])
             note("cloudflare", "tunnel.done" if r["ok"] else "tunnel.failed", {"text": r["text"]})
     threading.Thread(target=work, name="tunnel", daemon=True).start()

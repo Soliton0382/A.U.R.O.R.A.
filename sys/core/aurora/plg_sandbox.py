@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import sys
 import threading
 import time
@@ -52,6 +53,8 @@ def read_paths(manifest: dict, cfg: sys_config.Config) -> list[Path]:
             raise ValueError(f"{raw}: the root, the home or a folder above it is never readable")
         if any(part.startswith(".") and part not in (".venv",) for part in p.parts):
             raise ValueError(f"{raw}: a hidden place is never readable")
+        if any(p.is_relative_to(h) for h in _homes()) and not p.is_relative_to(root):    # C892 (N176 L13)
+            raise ValueError(f"{raw}: a person's home is never readable (only the installation's own folders)")
         if p.is_relative_to(status) or status.is_relative_to(p):
             raise ValueError(f"{raw}: Aurora's own state is never readable")
         # C591: bound after everything the cage hides, a place inside Aurora (usr/, the HTTPS key's folder, sys/ whole)
@@ -131,6 +134,26 @@ def env_file(name: str, manifest: dict, cfg: sys_config.Config) -> Path:
         fh.write("\n".join(lines) + "\n")
     os.replace(tmp, f)
     return f
+
+
+# C901 (N176, C849's intermediate step): the core a plugin imports — root's copy, as the owner signed it, when this
+# machine has one (aurora-root keeps it in /usr/local/lib/aurora, root's, refreshed at every signing); the tree,
+# which the services' account writes, only where there is none (the ports, Docker, a first install), said in Health
+LIB_CORE = Path("/usr/local/lib/aurora/sys/core")
+TREE_FOR_TESTS = "PLG_TREE_CORE_FOR_TESTS"              # the tests' own trees (conftest): never set by a unit
+
+
+def core_path(cfg: sys_config.Config) -> tuple[str, dict]:
+    """(PYTHONPATH, the extra environment) for a plugin: root's signed copy of sys/core, or the tree's."""
+    tree = str(Path(__file__).resolve().parents[1])
+    if os.environ.get(TREE_FOR_TESTS) or not sys.platform.startswith("linux"):
+        return tree, {}
+    try:
+        ok = all((st := os.lstat(p)).st_uid == 0 and not st.st_mode & 0o022 and stat.S_ISDIR(st.st_mode)
+                 for p in (LIB_CORE, LIB_CORE / "aurora")) and (LIB_CORE / "aurora" / "sys_config.py").is_file()
+    except OSError:
+        ok = False
+    return (str(LIB_CORE), {"INSTALL_ROOT": str((cfg.base or cfg).root)}) if ok else (tree, {})
 
 
 def bwrap() -> str | None:
@@ -280,6 +303,64 @@ def _status_shown(cfg: sys_config.Config, status: Path) -> list[str]:
     return out
 
 
+# C875 (N176 H2): / is bound read-only, and a read-only bind does not stop connect() on a unix socket — every cage reached
+# Evidentia's socket (/var/lib/evidentia-api, group evidentia-api, which Aurora's account is in) and, without the
+# X-Evidentia-User header, read the owner's case files. Hidden: every folder of the system's data places that belongs to
+# a group the account is in only as a supplementary one, and every socket of such a group one level inside them; the
+# Evidentia folder always. Only Evidentia's own signed plugin sees its folder again (its «sandbox.read»).
+GROUP_ROOTS = (Path("/var/lib"), Path("/var/opt"), Path("/var/spool"), Path("/var/cache"), Path("/srv"), Path("/opt"))
+GROUP_PLACES = (Path("/var/lib/evidentia-api"),)
+OWN_PLACES = {"evidentia": (Path("/var/lib/evidentia-api"),)}
+
+
+def group_places(keep: tuple[Path, ...] = ()) -> tuple[list[Path], list[Path]]:
+    """(folders, sockets) a cage hides: those of a supplementary group of this process, never one holding or inside a
+    place in «keep» (Aurora's folder, its state, the Python it runs on)."""
+    groups = set(os.getgroups()) - {os.getgid()}
+    folders = {p for p in GROUP_PLACES if p.is_dir() and not p.is_symlink()}
+    sockets = set()
+    for base in GROUP_ROOTS:
+        try:
+            children = sorted(base.iterdir())
+        except OSError:
+            continue
+        for d in children:
+            try:
+                st = os.lstat(d)
+            except OSError:
+                continue
+            if not stat.S_ISDIR(st.st_mode):
+                continue
+            if st.st_gid in groups:
+                folders.add(d)
+                continue
+            try:
+                inside = sorted(d.iterdir())[:500]
+            except OSError:
+                continue
+            for e in inside:
+                try:
+                    es = os.lstat(e)
+                except OSError:
+                    continue
+                if stat.S_ISSOCK(es.st_mode) and es.st_gid in groups:
+                    sockets.add(e)
+    near = lambda p: any(p.is_relative_to(k) or k.is_relative_to(p) for k in keep)   # noqa: E731
+    return sorted(p for p in folders if not near(p)), sorted(p for p in sockets if not near(p))
+
+
+def _own_places(manifest: dict, folder: Path, cfg: sys_config.Config) -> tuple[Path, ...]:
+    """The group places a plugin may see again: only Evidentia's own, signed (in sys/plugins, never forged)."""
+    name = str(manifest.get("name", ""))
+    if forged(manifest) or name not in OWN_PLACES:
+        return ()
+    try:
+        signed = folder.resolve() == (cfg.root / "sys" / "plugins" / name).resolve()
+    except OSError:
+        return ()
+    return OWN_PLACES[name] if signed else ()
+
+
 def _devices(manifest: dict) -> bool:
     """The host's devices only for a plugin that says it needs them (a camera, the GPU, sound): the others get a
     minimal /dev, no shared /dev/shm (C420)."""
@@ -342,6 +423,12 @@ def wrap(cmd: list[str], folder: Path, manifest: dict, filtered_env: Path, cfg: 
     # /run hidden (C420: docker, libvirt, the system D-Bus and the firewall helper's sockets were reachable from a
     # plugin), the resolver's folder put back for the plugins with a network (/etc/resolv.conf points there)
     args += ["--tmpfs", "/run"]
+    keep = (Path(root).resolve(), Path(status).resolve(), Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve())
+    hidden_groups, hidden_socks = group_places(keep)
+    for g in hidden_groups:                                     # C875: the sockets of the account's groups
+        args += ["--tmpfs", str(g)]
+    for s in hidden_socks:
+        args += ["--ro-bind", "/dev/null", str(s)]
     if Path("/run/systemd/resolve").is_dir():
         args += ["--ro-bind", "/run/systemd/resolve", "/run/systemd/resolve"]
     # the machine's keys and tokens, never a plugin's (C420): the SSH key for the computers, the tunnel's token, the
@@ -385,7 +472,11 @@ def wrap(cmd: list[str], folder: Path, manifest: dict, filtered_env: Path, cfg: 
         sock, port = plg_netproxy.bridge(str(manifest.get("name", folder.name)), manifest, cfg)
         args += ["--ro-bind", str(sock), str(sock), *plg_netproxy.environment(port)]
         cmd = plg_modelnet.wrap(cmd, sock, port)
+    own = _own_places(manifest, folder, cfg)
     for extra in read_paths(manifest, cfg):                    # an MCP server living elsewhere: what it reads (10 Nov)
+        if any(extra.is_relative_to(g) or g.is_relative_to(extra) for g in [*hidden_groups, *hidden_socks]) \
+                and not any(extra.is_relative_to(o) for o in own):
+            continue                                           # C875: a group's place, only for its own plugin
         args += ["--ro-bind", str(extra), str(extra)]
     args += ["--ro-bind", str(folder), str(folder)]           # the plugin's own code, wherever it lives
     args += ["--setenv", "AURORA_IN_SANDBOX", "1"]              # programs inside may rely on this cage (doc_pdf)

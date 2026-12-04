@@ -30,6 +30,12 @@ def address_problem(url: str, lan: bool, cfg: sys_config.Config, resolve: bool =
     devices, this machine's own services — though the owner had only said «a server somewhere». Now a public address,
     or one in the house when he says so («lan»); never Aurora's own services, never a link-local or reserved one.
     resolve=False looks at an address written as numbers only (the form: no name is looked up there)."""
+    return checked_address(url, lan, cfg, resolve)[1]
+
+
+def checked_address(url: str, lan: bool, cfg: sys_config.Config, resolve: bool = True) -> tuple[str, str]:
+    """(the address to connect to, "") or ("", why): the name resolved once, every address it answers checked
+    (address_problem's rules); C895 (N176 L6): the connection is then made to that address, never to a second answer."""
     import ipaddress
     import socket
     from . import plg_netproxy
@@ -41,21 +47,22 @@ def address_problem(url: str, lan: bool, cfg: sys_config.Config, resolve: bool =
         if host.lower() == "localhost" or host.lower().endswith(".localhost"):
             addrs = ["127.0.0.1"]
         elif not resolve:
-            return ""
+            return "", ""
         else:
             try:
                 addrs = sorted({a[4][0] for a in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)})
-            except OSError as e:
-                return f"{host}: {e}"
+            except (OSError, UnicodeError) as e:
+                return "", f"{host}: {e}"
             if not addrs:
-                return f"{host}: no address"
+                return "", f"{host}: no address"
     if port in plg_netproxy._aurora_ports(cfg) and any(plg_netproxy._mine(a) for a in addrs):
-        return f"{host}:{port} is Aurora's own service"
+        return "", f"{host}:{port} is Aurora's own service"
     if any(plg_netproxy._never(a) for a in addrs):
-        return f"{host}: a link-local, multicast or reserved address is never reached"
+        return "", f"{host}: a link-local, multicast or reserved address is never reached"
     if not lan and not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs):
-        return f"{host} is a private address: say that the server is in the house (lan) to reach it"
-    return ""
+        return "", f"{host} is a private address: say that the server is in the house (lan) to reach it"
+    v4 = [a for a in addrs if ":" not in a]
+    return (v4 or addrs)[0], ""
 
 NAME = re.compile(r"^[a-z][a-z0-9_]{1,29}$")              # the plugins' contract: the folder's name
 EFFECTS = ("read", "write_local", "external")

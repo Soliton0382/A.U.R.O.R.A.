@@ -299,9 +299,12 @@ def test_s6_allow_only_the_owner_s_plain_folders(tmp_path):
 def test_s6_the_service_builds_from_what_pair_wrote(tmp_path, monkeypatch):
     import pwd
     R = _root_desk()
-    me = pwd.getpwuid(ME)
+    # C971: an invented home — run as the services' account its own home (sys/status/home) is hidden by the cage
+    mine, home = pwd.getpwuid(ME), tmp_path / "home"
+    home.mkdir()
+    me = pwd.struct_passwd((mine.pw_name, mine.pw_passwd, mine.pw_uid, mine.pw_gid, mine.pw_gecos, str(home), mine.pw_shell))
     real = pwd.getpwnam
-    monkeypatch.setattr(pwd, "getpwnam", lambda n: me if n == "aurora" else real(n))
+    monkeypatch.setattr(pwd, "getpwnam", lambda n: me if n in ("aurora", me.pw_name) else real(n))
     R.pair(_write, prefix=tmp_path, owner=me.pw_name)
     monkeypatch.setattr(S, "signed_code", lambda lib=None: {})                 # no signature here: all refused
     v = S.build(etc=tmp_path / R.DESK_ETC, lib=Path(__file__).resolve().parents[3], state=tmp_path / "state",

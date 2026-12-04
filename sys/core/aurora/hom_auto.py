@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 import httpx
 
 from . import hom_devices, hom_scenes, sns_clock, sys_routines
+from .sys_lang import say   # each sentence in the reader's language (C955)
 
 FILE = "home_automations.json"
 WINDOW_S = 15 * 60                                  # a time missed by this much still runs, later never
@@ -102,7 +103,7 @@ def save(cfg, spec: dict, owner: bool = False) -> dict:
     if old and old.get("by_owner") and not owner:
         raise AutoError("this automation is the owner's: only he changes it, in 🏠 Casa")
     from . import hom_safety
-    risky = any(hom_safety.action_lowers(x) for x in actions)
+    risky = any(hom_safety.action_lowers(x, hom_safety.safe_entities(cfg)) for x in actions)   # C879
     agreed = owner or bool(old and old.get("owner_ok") and old["actions"] == actions)
     a = {"id": old["id"] if old else secrets.token_hex(5), "name": name,
          "enabled": bool(spec.get("enabled", True)) and (agreed or not risky),
@@ -181,7 +182,7 @@ def run(cfg, a: dict, user: str = "", log=None, now: datetime | None = None, onl
             grouped.setdefault(act["scene_name"], []).append(act["entity_id"])
     from . import hom_safety
     for i, act in acts:
-        if hom_safety.action_lowers(act) and not a.get("owner_ok"):     # C536: never without the owner's own yes
+        if hom_safety.action_lowers(act, hom_safety.safe_entities(cfg)) and not a.get("owner_ok"):   # C536, C879
             failed.append(f"{act.get('entity_id')}: {act.get('service')} waits for the owner (🏠 Casa)")
             continue
         try:
@@ -213,9 +214,10 @@ def run(cfg, a: dict, user: str = "", log=None, now: datetime | None = None, onl
     data = load(cfg)
     for x in data["automations"]:
         if x["id"] == a["id"]:
-            text = f"{len(done)} azioni fatte" + (f"; non riuscite: {', '.join(failed)}" if failed else "")
-            if only is not None:
-                text = f"{text} (riprovate: Home Assistant non rispondeva)"
+            text = say(f"{len(done)} azioni fatte", f"{len(done)} actions done") + (
+                say(f"; non riuscite: {', '.join(failed)}", f"; failed: {', '.join(failed)}") if failed else "")
+            if only is not None:                     # C955: in the reader's language, as the run's other words
+                text += say(" (riprovate: Home Assistant non rispondeva)", " (retried: Home Assistant did not answer)")
             x.update(last=t if only is None else x.get("last"), last_ok=not failed, last_text=text)
             if again:
                 x.update(pending=sorted(set(again)), retry_at=t + RETRY_EVERY_S,

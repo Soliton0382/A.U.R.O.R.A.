@@ -2,6 +2,13 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.92 — 2026-12-04
+
+2 publications since v0.3.90.
+
+- 2026-12-04 Full security audit of the whole of Aurora (N176: 36 findings, all closed or decided); plugins on a root-owned venv (C849); self-repair works end to end again, 4/4 (C965-C972); 3D printers per user with spools, slicing, USB export and approval (N180 A-C); the real-desktop runner and its brake (N157 4b); moods in the voice (N73); the English interface complete (C955); backup failure reasons and Evidentia's run-now (C850-C853)
+- 2026-12-02 C817, C818: the cage hides the status folder whole; the audit's eleven low points closed (the forge's peek and revert, the proxy's TLS name, the call's socket, the seal keys, install.sh); N179 part B: the actions' memory from the programs' manuals; N176's static baseline
+
 ## v0.3.91 — 2026-12-03
 
 1 publications since v0.3.90.
