@@ -7745,6 +7745,20 @@ shown result of the question's program whose text or command names the label's o
 Read: two places of the eight for the command line bring the right option for 7 of 10 command-line questions, at the
 price of the desktop's last two places in most desktop questions; whether those were right answers needs the judge (C985).
 
+**C985, after the API's restart with the signed code** (docs/local/PRED_C985.md, ffa904ad, frozen before the judge read
+any new 8): the same 100 questions (A1 50, D 30, A2 10, P2 10), the old and the new 8 each read by the local judge
+(/v1/aurora/manuals/judge where=local).
+
+| # | predicted | measured |
+|---|---|---|
+| R1 | desktop questions where the judge kept, on the old 8, a result the new 8 lost ≤ 5 | ✅ **3/80** («mostra solo i file di un certo tipo»; two that say «terminale» about Dolphin's and Konsole's own terminal, which get the 4 places of a terminal request) |
+| R2 | a kept result of the question's own program: new ≥ old − 2 | ✅ 53 → **56** |
+| R3 | (PRED_C913 Q3) A2: questions where anything is kept, new ≤ old | ✅ 0 → **0** |
+| R4 | P2: the right option kept by the judge, new ≥ 5 | ✅ 4 → **6** (a result of the program shown 5 → 10) |
+
+Read: the 7th and 8th places the command line takes were seldom what the judge keeps; C985 closed, the code unchanged.
+Not measured: the judge's variation between runs (R2's +3 is within it), a cloud judge, a hand reading of the 160 eights.
+
 ## M453 — C948 and C958: the watcher of root's venv, the other language's leftovers (4 December 2026)
 A venv built by plg_rootvenv_build from an invented .venv (test_c948_venv_watch): `import fakelib, unused, json` prints
 exactly one line, «aurora-venv-fallback: unused» (fakelib is root's copy, json the standard library); the import itself
@@ -7752,3 +7766,61 @@ unchanged. Recorded per plugin and named on the health line; the next build copi
 libraries. The Android app: 70 strings in values-en with the same keys and placeholders as values/ (the APK not built:
 `sudo aurora-root app build`, the owner's). Not measured: a real plugin on the real root venv (it needs the owner's
 signature and the API's restart), a phone set to English.
+
+## M454 — v0.3.93's workflows and the first nights of the backups' new code (5 December 2026)
+Read from api.github.com (public, no login): **Release, Ports, Install, Push on main** of v0.3.93 all completed
+success (Install run 47431428460: Mac job 145385433561 on macos-latest and the cloud job both success; on the Mac
+every step passed — the unattended install, an HTTPS question with the cloud's view masked, the doctor — and the two
+steps that publish the logs on a failure were skipped). v0.3.92's Install had failed (M450): C974 closed, its cause not
+read. **Backups, the night of 4 Dec** (sys/logs/backup, the unit's journal): Aurora 23 019 files, 53.55 GB, 225 new
+blobs (0.07 GB written), 1 pruned, 20 checked, 7.19 GB skipped in 5 bulk folders, 0 unreadable, 466 s; Evidentia
+(evidentia-backup.service, Result=success, status 0) 48 files, 17.06 GB, 0 new blobs, 1 pruned, 20 checked, 51 s.
+The log also warns that 8 keys of the .env are not in the settings schema (AURORA_BACKUP_VERIFY_FILES/MOUNT and six
+AURORA_HA_* URLs and tokens). sys_ethics_sign check: intact, every file as signed. Not measured: a restore from either
+backup; why v0.3.92's Mac failed.
+
+## M455 — C915: the caged command at nice 10 under its guard — worse, reverted (5 December 2026)
+PRED_C915 frozen first (sha256 f5029004…). Load as M451: 16 CPU burners + the churn writer on the same tmpfs, 5 rounds
+of test_longrun + test_c688_machine_limits + test_c915_load. **Baseline (the signed code):** 4 of 5 rounds with a
+failure — the flood asserts 4 times (test_c688 :95 at 783.0 and 852.2 MB, :325 at 409.5 and 800.7 MB, ceiling 400),
+test_cpu_limit once. **With the command at nice 10** (prj_run_box's child and the long runs' entry; the guard at the
+caller's priority; a unit test saw the niceness on both paths): 5 of 5 rounds with a failure — the flood at :325 twice
+(627.3, 471.0 MB), and a new failure: long runs that should end «stopped: grew by 54.0 / 54.2 MB > 50 MB (1 holder…)»
+(test_longrun :92 three times, :150 twice). Q0 ✅, Q1 ❌, Q2 ❌, Q3 ✅, Q4 not run: **reverted**, the code back to the
+signed bytes (sys_ethics_sign check: every file as signed). Reading: the guard's priority is not the lever — 100
+writers to a tmpfs fill hundreds of MB between two looks however soon the look comes; a slower command only stretched
+the window where an ended child is read as a hidden holder (C979's kind). Not measured: why the holder came back (no
+probe this time); a kernel-enforced ceiling (a size-limited filesystem per run).
+
+## M456 — N181: seven interface languages made from English by the local model (5 December 2026)
+PRED_N181 frozen first (sha256 cfe1bf9f…). i18n_align.py --add for each, aurora-llm (think off), batches of ~2500
+English characters, 4274 keys. **First run** (s, kept / refused): fr_FR 992, 4269/5 · es_ES 986, 4271/3 · de_DE 951,
+4128/146 · pt_BR 901, 4270/4 · ru_RU 980, 4271/3 · zh_CN 849, 4198/76 · ja_JP 1002, 4174/100. **Second run** (132 s for
+all seven): only the refused keys asked; zh_CN +75, ja_JP +11, de_DE +3 — de_DE 143 and ja_JP 89 refused again,
+whole batches: the model looped on one key («過去{h}時間以内に{h}時間以内に…» to the end of its tokens), the answer
+no longer JSON, every key of the batch lost (C988). **Third run, a batch that does not read asked again in halves**
+(133 s): de_DE +142, ja_JP +86. Kept at the end: de/es/fr/pt-BR/ru/zh-CN 100.0 % (1–2 keys in English each),
+ja_JP 99.9 % (3). Q1 ❌ after one run (de_DE 96.6 %, ja_JP 97.7 % — under 97 %; ✅ after the halving), Q2 ✅ (849–1002 s,
+under 20 min), Q3 ✅ (the second run asked only the refused keys), Q5 judged on 6 random keys × 5 languages: right
+meaning and placeholders in place; one imprecision seen (ru «зашифровать», to encrypt, for «masked»). Not measured:
+a native speaker's reading; the pages rendered in each language (long German words in narrow buttons, CJK fonts).
+
+## M457 — N181: the languages on screen and in length (5 December 2026)
+Headless Chrome, a fresh profile per language (`--lang`), the login page: de-DE and ja-JP render whole, the language
+guessed from the browser alone (i18n.saved), CJK glyphs drawn (Noto CJK present). The pages behind the login not
+rendered (it would take the owner's key). **Length**, over the 1650 English strings of ≤ 14 characters without
+placeholders (buttons, menus): mean growth de_DE 1.31×, fr_FR 1.31×, ru_RU 1.31×, es_ES 1.29×, pt_BR 1.25×, ja_JP
+0.60×, zh_CN 0.46×; strings ≥ 1.8× and ≥ 16 characters: de 62, fr 66, ru 69, es 41, pt-BR 21, ja/zh 0 — the
+candidates for a narrow button. Glosses in parentheses the English lacks: de 2 («Schließen (verriegeln)»), ru 7, among
+them «посмотрел(а)» (Aurora is feminine: the prompt does not say so), ja 35 / zh 25 (mostly the CJK way of an
+aside: natural). Not measured: those 60–70 strings in their real buttons.
+
+## M458 — N181b: the Android app in seven languages, and Aurora feminine (5 December 2026)
+PRED_N181b frozen first (sha256 c022d039…). i18n_align.py, one run (92 s for everything): the web's 12 keys left in
+English asked again (ja_JP +2, the other 10 refused again: placeholders or tags not kept); the 8 Russian sentences in
+which Aurora speaks of herself, asked again with «Aurora is feminine» in the prompt: 8/8 in the feminine alone
+(«Я посмотрел(а)…» → «Я посмотрела…», «Я не услышал…» → «Я не услышала…»); the user's own sentences («Я съел(а)…»,
+the meal) left as they were. **Android:** 70/70 strings for each of de, es, fr, ja, pt, ru, zh, none refused; aapt2
+compile and link clean, the APK's configurations «ja de zh en fr es pt ru»; --check after: 0 pending. Q1 ✅ (70/70),
+Q2 ✅ (92 s with the web), Q3 ✅, Q4 ✅ (8/8), Q5 see the suite. Not measured: the app on a phone in each language
+(the long German words in the approval screen's buttons).

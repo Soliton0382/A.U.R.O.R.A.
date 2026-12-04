@@ -1,5 +1,6 @@
 {
  "ui.lang": "Lingua",
+ "lang.name": "Italiano",
  "login.hint": "Inserisci la chiave di Aurora (AURORA_API_KEY nel file .env). Serve una volta sola: questo dispositivo verrà registrato.",
  "login.key": "Chiave",
  "login.enter": "Entra",

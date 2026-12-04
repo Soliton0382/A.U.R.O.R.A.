@@ -52,7 +52,7 @@ export async function welcome(me, show) {
       name.addEventListener("input", () => { want.name = name.value; });
       const label = el("label", "wl-label", t("wl.name"));
       label.append(name);
-      return [label, choice([{ id: "it_IT", label: "Italiano" }, { id: "en_US", label: "English" }], want.lang, (id) => { want.lang = id; })];
+      return [label, choice(i18n.known.map((l) => ({ id: l.code, label: l.name })), want.lang, (id) => { want.lang = id; })];
     }],
     ["persona", () => {                                  // her character, for this person only
       const items = PERSONAS.map((id) => {

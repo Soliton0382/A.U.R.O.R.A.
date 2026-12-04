@@ -19,7 +19,7 @@ const OWNER = "aurora.prefs.who";
 const THEME = "aurora.theme";                           // theme.js's own copy
 const TILES = "aurora.tiles";                           // Oggi's tiles: {order, off}
 const LANG = "aurora.lang";                             // i18n.js's own copy
-const LANGS = ["it_IT", "en_US"];
+const LANG_CODE = /^[a-z]{2,3}_[A-Z]{2}$/;             // N181: any language present; the server checks the list
 
 export function chosen() {
   try { return STYLES.includes(localStorage.getItem(KEY)) ? localStorage.getItem(KEY) : null; } catch { return null; }
@@ -60,9 +60,9 @@ export function adopt(prefs, who, look = false) {    // look: the admin assistin
     else if (localStorage.getItem(THEME)) up.theme = currentTheme();
     else applyTheme("aurora");                           // another person's colours never stay
     // the language, the person's on every device (9 Nov); one chosen here before the server kept it goes up once
-    if (LANGS.includes(prefs?.lang)) {
+    if (LANG_CODE.test(prefs?.lang || "")) {
       if (localStorage.getItem(LANG) !== prefs.lang) { localStorage.setItem(LANG, prefs.lang); relang = prefs.lang; }
-    } else if (LANGS.includes(localStorage.getItem(LANG))) up.lang = localStorage.getItem(LANG);
+    } else if (LANG_CODE.test(localStorage.getItem(LANG) || "")) up.lang = localStorage.getItem(LANG);
     if (Object.keys(up).length && !look) save(up);
   } catch { /* this visit only */ }
   return relang;
@@ -70,7 +70,7 @@ export function adopt(prefs, who, look = false) {    // look: the admin assistin
 
 // a language chosen here: kept on the server for this person (every device follows it)
 export function saveLang(code) {
-  if (LANGS.includes(code)) save({ lang: code });
+  if (LANG_CODE.test(code || "")) save({ lang: code });
 }
 
 function save(change) {

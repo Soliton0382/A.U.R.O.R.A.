@@ -2,6 +2,13 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.94 — 2026-12-05
+
+2 publications since v0.3.92.
+
+- 2026-12-05 Android app in the seven interface languages, aligned at every publish; Aurora feminine in translations
+- 2026-12-04 Install on a clean machine: the tests no longer depend on this machine (C975, C976); the root sync portable to macOS (C973) and the Mac job's service logs published (C974); root's venv watched live for libraries it lacks (C948, C986); the Android app in English and the last single-language texts (C958); command-line options ranked for terminal questions (C913); timing tests robust under load (C977-C979)
+
 ## v0.3.93 — 2026-12-04
 
 1 publications since v0.3.92.

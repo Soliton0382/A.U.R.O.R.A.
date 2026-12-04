@@ -137,7 +137,7 @@ out["boss"]["prefs"] = get("boss", "/v1/aurora/me").json()["prefs"]
 out["guest"]["prefs"] = get("guest", "/v1/aurora/me").json()["prefs"]
 out["guest"]["prefs_bad"] = client.put("/v1/aurora/me/prefs", headers=H["guest"], json={"style": "<script>"}).status_code
 # the language (9 Nov): the person's, kept on the server; one outside the two refused
-out["guest"]["lang_bad"] = client.put("/v1/aurora/me/prefs", headers=H["guest"], json={"lang": "fr_FR"}).status_code
+out["guest"]["lang_bad"] = client.put("/v1/aurora/me/prefs", headers=H["guest"], json={"lang": "xx_XX"}).status_code   # N181: fr_FR is a language now
 client.put("/v1/aurora/me/prefs", headers=H["guest"], json={"lang": "en_US"})
 out["guest"]["lang"] = get("guest", "/v1/aurora/me").json()["prefs"].get("lang")
 out["boss"]["lang"] = get("boss", "/v1/aurora/me").json()["prefs"].get("lang")

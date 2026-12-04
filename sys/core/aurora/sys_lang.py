@@ -12,8 +12,13 @@ languages, the seed) stays on AURORA_LANG_DEFAULT: that is the installation's, n
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 
 from . import sys_config
+
+I18N = Path(__file__).resolve().parents[1] / "webui" / "i18n"
+_CODE = re.compile(r"^[a-z]{2,3}_[A-Z]{2}$")
 
 _cache: dict = {}            # path -> (mtime_ns, parsed file): a page with thirty sentences reads the file once
 
@@ -43,7 +48,14 @@ def reader(cfg: sys_config.Config | None = None) -> str:
         lang = mine.get("lang", "") if isinstance(mine, dict) else ""
     except (OSError, ValueError, AttributeError, KeyError, TypeError):
         lang = ""
-    return "en" if str(lang or cfg["AURORA_LANG_DEFAULT"]).startswith("en") else "it"
+    # N181: an interface in any other language reads the server's sentences in English (they are written in two)
+    return "it" if str(lang or cfg["AURORA_LANG_DEFAULT"]).startswith("it") else "en"
+
+
+def available(root: Path = I18N) -> tuple[str, ...]:
+    """The interface's languages: the tables present in webui/i18n (N181 — a language is added by its file)."""
+    found = sorted(p.stem for p in root.glob("*.json") if _CODE.match(p.stem))
+    return tuple(found) or ("en_US", "it_IT")
 
 
 def say(it: str, en: str, cfg: sys_config.Config | None = None) -> str:

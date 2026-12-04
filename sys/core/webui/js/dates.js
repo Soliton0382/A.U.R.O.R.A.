@@ -84,7 +84,7 @@ export function datePicker(iso = "", onChange = null) {
   let shown = null;                                       // the month on show: [year, month 0-11]
   const draw = () => {
     const [y, mo] = shown;
-    const loc = lang === "it_IT" ? "it-IT" : "en-US";
+    const loc = lang.replace("_", "-");                 // N181: every language its own month names
     const head = el("div", "datepick-head");
     const prev = el("button", "", "‹");
     const next = el("button", "", "›");
@@ -93,7 +93,8 @@ export function datePicker(iso = "", onChange = null) {
     next.addEventListener("click", () => { shown = mo < 11 ? [y, mo + 1] : [y + 1, 0]; draw(); });
     head.append(prev, el("span", "", new Date(y, mo, 1).toLocaleDateString(loc, { month: "long", year: "numeric" })), next);
     const grid = el("div", "datepick-grid");
-    const monday = lang === "it_IT";                    // the week starts on Monday in Italian, on Sunday in English
+    // the week starts on Sunday in the United States, Japan and Brazil, on Monday elsewhere (ISO 8601)
+    const monday = !["en_US", "ja_JP", "pt_BR"].includes(lang);
     for (let i = 0; i < 7; i++) {
       const day = new Date(2024, 0, (monday ? 1 : 7) + i);  // 1 Jan 2024 was a Monday
       grid.append(el("span", "datepick-dow", day.toLocaleDateString(loc, { weekday: "narrow" })));

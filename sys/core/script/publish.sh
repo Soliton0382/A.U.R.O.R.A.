@@ -51,6 +51,17 @@ if [ -n "$KEY" ] && [ -f "$KEY" ]; then
   ssh-add -l >/dev/null 2>&1 || ssh-add -t 3600 "$KEY" || { echo "the SSH key was not unlocked"; exit 2; }
 fi
 
+say "== the languages"
+# N181: every interface language aligned to English by itself — only what is new or changed, by the local model, at
+# most LANG_LIMIT keys each time (a backlog goes on at the next publish; English is shown meanwhile). Run only when the
+# folder is as signed (C556): its code runs as the owner; the files it writes are signed in the next step.
+if [ "${PUBLISH_LANGUAGES:-1}" = 1 ] && { [ ! -x "$ROOTCMD" ] || "$ROOTCMD" verify >/dev/null 2>&1; }; then
+  "$PY" "$SRC/sys/core/script/i18n_align.py" --limit "${LANG_LIMIT:-400}" | sed 's/^/  /' \
+    || echo "  the languages were not aligned (English is shown where they lag): publishing anyway"
+else
+  echo "  skipped: the folder is not as signed (or PUBLISH_LANGUAGES=0); next publish"
+fi
+
 say "== the code of conduct"
 # C556: asked to root's copy with the system's Python (no sudo), never to the folder's own code: until the owner has
 # seen the list and signed, nothing of the folder runs as him

@@ -1,5 +1,12 @@
 # Aurora's Android app — changelog
 
+## 0.5.9 - 2026-12-05
+
+- The app's own sentences (pairing, approvals, notifications, permissions) in the seven languages of the interface
+  too — German, Spanish, French, Japanese, Brazilian Portuguese, Russian, Simplified Chinese — made from the English by
+  the local model with the web's (N181, sys/core/script/i18n_android.py) and aligned at every publish; a phone in
+  another language keeps Italian, as before.
+
 ## 0.5.8 - 2026-12-02
 
 - The desktop's pairing and approval screens kept clear of the status bar and the camera's cut (Android 15 draws

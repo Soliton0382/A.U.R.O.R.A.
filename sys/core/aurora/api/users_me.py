@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from .. import sys_lang
 from .core import BASE, _admin, auth, cfg, devices, log, me
 from .core_guard import confirm_again
 
@@ -19,7 +20,7 @@ PREFS = {"style": ("completo", "essenziale", "misto"),
          # how dates are written (owner, 19 Oct: «la selezione del tipo di formato della data, sai dd-mm-aaaa o mm-dd-aaaa»)
          "date_format": ("dd/mm/yyyy", "dd-mm-yyyy", "mm/dd/yyyy", "mm-dd-yyyy", "yyyy-mm-dd"),
          # the interface's language (owner, 9 Nov: it went back to Italian on another device: it lived in one browser)
-         "lang": ("it_IT", "en_US")}
+         "lang": sys_lang.available()}                   # N181: the tables present in webui/i18n
 
 
 def _prefs_file():

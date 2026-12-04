@@ -1,0 +1,47 @@
+[
+ {
+  "code": "it_IT",
+  "name": "Italiano",
+  "share": 1.0
+ },
+ {
+  "code": "en_US",
+  "name": "English",
+  "share": 1.0
+ },
+ {
+  "code": "de_DE",
+  "name": "Deutsch",
+  "share": 1.0
+ },
+ {
+  "code": "es_ES",
+  "name": "Español",
+  "share": 1.0
+ },
+ {
+  "code": "fr_FR",
+  "name": "Français",
+  "share": 1.0
+ },
+ {
+  "code": "ja_JP",
+  "name": "日本語",
+  "share": 1.0
+ },
+ {
+  "code": "pt_BR",
+  "name": "Português (Brasil)",
+  "share": 1.0
+ },
+ {
+  "code": "ru_RU",
+  "name": "Русский",
+  "share": 1.0
+ },
+ {
+  "code": "zh_CN",
+  "name": "简体中文",
+  "share": 1.0
+ }
+]

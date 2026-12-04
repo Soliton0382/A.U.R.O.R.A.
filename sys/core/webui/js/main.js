@@ -402,7 +402,9 @@ applyTheme(currentTheme());                          // the colours first: no fl
 applyStyle(currentStyle(true));
 $("theme").addEventListener("click", () => themePicker({ style: currentStyle(isAdmin), onStyle: setStyle,
   onWelcome: async () => { const m = await call("/v1/aurora/me"); welcome(m, show); } }));
-const lang = i18n.saved();
+const langs = await i18n.languages();                // N181: the picker from the files present
+i18n.fill($("lang"), langs);
+const lang = i18n.saved(langs);
 $("lang").value = lang;
 await i18n.load(lang);
 buildNav();
