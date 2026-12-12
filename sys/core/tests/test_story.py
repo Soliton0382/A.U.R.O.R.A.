@@ -22,7 +22,9 @@ def test_the_scenes_are_read_from_the_model_and_cleaned():
     out = ('Ecco: [{"say": "La luce si piega [2].", "image": "a prism, cinematic"}, {"say": "", "image": "x"}, '
            '{"say": "Il cielo è blu [1, 3].", "image": "blue sky"}] fine')
     got = kno_story.scenes(llm(out), "risposta")
-    assert got == [{"say": "La luce si piega.", "image": "a prism, cinematic"}, {"say": "Il cielo è blu.", "image": "blue sky"}]
+    lesson = {"badge": "", "beat": ""}          # N184: the citation marks become the scene's sources
+    assert got == [{"say": "La luce si piega.", "image": "a prism, cinematic", "source": [2], **lesson},
+                   {"say": "Il cielo è blu.", "image": "blue sky", "source": [1, 3], **lesson}]
     assert kno_story.scenes(llm("non JSON"), "x") == []
 
 

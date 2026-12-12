@@ -645,6 +645,43 @@
    "evidence": "owner, 2026-10-27"
   },
   {
+   "key": "AURORA_SONG_DIT",
+   "type": "enum",
+   "choices": [
+    "auto",
+    "acestep-v15-xl-turbo",
+    "acestep-v15-turbo"
+   ],
+   "recommended": "auto",
+   "en": "The music model that sings (ACE-Step's DiT). auto: the XL turbo (4B) when downloaded into the weights folder, else the turbo (2B). With the XL the DiT leaves the GPU while the planner works (CPU offload: slower, not measured).",
+   "it": "Il modello musicale che canta (il DiT di ACE-Step). auto: l'XL turbo (4B) se è scaricato nella cartella dei pesi, altrimenti il turbo (2B). Con l'XL il DiT lascia la GPU mentre lavora il pianificatore (scarico su CPU: più lento, non misurato).",
+   "category": "attachments",
+   "optional": true,
+   "services": [
+    "aurora-api"
+   ],
+   "evidence": "owner, 2026-12-12"
+  },
+  {
+   "key": "AURORA_SONG_LM",
+   "type": "enum",
+   "choices": [
+    "auto",
+    "acestep-5Hz-lm-4B",
+    "acestep-5Hz-lm-1.7B",
+    "acestep-5Hz-lm-0.6B"
+   ],
+   "recommended": "auto",
+   "en": "The music model's planner (its 5 Hz language model). auto: the 4B when downloaded and the GPU has 20 GB or more (ACE-Step's API refuses it below), else the 1.7B, else the 0.6B. A model asked for and not downloaded falls back to auto.",
+   "it": "Il pianificatore del modello musicale (il suo modello linguistico a 5 Hz). auto: il 4B se è scaricato e la GPU ha almeno 20 GB (sotto, l'API di ACE-Step lo rifiuta), altrimenti l'1.7B, altrimenti lo 0.6B. Un modello chiesto e non scaricato torna ad auto.",
+   "category": "attachments",
+   "optional": true,
+   "services": [
+    "aurora-api"
+   ],
+   "evidence": "owner, 2026-12-12"
+  },
+  {
    "key": "AURORA_HEALTH_DIR",
    "type": "path",
    "category": "attachments",

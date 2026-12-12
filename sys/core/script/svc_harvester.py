@@ -35,7 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import httpx  # noqa: E402
 
-from aurora import kno_arxiv, kno_cited, kno_domain, kno_harvest, kno_harvest_plan, kno_sources, sys_config, sys_health, sys_log  # noqa: E402
+from aurora import kno_arxiv, kno_cited, kno_domain, kno_harvest, kno_harvest_plan, kno_sources, sys_config, sys_health, sys_log, sys_sleep  # noqa: E402
 from aurora.kno_acquire import MAP_FILE, domain_of, parse_atom  # noqa: E402
 from aurora.kno_ingest import chunk  # noqa: E402
 from aurora.sol_schema import load_taxonomy  # noqa: E402
@@ -173,9 +173,9 @@ class Harvester:
         host = httpx.URL(url).host
         if time.time() < self._cool.get(host, 0.0):
             if self.__dict__.get("_forbidden", {}).get(host, 0) >= FORBIDDEN_AFTER:
-                raise httpx.HTTPError(f"{host} refuses us (403): source paused until "
+                raise kno_harvest.HostPaused(f"{host} refuses us (403): source paused until "
                                       f"{time.strftime('%d %b %H:%M', time.localtime(self._cool[host]))}")
-            raise httpx.HTTPError(f"{host} asked us to slow down: left alone until "
+            raise kno_harvest.HostPaused(f"{host} asked us to slow down: left alone until "
                                   f"{time.strftime('%H:%M', time.localtime(self._cool[host]))}")
         gap = cfg["AURORA_ARXIV_DELAY_S"] if "arxiv.org" in host else cfg["AURORA_HARVEST_DELAY_S"]
         wait = self._last.get(host, 0.0) + gap - time.time()
@@ -328,7 +328,7 @@ class Harvester:
                 docs = kno_sources.SOURCES[spec["source"]](self._get, cfg, domain, spec, st,
                                                          cfg["AURORA_HARVEST_PER_CATEGORY"], mode == "exhaust", self.seen)
             except (httpx.HTTPError, ValueError, KeyError) as e:
-                log.warning("%s/%s failed: %s", domain, spec["source"], e)
+                kno_harvest.source_failed(log, domain, spec["source"], e)
                 kno_sources.save_state(cfg, domain, n, st)
                 continue
             for doc in docs:
@@ -546,7 +546,7 @@ def sleep(seconds: float) -> None:
         if time.time() - beat > 60:
             sys_health.heartbeat(cfg, "harvester")
             beat = time.time()
-        if kno_harvest.pending(cfg):                    # the owner asked for something: wake up
+        if kno_harvest.pending(cfg) and not sys_sleep.asleep(cfg):    # the owner asked for something: wake up
             return
         time.sleep(max(0.0, min(5, end - time.time())))
 
@@ -577,10 +577,10 @@ def main() -> int:
     said_off = False
     next_round = regular = time.time()
     while not _stop:
-        if migration_running():
-            log.info("a migration is running: waiting")
-            h.tell("harvest.waiting", {"reason": "migration running"})
-            kno_harvest.set_status(cfg, state="waiting", reason="migration running")
+        if why := "asleep" if sys_sleep.asleep(cfg) else "migration running" if migration_running() else "":
+            log.info("%s: waiting", why)         # 😴 N183 asleep (the GPUs lent): commands and the owed round wait
+            h.tell("harvest.waiting", {"reason": why})
+            kno_harvest.set_status(cfg, state="waiting", reason=why)
             sleep(900)
             continue
         for c in kno_harvest.take(cfg):                 # the owner's commands come first

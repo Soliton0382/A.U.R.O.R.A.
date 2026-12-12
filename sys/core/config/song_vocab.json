@@ -1,0 +1,225 @@
+{
+ "about": "Words the music model (ACE-Step) understands, by genre and facet, for the DJ page's guided style field (aud_song_vocab). English tags; labels in Italian and English. A genre with «base» inherits its base's facets after its own; every genre ends with «generic».",
+ "facets": {
+  "genre": {"it": "genere", "en": "genre"},
+  "era": {"it": "sottogenere ed epoca", "en": "subgenre and era"},
+  "mood": {"it": "atmosfera", "en": "mood"},
+  "key": {"it": "tonalità", "en": "key", "pattern": "\\b(minor|major)\\b"},
+  "bpm": {"it": "tempo (BPM)", "en": "tempo (BPM)", "pattern": "\\b\\d{2,3}\\s*bpm\\b"},
+  "rhythm": {"it": "ritmo e basso", "en": "rhythm and bass"},
+  "instruments": {"it": "pad, lead e strumenti", "en": "pads, leads and instruments"},
+  "vocal": {"it": "voce", "en": "vocal", "pattern": "vocal|voice|singer|choir|instrumental"},
+  "structure": {"it": "struttura", "en": "structure"},
+  "production": {"it": "produzione e spazio", "en": "production and space"}
+ },
+ "order": ["genre", "era", "mood", "key", "bpm", "rhythm", "instruments", "vocal", "structure", "production"],
+ "avoid": ["anime opening", "j-pop", "cartoon theme", "children's song", "cheerful", "pop rock", "musical theatre"],
+ "generic": {
+  "era": ["80s", "90s", "early 2000s", "modern"],
+  "mood": ["dark", "melancholic", "hypnotic", "dreamy", "mysterious", "nostalgic", "epic", "calm", "energetic", "uplifting"],
+  "key": ["minor key", "major key"],
+  "bpm": ["70 BPM", "90 BPM", "110 BPM", "124 BPM", "132 BPM"],
+  "rhythm": ["steady four-on-the-floor kick", "deep bassline", "laid-back groove", "live drums", "sparse percussion"],
+  "instruments": ["warm pads", "piano", "strings", "analog synths", "acoustic guitar", "electric guitar"],
+  "vocal": ["female vocal", "male vocal", "instrumental, no vocals", "choir", "vocal far back in the mix"],
+  "structure": ["long intro", "verse and chorus", "long breakdown", "slow build-up", "fade-out outro"],
+  "production": ["wide stereo", "heavy reverb", "warm analog production", "polished modern mix", "lo-fi texture"]
+ },
+ "aliases": {
+  "scuro": "dark", "oscuro": "dark", "cupo": "dark", "malinconico": "melancholic", "triste": "melancholic",
+  "ipnotico": "hypnotic", "sognante": "dreamy", "misterioso": "mysterious", "nostalgico": "nostalgic", "epico": "epic",
+  "calmo": "calm", "energico": "energetic", "spaziale": "deep space atmosphere", "cosmico": "cosmic", "cinematografico": "cinematic",
+  "minore": "minor key", "maggiore": "major key", "voce femminile": "female vocal", "voce maschile": "male vocal",
+  "strumentale": "instrumental, no vocals", "coro": "choir", "riverbero": "heavy reverb", "eco": "delay",
+  "basso": "deep bassline", "archi": "strings", "pianoforte": "piano", "chitarra": "electric guitar",
+  "lento": "slow tempo", "veloce": "fast tempo", "anni 80": "80s", "anni 90": "90s", "anni 2000": "early 2000s",
+  "pausa": "long breakdown", "introduzione": "long intro", "progressiva": "progressive trance"
+ },
+ "genres": {
+  "trance": {"it": "Trance", "en": "Trance", "tag": "trance", "match": ["trance"], "facets": {
+   "era": ["progressive trance", "uplifting trance", "vocal trance", "psytrance", "early 2000s", "late 90s"],
+   "mood": ["dark and hypnotic", "melancholic", "euphoric", "dreamy", "emotional", "cinematic", "mysterious"],
+   "key": ["melancholic minor key", "minor key", "major key"],
+   "bpm": ["128 BPM", "132 BPM", "136 BPM", "138 BPM", "140 BPM"],
+   "rhythm": ["deep rolling bassline", "rolling offbeat bass", "driving four-on-the-floor kick", "tight hi-hats", "pulsing sidechained bass"],
+   "instruments": ["long evolving atmospheric pads", "slow wide supersaw chords", "supersaw lead", "plucked arpeggios", "acid 303 line", "piano breakdown", "lush strings"],
+   "vocal": ["sparse ethereal female vocal", "far back in the mix", "heavy reverb and delay", "whispered vocal chops", "instrumental, no vocals", "soaring female vocal"],
+   "structure": ["long instrumental intro", "long breakdown", "slow build-up", "extended mix structure", "no pop structure"],
+   "production": ["cinematic deep space atmosphere", "immersive", "wide stereo field", "lush reverb tails", "analog warmth"]
+  }},
+  "trance90": {"it": "Trance anni '90", "en": "90s trance", "tag": "90s trance", "base": "trance", "match": ["90s trance", "eurotrance"], "facets": {
+   "era": ["90s eurotrance", "late 90s", "classic trance"],
+   "mood": ["uplifting", "nostalgic", "euphoric"]
+  }},
+  "vocal_trance": {"it": "Vocal trance", "en": "Vocal trance", "tag": "vocal trance", "base": "trance", "match": ["vocal trance"], "facets": {
+   "vocal": ["soaring ethereal female vocal", "breathy female vocal", "male vocal", "vocal with long reverb tails"]
+  }},
+  "cosmic_trance": {"it": "Trance cosmica strumentale", "en": "Cosmic instrumental trance", "tag": "cosmic instrumental trance", "base": "trance", "match": ["cosmic trance", "space trance", "instrumental trance", "cosmic instrumental trance"], "facets": {
+   "mood": ["vast and cosmic", "awe-inspiring", "dark and hypnotic"],
+   "vocal": ["instrumental, no vocals"]
+  }},
+  "dark_prog_trance": {"it": "Trance progressiva scura", "en": "Dark progressive trance", "tag": "progressive trance", "base": "trance", "match": ["progressive trance", "dark trance", "dark progressive", "dark progressive trance"], "facets": {
+   "era": ["early 2000s", "late 90s", "progressive trance"],
+   "mood": ["dark and hypnotic", "melancholic", "brooding", "introspective", "mysterious"],
+   "key": ["melancholic minor key", "minor key"],
+   "bpm": ["128 BPM", "130 BPM", "132 BPM", "134 BPM"]
+  }},
+  "hard_trance": {"it": "Hard trance anni 2000", "en": "2000s hard trance", "tag": "hard trance", "base": "trance", "match": ["hard trance"], "facets": {
+   "bpm": ["142 BPM", "145 BPM", "150 BPM"],
+   "instruments": ["acid 303 line", "hoover synths", "fast energetic leads"],
+   "rhythm": ["pounding kick", "driving offbeat bass"]
+  }},
+  "techno": {"it": "Techno", "en": "Techno", "tag": "techno", "match": ["techno"], "facets": {
+   "era": ["early 2000s techno", "peak-time techno", "minimal techno", "detroit techno", "dub techno"],
+   "mood": ["dark and hypnotic", "driving", "industrial", "relentless", "deep"],
+   "key": ["minor key"],
+   "bpm": ["126 BPM", "128 BPM", "130 BPM", "132 BPM", "135 BPM"],
+   "rhythm": ["pounding kick", "rolling percussive loops", "rumbling sub bass", "shuffled hi-hats", "punchy kick"],
+   "instruments": ["dark synth stabs", "filtered stabs", "acid 303 line", "metallic percussion", "hypnotic sequence"],
+   "vocal": ["instrumental, no vocals", "spoken word samples", "vocal chops"],
+   "structure": ["long hypnotic build", "slow filter sweeps", "minimal breakdown", "DJ-friendly intro and outro"],
+   "production": ["warehouse reverb", "raw analog sound", "wide stereo", "dry and punchy mix"]
+  }},
+  "techno2000": {"it": "Techno anni 2000", "en": "2000s techno", "tag": "early 2000s peak-time techno", "base": "techno", "match": ["2000s techno", "early 2000s techno", "peak-time techno", "peak time techno"], "facets": {
+   "era": ["early 2000s", "peak-time techno"]
+  }},
+  "house": {"it": "House", "en": "House", "tag": "deep house", "match": ["house", "deep house"], "facets": {
+   "era": ["deep house", "90s house", "progressive house", "tech house"],
+   "mood": ["warm", "soulful", "groovy", "late-night"],
+   "bpm": ["120 BPM", "122 BPM", "124 BPM", "126 BPM"],
+   "rhythm": ["groovy bassline", "four-on-the-floor", "shuffled hi-hats", "claps on two and four"],
+   "instruments": ["warm chords", "electric piano", "organ stabs", "filtered disco samples"],
+   "vocal": ["soulful female vocal", "male vocal", "vocal chops", "instrumental, no vocals"],
+   "structure": ["long intro", "breakdown", "DJ-friendly intro and outro"],
+   "production": ["warm analog production", "wide stereo"]
+  }},
+  "eurodance": {"it": "Eurodance", "en": "Eurodance", "tag": "90s eurodance", "match": ["eurodance"], "facets": {
+   "mood": ["energetic", "nostalgic"],
+   "bpm": ["132 BPM", "135 BPM", "138 BPM"],
+   "rhythm": ["four-on-the-floor", "offbeat bass"],
+   "instruments": ["synth riff", "piano stabs", "bright synth leads"],
+   "vocal": ["female vocal chorus", "male rap verse"]
+  }},
+  "synthwave": {"it": "Synthwave", "en": "Synthwave", "tag": "synthwave", "match": ["synthwave", "retrowave", "outrun", "darksynth"], "facets": {
+   "era": ["retro 80s", "darksynth", "outrun"],
+   "mood": ["neon nostalgia", "night drive", "dark", "dreamy"],
+   "bpm": ["90 BPM", "100 BPM", "110 BPM", "118 BPM"],
+   "rhythm": ["gated reverb drums", "arpeggiated bass", "driving eighth-note bass"],
+   "instruments": ["analog synths", "warm pads", "lead synth with chorus", "arpeggios"],
+   "vocal": ["instrumental, no vocals", "male vocal with chorus effect", "female vocal"],
+   "production": ["80s production", "tape saturation", "wide stereo"]
+  }},
+  "lofi": {"it": "Lo-fi", "en": "Lo-fi", "tag": "lo-fi hip hop", "match": ["lo-fi", "lofi"], "facets": {
+   "mood": ["mellow", "nostalgic", "rainy day", "calm"],
+   "bpm": ["70 BPM", "80 BPM", "88 BPM"],
+   "rhythm": ["laid-back swing beat", "dusty drums", "soft bass"],
+   "instruments": ["mellow keys", "jazzy chords", "soft guitar"],
+   "vocal": ["instrumental, no vocals", "soft hummed vocal"],
+   "production": ["vinyl crackle", "tape hiss", "lo-fi texture"]
+  }},
+  "cinematic": {"it": "Cinematografico", "en": "Cinematic", "tag": "cinematic score", "match": ["cinematic", "film score", "soundtrack", "orchestral score"], "facets": {
+   "era": ["modern film score", "hybrid orchestral", "epic trailer music", "minimalist score"],
+   "mood": ["dark and brooding", "epic", "melancholic", "awe-inspiring", "tense", "hopeful"],
+   "key": ["minor key", "major key"],
+   "bpm": ["60 BPM", "72 BPM", "90 BPM", "110 BPM"],
+   "rhythm": ["big taiko drums", "pulsing ostinato strings", "slow timpani rolls", "no drums"],
+   "instruments": ["full orchestra", "low brass", "soaring strings", "solo cello", "felt piano", "synth drones"],
+   "vocal": ["wordless choir", "ethereal female voice", "instrumental, no vocals"],
+   "structure": ["slow build", "quiet intro", "climax and resolution", "long crescendo"],
+   "production": ["huge hall reverb", "wide stereo", "deep low end", "immersive"]
+  }},
+  "ambient": {"it": "Ambient", "en": "Ambient", "tag": "ambient", "match": ["ambient", "drone"], "facets": {
+   "era": ["dark ambient", "space ambient", "ambient drone", "70s ambient"],
+   "mood": ["meditative", "vast", "dark", "serene", "otherworldly"],
+   "bpm": ["60 BPM", "70 BPM"],
+   "rhythm": ["no drums", "slow pulse", "soft heartbeat kick"],
+   "instruments": ["evolving pads", "drones", "granular textures", "soft piano", "field recordings"],
+   "vocal": ["instrumental, no vocals", "distant wordless vocal"],
+   "structure": ["no fixed structure", "slow evolving", "long fade-in"],
+   "production": ["spacious reverb", "deep space atmosphere", "immersive", "wide stereo"]
+  }},
+  "rock": {"it": "Rock", "en": "Rock", "tag": "rock", "match": ["rock"], "facets": {
+   "era": ["classic rock", "alternative rock", "post-rock", "70s rock", "90s rock"],
+   "mood": ["driving", "raw", "melancholic", "anthemic"],
+   "bpm": ["100 BPM", "120 BPM", "140 BPM"],
+   "rhythm": ["live drums", "bass guitar", "driving eighth-note rhythm"],
+   "instruments": ["distorted electric guitars", "clean guitar arpeggios", "hammond organ"],
+   "vocal": ["male vocal", "female vocal", "raspy vocal"],
+   "structure": ["verse and chorus", "guitar solo", "quiet verse loud chorus"],
+   "production": ["live room sound", "analog tape warmth"]
+  }},
+  "pop_ballad": {"it": "Ballata pop", "en": "Pop ballad", "tag": "pop ballad", "match": ["pop ballad", "ballad"], "facets": {
+   "mood": ["heartfelt", "melancholic", "intimate"],
+   "bpm": ["70 BPM", "76 BPM", "84 BPM"],
+   "instruments": ["piano", "strings", "soft pads"],
+   "vocal": ["female vocal", "male vocal", "intimate close vocal"],
+   "structure": ["slow build", "verse and chorus", "key change"]
+  }},
+  "folk": {"it": "Folk acustico", "en": "Acoustic folk", "tag": "acoustic folk", "match": ["folk"], "facets": {
+   "mood": ["warm", "intimate", "melancholic", "pastoral"],
+   "bpm": ["80 BPM", "96 BPM", "110 BPM"],
+   "rhythm": ["light percussion", "foot stomps", "no drums"],
+   "instruments": ["fingerpicked guitar", "violin", "mandolin", "upright bass", "harmonica"],
+   "vocal": ["soft male vocal", "soft female vocal", "vocal harmonies"],
+   "production": ["natural room sound", "close-miked"]
+  }},
+  "jazz": {"it": "Jazz", "en": "Jazz", "tag": "jazz", "match": ["jazz"], "facets": {
+   "era": ["cool jazz", "bebop", "modal jazz", "nu jazz"],
+   "mood": ["smoky", "late-night", "melancholic", "relaxed"],
+   "bpm": ["80 BPM", "120 BPM", "160 BPM"],
+   "rhythm": ["brushed drums", "upright bass walking line", "swing feel"],
+   "instruments": ["piano trio", "muted trumpet", "tenor saxophone", "vibraphone"],
+   "vocal": ["instrumental, no vocals", "female jazz vocal", "male crooner"],
+   "production": ["smoky club", "warm analog recording"]
+  }},
+  "dnb": {"it": "Drum & bass", "en": "Drum & bass", "tag": "liquid drum and bass", "match": ["drum and bass", "drum & bass", "dnb", "liquid funk"], "facets": {
+   "era": ["liquid drum and bass", "neurofunk", "jungle", "atmospheric drum and bass"],
+   "mood": ["atmospheric", "dark", "energetic", "melancholic"],
+   "bpm": ["170 BPM", "174 BPM", "176 BPM"],
+   "rhythm": ["fast breakbeats", "deep sub bass", "reese bass", "amen break"],
+   "instruments": ["atmospheric pads", "rhodes chords", "strings"],
+   "vocal": ["female vocal", "MC vocal", "instrumental, no vocals"],
+   "production": ["wide stereo", "deep low end"]
+  }},
+  "hiphop": {"it": "Hip hop", "en": "Hip hop", "tag": "hip hop", "match": ["hip hop", "hip-hop", "boom bap", "rap"], "facets": {
+   "era": ["90s boom bap", "modern trap", "jazz rap"],
+   "mood": ["gritty", "laid-back", "dark", "confident"],
+   "bpm": ["86 BPM", "92 BPM", "140 BPM"],
+   "rhythm": ["boom bap drums", "deep 808 bass", "trap hi-hats"],
+   "instruments": ["sampled soul chords", "dusty piano loop", "vinyl scratches"],
+   "vocal": ["male rap vocal", "female rap vocal", "sung hook"],
+   "production": ["vinyl crackle", "punchy mix"]
+  }},
+  "classical": {"it": "Classica", "en": "Classical", "tag": "classical", "match": ["classical", "chamber music", "string quartet"], "facets": {
+   "era": ["baroque", "romantic era", "impressionist", "contemporary classical"],
+   "mood": ["serene", "dramatic", "melancholic", "majestic"],
+   "bpm": ["60 BPM", "80 BPM", "100 BPM"],
+   "rhythm": ["no drums", "gentle pulse"],
+   "instruments": ["chamber orchestra", "string quartet", "solo piano", "woodwinds", "harp"],
+   "vocal": ["instrumental, no vocals", "soprano", "choir"],
+   "production": ["concert hall reverb", "natural acoustic recording"]
+  }},
+  "italo": {"it": "Italo disco", "en": "Italo disco", "tag": "italo disco", "match": ["italo disco", "italo"], "facets": {
+   "mood": ["nostalgic", "melancholic", "danceable"],
+   "bpm": ["116 BPM", "120 BPM", "124 BPM"],
+   "rhythm": ["arpeggiated bass", "drum machine", "four-on-the-floor"],
+   "instruments": ["vocoder", "sparkling synths", "string machine"],
+   "vocal": ["male vocal with accent", "female vocal", "vocoder vocal"],
+   "production": ["80s production", "analog synths"]
+  }},
+  "metal": {"it": "Metal", "en": "Metal", "tag": "heavy metal", "match": ["metal"], "facets": {
+   "era": ["heavy metal", "doom metal", "melodic death metal", "progressive metal", "80s metal"],
+   "mood": ["dark", "aggressive", "epic", "melancholic"],
+   "bpm": ["90 BPM", "140 BPM", "160 BPM", "180 BPM"],
+   "rhythm": ["double kick drums", "galloping riffs", "palm-muted chugs"],
+   "instruments": ["distorted down-tuned guitars", "guitar solo", "bass guitar"],
+   "vocal": ["powerful male vocal", "growled vocals", "female clean vocal"],
+   "structure": ["long instrumental intro", "breakdown", "guitar solo"],
+   "production": ["wall of guitars", "tight modern mix"]
+  }},
+  "symphonic_metal": {"it": "Metal sinfonico", "en": "Symphonic metal", "tag": "symphonic metal", "base": "metal", "match": ["symphonic metal"], "facets": {
+   "instruments": ["full orchestra", "choir", "heavy guitars"],
+   "vocal": ["operatic female vocal", "choir"]
+  }}
+ }
+}

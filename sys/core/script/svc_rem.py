@@ -215,6 +215,7 @@ def main() -> int:
     wait_for_api(client)
     ups_watch()
     last_reason, last_update, fresh_said, last_copy = "", 0.0, "", 0.0
+    said_asleep = False
     # the daily round's last time kept on disk: a restart is not a new day (C412: each restart grew the synapses again,
     # 16 cores for ~40 minutes by day)
     daily = cfg.path("AURORA_STATUS_DIR") / "rem_daily.txt"
@@ -241,6 +242,19 @@ def main() -> int:
                     log.warning("certificate copy: %s", c.json()["error"][:300])
             except (httpx.HTTPError, ValueError) as e:
                 log.warning("certificate copy look failed: %s", e)
+        from aurora import sys_sleep
+        if sys_sleep.asleep(cfg):                     # 😴 N183: the GPUs lent — routines, the daily round, the
+            if not said_asleep:                       # autonomic tasks wait; what fell due runs after waking (N139)
+                log.info("Aurora is asleep (😴 Nanna): routines and autonomic tasks wait for her to wake")
+                said_asleep = True
+            for _ in range(cfg["AURORA_REM_TICK_S"]):
+                if _stop:
+                    break
+                time.sleep(1)
+            continue
+        if said_asleep:
+            log.info("Aurora is awake: routines and autonomic tasks go on (owed ones first)")
+            said_asleep = False
         try:                                          # the owner's routines: not autonomic, so even with REM off
             t = client.post(f"{BASE}/v1/aurora/routines/tick").raise_for_status().json()
             if t["started"] or t["welcomed"]:

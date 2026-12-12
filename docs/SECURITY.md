@@ -848,3 +848,15 @@ folder of Aurora's with no link, makes the token's folder as the account and cho
 machine»; the documented `--key` did not exist, C904); abstract sockets for the plugins that share the host's network
 (not verified); a swap of a pinned program or of a plugin's file between the check and the start (seconds); the .env
 parsed by root's oneshots; the owner's private local plugins that put the tree first on their own path.
+
+## Sleep from the WebUI (N183, M459)
+
+😴 Nanna adds three routes, **the admin's alone** (`admin_only`: a user gets 403, tested): GET/POST
+/v1/aurora/sleep and POST /v1/aurora/wake. **No new privilege**: the services' account stops and starts aurora-llm and
+aurora-models through the polkit rule it already had (50-aurora.rules, start/stop/restart of Aurora's own units, as
+mdl_modes.reasoner and the picture swap since C486); no file protected by the ethics code changed. The state is a file
+in the status folder that the services' account writes; a file that cannot be read keeps her asleep (the GPUs stay
+free, the owner wakes her from the page). **Privacy:** while she sleeps the chat says so and stops — a local step is
+never moved to a cloud model in her place (the chat's answer pipeline is not run at all; another route whose role
+the owner had already given to a cloud provider keeps the provider he chose, and every local step raises the reason). What a person with the admin's session can do is what they could already do (switch the
+local reasoner off from 🧠 Modelli); the sleep is undone from the same page.

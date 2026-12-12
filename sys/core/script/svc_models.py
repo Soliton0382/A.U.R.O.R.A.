@@ -230,6 +230,10 @@ async def transcribe_segments(request: Request, lang: str = "it") -> list:
 
 
 if __name__ == "__main__":
+    from aurora import sys_sleep
+    if sys_sleep.keeps_off(cfg, "aurora-models"):     # 😴 N183: the GPUs lent; a restart of aurora-api cannot wake her
+        log.info("Aurora is asleep (😴 Nanna): the encoder stays off until she is woken from the WebUI")
+        sys.exit(0)
     # Lifecycle in the component's own log: a start without a clean stop before it means a crash or a kill.
     from aurora import sys_ethics
     sys_ethics.require_intact(log)

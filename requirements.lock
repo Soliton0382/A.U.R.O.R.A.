@@ -610,9 +610,9 @@ fastapi==0.142.1 \
     --hash=sha256:761663e3e6939da45f997a6f68362abc0fa9d8606e76d504f15f806d2281581d \
     --hash=sha256:7eea2b5b1632ed43de2c090b3a43b7d92267189dfbbd55a967307ed763b6c57a
     # via -r requirements.txt
-filelock==4.2.4 \
-    --hash=sha256:301241438c57936ef93f4243a94f2559022268bfcf9b375a9a72eb0f8db8358e \
-    --hash=sha256:c6d8663535e1650ee430507b4ffbac7b464dd64b7647ea0112a9f406499d163d
+filelock==4.5.2 \
+    --hash=sha256:746171db62cdb82528ce0e20ba18bbc50b221cd46b65b124c78acca04fdae391 \
+    --hash=sha256:bd250d511fb69a67f480ede4ba2a92a88cfbf880157d4dd581bb116e5d79ff70
     # via
     #   diffusers
     #   huggingface-hub

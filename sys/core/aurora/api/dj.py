@@ -320,7 +320,7 @@ def dj_timeline(name: str) -> dict:
 
 @router.post("/v1/aurora/dj/song", dependencies=[Depends(auth)])
 async def dj_song(request: Request) -> dict:
-    """{"idea", "language"?: en|it|…, "seconds"?: 30-300, "lyrics"?, "caption"?, "title"?}: a song from an idea
+    """{"idea", "language"?: en|it|…, "seconds"?: 30-300, "lyrics"?, "caption"?, "title"?, "avoid"?}: a song from an idea
     (aud_song) — the local reasoner writes it, then the music model sings it with the reasoner out of the GPU; made in
     the background. With lyrics and caption both given (the player's «sing it again»), nothing is written: sung as is."""
     from aurora import aud_song
@@ -347,19 +347,22 @@ async def dj_song(request: Request) -> dict:
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
     caption = str(body.get("caption") or "").strip()[:600]
+    avoid = aud_song_style.negatives(str(body.get("avoid") or ""))   # «Da evitare» (owner, 12 Dec): the planner's negative
     given = None
     if caption and lyrics:                                # sung again — in other clothes when a dress is chosen
         r = aud_song_style.resolve(style)
+        negative = aud_song_style.negatives(r.get("negative"), avoid)   # the mix's left-out elements, then the user's
         given = {"title": str(body.get("title") or idea[:40] or "canzone").strip()[:80],
                  "caption": aud_song_style.redress(caption, style) if style else caption,
                  "lyrics": "[instrumental]" if r["instrumental"] else lyrics, "language": lang, "style": style,
-                 **{k: r[k] for k in ("bpm", "key_scale", "lm_temperature", "negative", "time_signature", "inference_steps", "lm_cfg_scale") if k in r}}
+                 **{k: r[k] for k in ("bpm", "key_scale", "lm_temperature", "time_signature", "inference_steps", "lm_cfg_scale") if k in r},
+                 **({"negative": negative} if negative else {}), **({"avoid": avoid} if avoid else {})}
     title = f"🎤 {(given or {}).get('title') or idea[:60] or 'canzone'}"
     _busy[who] = {"title": title, "since": time.time()}
 
     def work():
         try:
-            song = given or aud_song.write(pipeline().llm, idea or "a song on these lyrics", lang, lyrics, style)
+            song = given or aud_song.write(pipeline().llm, idea or "a song on these lyrics", lang, lyrics, style, avoid)
             stem = re.sub(r"[^\w-]+", "-", song["title"].lower()).strip("-")[:50] or "song"
             out = _dir() / "mixes" / f"{stem}-{time.strftime('%Y%m%d-%H%M')}.mp3"
             r = aud_song.sing(cfg, song, seconds, out)
@@ -373,6 +376,14 @@ async def dj_song(request: Request) -> dict:
             _busy.pop(who, None)
     sys_context.start(work, name=f"djsong-{who}")
     return {"started": True, "title": title}
+
+
+@router.get("/v1/aurora/dj/style-suggest", dependencies=[Depends(auth)])
+def dj_style_suggest(q: str = "", lang: str = "") -> dict:
+    """The guided style field (aud_song_vocab, owner 12 Dec): the genre recognised in `q`, the next facet missing with
+    its tags, the completions of the word being typed. Pure, no model asked: it answers while one types."""
+    from aurora import aud_song_vocab
+    return aud_song_vocab.suggest(q[:600], lang or sys_lang.reader(cfg.now()))
 
 
 @router.get("/v1/aurora/dj-song/{name}", dependencies=[Depends(auth)])

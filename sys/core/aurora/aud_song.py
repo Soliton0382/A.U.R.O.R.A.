@@ -42,13 +42,25 @@ def installed(cfg: sys_config.Config) -> dict:
             "dir": str(home), "models": str(models)}
 
 
-def write(llm, idea: str, lang: str = "en", lyrics: str = "", style: dict | None = None) -> dict:
+# owner, 12 Dec: the songs came out like an anime theme — the reasoner added pop words to the genre chosen
+KEEP_MOOD = ("\nKeep the chosen genre's mood and its words; never add cheerful, catchy, anthem, uplifting or pop words "
+             "unless the idea asks for them.")
+KEEP_TAGS = ("\nWhen the idea already lists style words in English, comma separated, keep them in the caption as they "
+             "are.")
+
+
+def write(llm, idea: str, lang: str = "en", lyrics: str = "", style: dict | None = None, avoid: str = "") -> dict:
     """The reasoner's song: {"title", "caption", "lyrics"} and the dress chosen (aud_song_style: genre, arrangement,
-    voice, tempo, key, boldness — the caption built on them, their tags always in it); the user's lyrics kept."""
+    voice, tempo, key, boldness — the caption built on them, their tags always in it); the user's lyrics kept. `avoid`
+    («Da evitare»): kept out of the caption and given to the planner's negative prompt with the mix's left-out ones."""
     from . import aud_song_style
     language = LANGS.get(lang, "English")
     r = aud_song_style.resolve(style)
-    must = f"\n\nSTYLE CHOSEN BY THE OWNER (build the caption on it): {r['brief']}" if r["brief"] else ""
+    avoid = aud_song_style.negatives(avoid)
+    must = (f"\n\nSTYLE CHOSEN BY THE OWNER (build the caption on it): {r['brief']}" + KEEP_MOOD) if r["brief"] else ""
+    must += KEEP_TAGS
+    if avoid:
+        must += f"\nNever put these in the caption: {avoid}."
     if r["instrumental"]:
         must += "\nInstrumental: no vocals; the lyrics field is only «[instrumental]»."
     raw = llm.complete(WRITER.replace("LANGUAGE", language), f"{idea}\n\nLANGUAGE: {language}" + must
@@ -61,13 +73,12 @@ def write(llm, idea: str, lang: str = "en", lyrics: str = "", style: dict | None
     if not song.get("caption") or not (song.get("lyrics") or lyrics):
         raise RuntimeError("the reasoner did not write the song (no caption or lyrics)")
     words = "[instrumental]" if r["instrumental"] else (lyrics or str(song["lyrics"])).strip()[:6000]
+    negative = aud_song_style.negatives(r.get("negative"), avoid)
     return {"title": str(song.get("title") or idea[:40]).strip()[:80],
             "caption": aud_song_style.dress(str(song["caption"]).strip(), r["tags"]), "lyrics": words, "language": lang,
             "style": aud_song_style.check(style),
-            **{k: r[k] for k in ("bpm", "key_scale", "lm_temperature", "negative", "time_signature", "inference_steps", "lm_cfg_scale") if k in r}}
-
-
-LMS = ("acestep-5Hz-lm-1.7B", "acestep-5Hz-lm-0.6B", "acestep-5Hz-lm-4B")   # its planner: the one downloaded
+            **{k: r[k] for k in ("bpm", "key_scale", "lm_temperature", "time_signature", "inference_steps", "lm_cfg_scale") if k in r},
+            **({"negative": negative} if negative else {}), **({"avoid": avoid} if avoid else {})}
 
 
 def inside(root) -> dict[str, str]:
@@ -100,13 +111,12 @@ def command(cfg: sys_config.Config) -> list[str]:
     return words
 
 
-def _server(cfg: sys_config.Config, key: str, port: int) -> subprocess.Popen:
-    models = cfg.path("AURORA_SONG_MODELS")
-    lm = next((m for m in LMS if (models / m).is_dir()), "")
+def _server(cfg: sys_config.Config, key: str, port: int, pick: dict | None = None) -> subprocess.Popen:
+    """ACE-Step's API server with the models chosen (aud_song_models: the DiT and the planner, their offloads)."""
+    from . import aud_song_models
+    pick = pick or aud_song_models.choose(cfg)
     env = {**os.environ, **inside(cfg.root), "ACESTEP_API_HOST": "127.0.0.1", "ACESTEP_API_PORT": str(port), "ACESTEP_API_KEY": key,
-           "ACESTEP_CHECKPOINTS_DIR": str(models), "ACESTEP_LM_BACKEND": "pt",
-           # its whole path: ACE-Step joins a name to its own checkpoints/ folder, not to ACESTEP_CHECKPOINTS_DIR
-           **({"ACESTEP_LM_MODEL_PATH": str(models / lm)} if lm else {}),
+           "ACESTEP_LM_BACKEND": "pt", **pick["env"],
            "HF_HUB_OFFLINE": "1"}                       # the weights are the owner's download: nothing fetched here
     cfg.path("AURORA_LOG_DIR").mkdir(parents=True, exist_ok=True)
     log = open(cfg.path("AURORA_LOG_DIR") / "song.log", "ab")
@@ -125,13 +135,16 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
     limit = float(cfg["AURORA_SONG_TIMEOUT_S"])
     port, key = int(cfg["AURORA_SONG_PORT"]), secrets.token_urlsafe(24)
     t0, swapped, proc = time.time(), False, None
+    from . import aud_song_models
+    pick = aud_song_models.choose(cfg)
+    log.info("song: DiT %s, planner %s%s", pick["dit"], pick["lm"] or "none", f" ({'; '.join(pick['notes'])})" if pick["notes"] else "")
     with mdl_image.gpu_lock(cfg, limit, f"song {out.stem}"):
         try:
             if mdl_image._active(mdl_image.LLM_UNIT):        # the reasoner out of the GPU, as for a dream
                 say("song.swap", {"stop": mdl_image.LLM_UNIT})
                 mdl_image.reasoner_out(cfg)
                 swapped = True
-            proc = _server(cfg, key, port)
+            proc = _server(cfg, key, port, pick)
             base, head = f"http://127.0.0.1:{port}", {"Authorization": f"Bearer {key}"}
 
             def up() -> bool:
@@ -187,6 +200,7 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
                 ok = mdl_image.reasoner_back(cfg, 600)
                 log.info("song: %s started again (%s)", mdl_image.LLM_UNIT, "healthy" if ok else "NOT healthy yet")
                 say("song.swap", {"start": mdl_image.LLM_UNIT, "healthy": ok})
-    out.with_suffix(".song.json").write_text(json.dumps({**song, "seconds": seconds}, ensure_ascii=False, indent=1),
+    out.with_suffix(".song.json").write_text(json.dumps({**song, "seconds": seconds, "models": aud_song_models.record(pick)},
+                                                        ensure_ascii=False, indent=1),
                                              encoding="utf-8")
     return {"file": out.name, "title": song["title"], "seconds": round(time.time() - t0, 1), "swap": swapped}

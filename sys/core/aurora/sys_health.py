@@ -102,6 +102,15 @@ def health_change(items: list[dict], before: set[str]) -> tuple[str, str] | None
 
 
 def gpu_job(cfg: sys_config.Config) -> str:
+    """What keeps the GPU now: a job holding the lock, or Aurora asleep (N183: the GPUs lent to something else)."""
+    from . import sys_sleep
+    s = sys_sleep.state(cfg)
+    if s:
+        return f"asleep since {time.strftime('%H:%M:%S', time.localtime(float(s.get('since') or time.time())))}"
+    return lock_holder(cfg)
+
+
+def lock_holder(cfg: sys_config.Config) -> str:
     """What holds the GPU lock now (mdl_image.gpu_lock: a painting, an edit, a video), "" when nobody does."""
     import fcntl
     f = cfg.path("AURORA_STATUS_DIR") / "gpu.lock"
@@ -195,6 +204,8 @@ def check(cfg: sys_config.Config | None = None) -> dict:
         why = mdl_router.CloudBase(cfg).problem()
         add("cloud", "down" if why else "ok", why or _t("ragionatore cloud", "cloud reasoner") + f": {cfg['AURORA_CLOUD_PROVIDER']} "
             f"{cfg['AURORA_CLOUD_MODEL'] or ''}".strip(), "AURORA_LLM_BACKEND=cloud")
+    from . import sys_sleep
+    nap = sys_sleep.state(cfg)                        # 😴 N183: units stopped on purpose to lend the GPUs
     for unit, url in web:
         state = _unit(unit)
         ok, how = _http(url)
@@ -202,6 +213,9 @@ def check(cfg: sys_config.Config | None = None) -> dict:
             add(unit, "ok", _t("attivo e risponde", "active and answering"), how)
         elif ok:
             add(unit, "warn", _t(f"risponde ma systemd dice {state!r}", f"answers, but systemd says {state!r}"), how)
+        elif nap and unit in nap.get("units", []):
+            add(unit, "ok", _t("a nanna: GPU lasciate libere", "asleep: the GPUs left free") + ("" if state == "inactive" else f" (systemd: {state})"),
+                _t("si sveglia da 📊 Stato → 😴 Nanna (N183)", "woken from 📊 Status → 😴 Sleep (N183)"))
         elif unit == "aurora-llm" and (job := gpu_job(cfg)):
             # stopped on purpose for a GPU job (a dream, a song, a video), in every state of the swap: stopping, off,
             # starting again and loading — the job holds the lock until the reasoner answers again (C157, C409)

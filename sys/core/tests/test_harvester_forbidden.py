@@ -56,3 +56,18 @@ def test_an_answer_in_between_starts_the_count_again(svc, monkeypatch):
             with pytest.raises(httpx.HTTPStatusError):
                 h._get("https://api.example.org/q")
     assert "api.example.org" not in h._cool and len(hits) == 5
+
+
+def test_a_paused_host_is_not_a_new_warning_at_every_round(svc, monkeypatch):
+    said, hits = [], []
+    monkeypatch.setattr(svc.log, "warning", lambda m, *a: said.append("warning"))
+    monkeypatch.setattr(svc.log, "info", lambda m, *a: said.append("info"))
+    monkeypatch.setattr(svc.kno_sources, "specs", lambda cfg, d: [(0, {"source": "x"})])
+    monkeypatch.setattr(svc.kno_sources, "load_state", lambda *a: {})
+    monkeypatch.setattr(svc.kno_sources, "save_state", lambda *a: None)
+    monkeypatch.setitem(svc.kno_sources.SOURCES, "x", lambda get, *a: get("https://api.example.org/q"))
+    h = _harvester(svc, {"api.example.org": []}, hits)
+    h._cool["api.example.org"] = svc.time.time() + 600
+    h.seen = set()
+    h.domain("medicine", "round")
+    assert hits == [] and said == ["info"]

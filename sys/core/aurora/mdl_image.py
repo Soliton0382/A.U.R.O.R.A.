@@ -32,7 +32,10 @@ SWAP_WAIT_S = 300
 
 
 def gpu_busy(cfg: sys_config.Config) -> bool:
-    """A GPU job holds the lock now (a picture, an edit, a video): asked without waiting."""
+    """A GPU job holds the lock now (a picture, an edit, a video), or Aurora is asleep (N183): asked without waiting."""
+    from . import sys_sleep
+    if sys_sleep.asleep(cfg):
+        return True
     f = cfg.path("AURORA_STATUS_DIR") / "gpu.lock"
     if not f.is_file():
         return False
@@ -54,7 +57,11 @@ def free_gb(gpu: int) -> float:
 @contextlib.contextmanager
 def gpu_lock(cfg: sys_config.Config, wait_s: float, what: str):
     """One GPU job at a time across processes (the API's edits and videos, the REM's dreams): a file lock in the
-    status folder, waited for at most `wait_s` seconds. The holder writes what it is doing, for the error message."""
+    status folder, waited for at most `wait_s` seconds. The holder writes what it is doing, for the error message.
+    While Aurora is asleep (N183: the GPUs lent to something else) every job is refused, with the reason."""
+    from . import sys_sleep
+    if sys_sleep.asleep(cfg):
+        raise sys_sleep.Asleep(cfg)
     f = cfg.path("AURORA_STATUS_DIR") / "gpu.lock"
     f.parent.mkdir(parents=True, exist_ok=True)
     with open(f, "a+", encoding="utf-8") as fh:
@@ -72,6 +79,9 @@ def gpu_lock(cfg: sys_config.Config, wait_s: float, what: str):
         fh.truncate()
         fh.write(f"{what} since {time.strftime('%H:%M:%S')}")
         fh.flush()
+        from . import sys_context                     # whose job (C992): only they see its title
+        with contextlib.suppress(OSError):
+            who_file(cfg).write_text(sys_context.user() or "", encoding="utf-8")
         _hold_off(cfg)                                # one left by a holder that died
         from . import mdl_tts
         mdl_tts.release()                             # the natural voice gives its GPU memory back first
@@ -79,6 +89,11 @@ def gpu_lock(cfg: sys_config.Config, wait_s: float, what: str):
             yield
         finally:
             fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def who_file(cfg: sys_config.Config) -> Path:
+    """The user whose job holds the GPU lock now ("" = the installation's own work: the admin's)."""
+    return cfg.path("AURORA_STATUS_DIR") / "gpu.lock.who"
 
 
 def _unit(verb: str, unit: str) -> None:
@@ -125,7 +140,9 @@ def reasoner_back(cfg: sys_config.Config, limit_s: float) -> bool:
 
 def swap_wait(cfg: sys_config.Config, limit_s: float) -> None:
     """A local call asked during a swap waits for the reasoner instead of failing at once (C486). The hold counts only
-    while its holder has the GPU lock: a holder that died holds nobody."""
+    while its holder has the GPU lock: a holder that died holds nobody. Asleep (N183): Asleep raised, no wait."""
+    from . import sys_sleep
+    sys_sleep.local_call(cfg, limit_s)
     f = _hold_file(cfg)
     with contextlib.suppress(OSError):
         if f.is_file():

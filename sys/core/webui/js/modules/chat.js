@@ -470,7 +470,9 @@ export default {
       const at = new Date(v.ready_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const fill = el("div", "video-fill"); fill.style.width = `${v.percent}%`;
       const track = el("div", "video-track"); track.append(fill);
-      bar.replaceChildren(el("div", "", t("chat.video_progress", { title: v.title, p: v.percent, at })), track);
+      const line = v.other ? t("chat.gpu_other", { at })            // another user's job: never its title (C992)
+        : t("chat.video_progress", { title: v.title, p: v.percent, at });
+      bar.replaceChildren(el("div", "", line), track);
     };
     videoTick();
     setInterval(videoTick, 15000);

@@ -59,6 +59,25 @@ def test_a_reply_without_topics_is_asked_again_and_traced():
     assert events == [("story.no_topic", {"reply": "Ecco alcune idee interessanti."})]
 
 
+def test_when_the_only_topic_fails_another_is_asked(cfg, monkeypatch, tmp_path):
+    # one new topic in the reply and no source for it: the night ended without a video
+    replies = iter(['["Argomento senza fonti?"]', '["Argomento senza fonti?", "Come nasce una cometa?"]'])
+    llm = SimpleNamespace(complete=lambda *a, **k: SimpleNamespace(answer=next(replies)))
+    asked = []
+
+    def fake_make(pipeline, cfg, topic, emit, accept=None):
+        asked.append(topic)
+        if topic == "Argomento senza fonti?":
+            raise ValueError("nessuna fonte")
+        return {"folder": str(tmp_path), "video": str(tmp_path / "v.mp4"), "length_s": 40}
+
+    monkeypatch.setattr(kno_story, "make", fake_make)
+    host = SimpleNamespace(call=lambda *a, **k: {"ok": False})
+    out = kno_story_auto.make(SimpleNamespace(llm=llm), cfg, host, lambda *a: None)
+    assert out["topic"] == "Come nasce una cometa?"
+    assert asked == ["Argomento senza fonti?", "Come nasce una cometa?"]
+
+
 def _story(cfg, stamp, topic, auto=True):
     d = cfg.path("AURORA_IMAGE_DIR") / "stories" / stamp
     d.mkdir(parents=True)

@@ -48,7 +48,7 @@ def stage(cfg, monkeypatch, tmp_path):
     monkeypatch.setattr(mdl_image, "_llm_ok", lambda c: True)
     monkeypatch.setattr(mdl_image, "_slots_idle", lambda c: True)
     proc = SimpleNamespace(poll=lambda: None, terminate=lambda: units.append(("terminate", "ace")), wait=lambda t: 0)
-    monkeypatch.setattr(S, "_server", lambda c, key, port: proc)
+    monkeypatch.setattr(S, "_server", lambda c, key, port, pick=None: proc)
     monkeypatch.setattr(A, "load", lambda p, s=None: "audio")
     monkeypatch.setattr(A, "save", lambda x, out, title="", made="": out.write_bytes(made.encode()))
     return units
@@ -71,7 +71,8 @@ def test_the_song_is_sung_with_the_reasoner_out_and_back(cfg, stage, monkeypatch
     assert r["swap"] is True and out.read_bytes() == b"AI-generated song"
     assert stage == [("stop", "aurora-llm"), ("terminate", "ace"), ("start", "aurora-llm")]
     assert sent["vocal_language"] == "en" and sent["audio_duration"] == 180 and sent["thinking"] is True
-    assert json.loads(out.with_suffix(".song.json").read_text())["title"] == "Abyss"
+    kept = json.loads(out.with_suffix(".song.json").read_text())
+    assert kept["title"] == "Abyss" and kept["models"]["dit"].startswith("acestep-v15-turbo")   # which models sang (12 Dec)
 
 
 def test_a_failed_song_still_brings_the_reasoner_back(cfg, stage, monkeypatch, tmp_path):
@@ -108,6 +109,8 @@ def test_the_server_gets_the_planner_by_its_whole_path(cfg, monkeypatch, tmp_pat
     """ACE-Step looked for acestep-5Hz-lm-1.7B in its own checkpoints/ (the third song): the whole path is given."""
     models = tmp_path / "w"
     (models / "acestep-5Hz-lm-1.7B").mkdir(parents=True)
+    for f in ("config.json", "model.safetensors"):                 # a model downloaded whole (aud_song_models)
+        (models / "acestep-5Hz-lm-1.7B" / f).write_text("{}")
     cfg.values.update(AURORA_SONG_MODELS=str(models), AURORA_SONG_DIR=str(tmp_path), AURORA_SONG_CMD="uv run acestep-api")
     seen = {}
     monkeypatch.setattr(S.subprocess, "Popen", lambda cmd, cwd=None, env=None, **k: seen.update(env) or "proc")
@@ -146,7 +149,7 @@ def test_more_genres_the_mix_and_an_inspiration_in_words():
     assert 134 <= S.resolve({"genre": "vocal_trance"})["bpm"] <= 140                 # its own tempo when «auto»
     assert 74 <= S.resolve({"genre": "vocal_trance", "tempo": "slow"})["bpm"] <= 82   # a tempo chosen wins
     r = S.resolve({"genre": "cosmic_trance", "mix": {"lead": 3, "guitars": 0, "pads": 2, "piano": 1}})
-    assert "prominent supersaw lead up front, supersaw lead-driven" in r["tags"] and "subtle piano" in r["tags"]
+    assert "prominent supersaw lead" in r["tags"] and "subtle piano" in r["tags"]
     assert r["negative"] == "distorted electric guitars" and "pads" not in r["brief"].split("mix:")[1]   # 2 is not kept
     assert S.resolve({"mix": {"vocals": 0}})["instrumental"]
     insp = S.resolve({"inspiration": "  un brano   trance del 2000  "})
@@ -165,3 +168,14 @@ def test_the_music_model_s_own_fields():
     assert r["time_signature"] == "3" and r["inference_steps"] == 14 and r["lm_cfg_scale"] == 3.5 and "3/4" in r["brief"]
     assert all(1 <= v[2] <= 20 for v in S.STEPS.values()) and "guidance" not in " ".join(S.AXES)
     assert {o["id"] for o in S.options("en")["meter"]} == {"2", "3", "4", "6"}
+
+
+def test_c997_a_left_out_element_is_never_named_in_the_brief_and_up_front_is_said_once():
+    """C997: «acid 303 left out» reached the positive caption (the writer copied the brief), and level 3 read
+    «prominent X up front, X-driven»: the left-out element now lives only in the negative prompt, level 3 once."""
+    from aurora import aud_song_style as S
+    r = S.resolve({"genre": "dark_prog_trance", "mix": {"acid": 0, "lead": 3}})
+    assert "acid" not in r["brief"] and "left out" not in r["brief"]
+    assert r["negative"] == "acid 303 bassline"
+    assert "prominent supersaw lead" in r["tags"] and not any("driven" in t for t in r["tags"])
+    assert S.resolve({"mix": {"acid": 0}}).get("brief", "").count("mix:") == 0

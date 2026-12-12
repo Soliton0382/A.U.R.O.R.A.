@@ -52,6 +52,32 @@ GOAL = ("Autoriparazione, prova controllata. Il proprietario segnala: «{symptom
         "finché sono verdi, poi proponi la modifica (propose_change). Non creare un'altra sandbox.")
 
 
+REGISTER = cfg.path("AURORA_STATUS_DIR") / "bench" / "repair_sandboxes.json"   # read by agt_loop_make.drill_sandboxes
+
+
+def register(sid: str) -> None:
+    """This sandbox is a drill's: its proposal is labelled «🎯 Esercitazione» and never sent to the phone."""
+    try:
+        known = json.loads(REGISTER.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        known = []
+    REGISTER.parent.mkdir(parents=True, exist_ok=True)
+    REGISTER.write_text(json.dumps((known + [sid])[-200:]), encoding="utf-8")
+
+
+def refuse_drills(api: httpx.Client) -> int:
+    """A drill's proposals still pending (a run cut short, 5 Dec: one was approved by hand and failed) are refused."""
+    try:
+        known = set(json.loads(REGISTER.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return 0
+    stale = [a for a in api.get("/v1/aurora/approvals").json() if a.get("kind") == "code_change"
+             and a.get("status") == "pending" and (a.get("action") or {}).get("sandbox_id") in known]
+    for a in stale:
+        api.post(f"/v1/aurora/approvals/{a['id']}/reject")
+    return len(stale)
+
+
 def make_sandbox(case: dict) -> tuple[str, Path]:
     sid = f"bench-repair-{uuid.uuid4().hex[:6]}"
     box = cfg.path("AURORA_SANDBOX_DIR") / sid
@@ -72,6 +98,7 @@ def make_sandbox(case: dict) -> tuple[str, Path]:
         elif src.is_file():
             shutil.copy2(src, box / name)
     (box / "SANDBOX.txt").write_text(f"bench_repair {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+    register(sid)
     f = box / case["file"]
     text = f.read_text(encoding="utf-8")
     assert text.count(case["old"]) == 1, f"the bug's anchor is not unique in {case['file']}"
@@ -85,6 +112,8 @@ def main(which: list[int]) -> int:
     api = httpx.Client(base_url=f"http://{cfg['AURORA_API_HOST']}:{cfg['AURORA_API_PORT']}",
                        headers={"Authorization": f"Bearer {key}"}, timeout=60)
     rows = []
+    if (old := refuse_drills(api)):
+        print(f"refused {old} drill proposals left pending by an earlier run", flush=True)
     for n, case in enumerate(CASES, 1):
         if which and n not in which:
             continue

@@ -197,7 +197,7 @@ def test_the_prompt_frames_the_code_as_data_with_random_delimiters():
 
 @dataclass
 class Done:
-    text: str
+    answer: str                     # C996: the field mdl_llm.Completion really has
 
 
 class Scripted:
@@ -313,3 +313,9 @@ def test_auto_installs_are_always_said_in_the_chat(cfg):
 def test_the_reviewer_is_protected():
     from aurora import sys_ethics
     assert "sys/core/aurora/agt_review.py" in sys_ethics.PROTECTED
+
+
+def test_c996_the_scripted_answer_has_the_real_completion_s_field():
+    from aurora.mdl_llm import Completion
+    assert "answer" in Completion.__dataclass_fields__ and "text" not in Completion.__dataclass_fields__
+    assert set(Done.__dataclass_fields__) <= set(Completion.__dataclass_fields__)

@@ -71,3 +71,19 @@
 .dj-tab-open > div > details > summary { display: none; }
 .dj-tab-open > div > details { border: 0; padding: 0; }
 .dj-styles ol { margin-top: .2rem; }
+/* 🧭 the guided style words and 🚫 «Da evitare» (dj_suggest.js) */
+.dj-sg { position: relative; }
+.dj-sg-list { position: absolute; left: 0; right: 0; z-index: 30; max-height: 15rem; overflow: auto; margin-top: -.2rem;
+  background: var(--panel-solid, #161b24); border: 1px solid var(--line, #4a5468); border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.dj-sg-list[hidden], .dj-sg-next[hidden] { display: none; }
+.dj-sg-opt { padding: .28rem .55rem; cursor: pointer; font-size: .85rem; }
+.dj-sg-opt[aria-selected="true"], .dj-sg-opt:hover { background: var(--accent, #3b6fd8); color: #fff; }
+.dj-sg-opt[aria-selected="true"] small, .dj-sg-opt:hover small { color: inherit; }
+.dj-sg-next { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .2rem 0 .4rem; font-size: .8rem; }
+.dj-sg-head { margin-right: .2rem; }
+.dj-sg-chip { padding: .08rem .5rem; border-radius: 999px; font-size: .78rem; }
+.dj-sg-chip[aria-pressed="true"] { background: var(--accent, #3b6fd8); color: #fff; }
+.dj-avoid { margin: .4rem 0; }
+.dj-avoid-input { width: 100%; box-sizing: border-box; }
+.dj-avoid-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.wa-editor .dj-sg-list { background: #0b0e13; color: #e8ecf3; }

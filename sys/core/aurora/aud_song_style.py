@@ -52,9 +52,16 @@ GENRES = {
               "powerful vocals, guitar solo"),
     "symphonic_metal": ("Metal sinfonico", "Symphonic metal", "symphonic metal, heavy guitars with full orchestra and "
                         "choir, operatic vocals, epic and dramatic"),
+    # owner, 12 Dec: the vocal trance came out as an anime theme; his own caption, sung as it was, did not — its words,
+    # with no «uplifting», «euphoric» or «big drop»
+    "dark_prog_trance": ("Trance progressiva scura", "Dark progressive trance", "progressive trance, early 2000s, dark "
+                         "and hypnotic, melancholic minor key, deep rolling bassline, long evolving atmospheric pads, "
+                         "slow wide supersaw chords, long breakdown, cinematic deep space atmosphere, immersive, "
+                         "no pop structure"),
 }
 GENRE_BPM = {"trance90": 138, "vocal_trance": 138, "cosmic_trance": 136, "techno2000": 132, "hard_trance": 145,
-             "techno": 130, "house": 124, "dnb": 174, "eurodance": 135, "metal": 160, "symphonic_metal": 140}
+             "techno": 130, "house": 124, "dnb": 174, "eurodance": 135, "metal": 160, "symphonic_metal": 140,
+             "dark_prog_trance": 132}
 # the mix: the elements of an arrangement, each 0 (left out) to 3 (up front); 1 subtle, 2 as the genre has it
 MIX = {
     "lead": ("Lead synth (supersaw)", "Lead synth (supersaw)", "supersaw lead"),
@@ -70,7 +77,7 @@ MIX = {
     "vocals": ("Voce", "Vocals", "vocals"),
     "breakdown": ("Breakdown", "Breakdown", "breakdown"),
 }
-LEVELS = {0: "no {x}", 1: "subtle {x}", 2: "{x}", 3: "prominent {x} up front, {x}-driven"}
+LEVELS = {0: "no {x}", 1: "subtle {x}", 2: "{x}", 3: "prominent {x}"}   # C997: once, no "up front, x-driven" echo
 DRESSES = {
     "acoustic": ("Acustico, unplugged", "Acoustic, unplugged", "unplugged, acoustic guitars, piano, no synths, natural room sound"),
     "orchestral": ("Orchestrale", "Orchestral", "full orchestral arrangement, strings, brass, timpani, choir pads"),
@@ -103,13 +110,27 @@ NOTES = ["C", "D", "E", "F", "G", "A", "B"]
 AXES = {"genre": GENRES, "dress": DRESSES, "voice": VOICES, "tempo": TEMPOS, "key": KEYS, "creativity": CREATIVITY,
         "meter": METERS, "steps": STEPS, "adherence": ADHERENCE}
 INSPIRATION_MAX = 160
+AVOID_MAX = 400                                       # «Da evitare»: what the planner's negative prompt may carry
 
 
 def options(lang: str = "it") -> dict:
     """Each axis with its choices, for the page: {axis: [{"id", "label"}]} («auto» is the page's own first choice)."""
     k = 0 if lang.startswith("it") else 1
     out = {axis: [{"id": i, "label": v[k]} for i, v in table.items()] for axis, table in AXES.items()}
-    return {**out, "mix": [{"id": i, "label": v[k]} for i, v in MIX.items()]}
+    from . import aud_song_vocab                      # the «Da evitare» chips (owner, 12 Dec)
+    return {**out, "mix": [{"id": i, "label": v[k]} for i, v in MIX.items()], "avoid": aud_song_vocab.vocab()["avoid"]}
+
+
+def negatives(*parts: str | None) -> str:
+    """The negative prompts merged: comma-separated words, each once (case ignored), in order, at most AVOID_MAX."""
+    out, seen = [], set()
+    for part in parts:
+        for w in str(part or "").replace("\n", ",").split(","):
+            w = " ".join(w.split())
+            if w and w.lower() not in seen:
+                seen.add(w.lower())
+                out.append(w)
+    return ", ".join(out)[:AVOID_MAX].rstrip(", ")
 
 
 def check(style: dict | None) -> dict:
@@ -177,7 +198,9 @@ def resolve(style: dict | None, rng: random.Random | None = None) -> dict:
         out["bpm"] = GENRE_BPM[s["genre"]] + rng.randint(-2, 2)
         brief.append(f"tempo about {out['bpm']} BPM")
     if mix:
-        brief.append("mix: " + "; ".join(f"{MIX[e][1]} {('left out', 'subtle', 'normal', 'up front')[v]}" for e, v in mix.items()))
+        kept = [(e, v) for e, v in mix.items() if v > 0]   # C997: a left-out element only in the negative, never named here
+        if kept:
+            brief.append("mix: " + "; ".join(f"{MIX[e][1]} {('subtle', 'normal', 'up front')[v - 1]}" for e, v in kept))
     if "learned" in s:                                 # 🎓 the rhythm learnt, in words; several: a blend of them
         from . import aud_dj, aud_learn
         mine = aud_dj._learned()

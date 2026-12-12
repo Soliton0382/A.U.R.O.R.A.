@@ -368,7 +368,8 @@ def _checked(a: dict, by_id: dict, every: dict | None = None, pub: dict[str, set
         else:
             spec = {k: v for k, v in (a.get("change") or {}).items()
                     if k in ("goal", "title", "plugins", "schedule", "notify", "icon")}
-            if _copy_of(spec, every if every is not None else by_id) or too_often({"kind": "agent", **spec}, pub):
+            if (spec := sys_routine_fit.with_plugins(spec, idx)) is None or \
+                    _copy_of(spec, every if every is not None else by_id) or too_often({"kind": "agent", **spec}, pub):  # C995
                 return None
             if idx and sys_routine_fit.unfit(spec, idx):   # C781: a goal its tools cannot do
                 return None

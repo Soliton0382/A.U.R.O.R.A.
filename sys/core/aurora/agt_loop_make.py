@@ -13,6 +13,17 @@ from . import agt_change, sys_tests
 from .sys_approvals import needs_owner
 
 MAX_DIFF = 200_000       # characters, about 5,000 lines: shown whole in the approval; a longer change is refused (C573)
+DRILL = "🎯 Esercitazione — "   # the self-repair benchmark's proposals, told apart from real ones in the Approvals
+
+
+def drill_sandboxes(cfg) -> set[str]:
+    """The sandboxes bench_repair made (its register in <STATUS>/bench, written by the benchmark, not by an agent):
+    a proposal from one of them is a drill — its bug was planted there, the live code never had it."""
+    f = cfg.path("AURORA_STATUS_DIR") / "bench" / "repair_sandboxes.json"
+    try:
+        return set(json.loads(f.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
 
 
 class AgentMakers:
@@ -49,11 +60,16 @@ class AgentMakers:
         preview = {"sandbox_id": sid, "files": files, "diff": diff, "tests": t["summary"],
                    "services": agt_change.services_for(files)}
         from . import agt_asked                          # C590: after a network read, never applied by the run alone
-        if agt_asked.owner_decides(self, "code_change") or needs_owner("code_change", self.cfg):
-            req = self.approvals.request("code_change", "code_change", args.get("title", "change"),
+        drill = sid in drill_sandboxes(self.cfg)         # a benchmark's planted bug: labelled, never on the phone
+        if drill:
+            preview["drill"] = True
+        if drill or agt_asked.owner_decides(self, "code_change") or needs_owner("code_change", self.cfg):
+            title = (DRILL if drill else "") + str(args.get("title", "change"))
+            req = self.approvals.request("code_change", "code_change", title,
                                          args.get("purpose", ""), preview, {"sandbox_id": sid, "hashes": prints}, run_id)
             emit("approval.request", {"id": req["id"], "kind": "code_change", "title": req["title"], "files": files})
-            self.notify("approval.pending", {"id": req["id"], "kind": "code_change", "title": req["title"]})
+            if not drill:                               # the benchmark refuses its own at the end: nothing to tell
+                self.notify("approval.pending", {"id": req["id"], "kind": "code_change", "title": req["title"]})
             return f"PROPOSED: waiting for the owner's approval (request {req['id']}). Tests: {t['summary']}."
         out = agt_change.apply(sid, emit, self.cfg, expect=prints)
         return f"APPLIED (self-change is set to «by herself»): {json.dumps(out, ensure_ascii=False)[:2000]}"

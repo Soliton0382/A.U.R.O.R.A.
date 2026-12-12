@@ -9,6 +9,7 @@ import { clock, el, useCss } from "../dom.js";
 import { apply, lang, t } from "../i18n.js";
 import { moodRows, moodTitle } from "../mood.js";
 import { pluginSlot } from "./plugin_slot.js";
+import { sleepBox } from "./sleep_box.js";
 
 const VAULT_TOP = 12;                              // the vault's largest domains shown; the rest on one line
 
@@ -37,12 +38,15 @@ export default {
     root.classList.add("page");
     root.innerHTML = `<h2 data-i18n="status.title"></h2><div class="status-tiles"></div><div class="status"></div>`;
     root.querySelector("h2")?.after(pluginSlot("status"));   // its plugins, configured here
+    this.sleep = sleepBox();                                  // 😴 Nanna (N183): the GPUs lent, and back
+    root.querySelector("h2")?.after(this.sleep);
     apply(root);
     this.tiles = root.querySelector(".status-tiles");
     this.box = root.querySelector(".status");
   },
 
   async enter() {
+    this.sleep?.draw();
     const get = (path, none = null) => call(path).catch(() => none);
     const [s, rem, health, ans, syn, soak, f, b] = await Promise.all([call("/v1/aurora/status"), get("/v1/aurora/rem/state"),
       get("/v1/aurora/health"), get("/v1/aurora/answers/stats?days=7"), get("/v1/aurora/synapses"),

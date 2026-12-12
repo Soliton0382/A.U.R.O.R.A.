@@ -97,19 +97,25 @@ def _news(host) -> str:
 def make(pipeline, cfg: sys_config.Config, host, emit) -> dict:
     """A video ready for the next "publish": {"topic", "video", "length_s", "tried"}. ValueError when no topic works."""
     done = [s["topic"] for s in kno_story.stories(cfg, 60) if s.get("topic")]
-    tried = []
-    for topic in topics(pipeline.llm, _news(host), done, emit=emit):
-        def accept(ans, topic=topic):
-            private = private_sources(pipeline.reader, ans.sources)
-            return _t(f"fonti non pubbliche ({', '.join(private[:3])}): nessun video", f"sources that are not public ({', '.join(private[:3])}): no video") if private else ""
-        try:
-            out = kno_story.make(pipeline, cfg, topic, emit, accept=accept)
-        except ValueError as e:
-            tried.append(f"{topic}: {e}")
-            emit("story.skip", {"topic": topic, "why": str(e)[:200]})
-            continue
-        (Path(out["folder"]) / "auto.json").write_text(json.dumps({"made": time.time(), "published": None}), encoding="utf-8")
-        return {"topic": topic, "video": Path(out["video"]).name, "length_s": out["length_s"], "tried": tried}
+    tried, failed, news = [], [], _news(host)
+    # a reply may hold only one new topic: when every topic of a batch fails, others are asked (three batches at most)
+    for _ in range(3):
+        batch = topics(pipeline.llm, news, failed + done, emit=emit)   # failed first: the prompt lists only the first 40
+        if not batch:
+            break
+        for topic in batch:
+            def accept(ans, topic=topic):
+                private = private_sources(pipeline.reader, ans.sources)
+                return _t(f"fonti non pubbliche ({', '.join(private[:3])}): nessun video", f"sources that are not public ({', '.join(private[:3])}): no video") if private else ""
+            try:
+                out = kno_story.make(pipeline, cfg, topic, emit, accept=accept)
+            except ValueError as e:
+                tried.append(f"{topic}: {e}")
+                failed.append(topic)
+                emit("story.skip", {"topic": topic, "why": str(e)[:200]})
+                continue
+            (Path(out["folder"]) / "auto.json").write_text(json.dumps({"made": time.time(), "published": None}), encoding="utf-8")
+            return {"topic": topic, "video": Path(out["video"]).name, "length_s": out["length_s"], "tried": tried}
     raise ValueError(_t("nessun argomento adatto: ", "no suitable topic: ") + " · ".join(tried) if tried else _t("il modello non ha proposto argomenti", "the model proposed no topics"))
 
 

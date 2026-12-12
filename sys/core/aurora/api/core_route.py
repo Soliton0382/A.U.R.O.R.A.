@@ -187,12 +187,23 @@ def edit_pictures(question: str, pictures: list[tuple[str, bytes]], emit, run_id
 _video = {"busy": False, "title": "", "ready_at": 0.0, "started": 0.0}
 
 
+def _seen(v: dict, owner: str | None) -> dict:
+    """The job as the request's user may see it (C992): another user's job keeps its times, never its title."""
+    from .core import _admin, me
+    if (owner or _admin()) == me():
+        return {**v, "other": False}
+    return {**v, "title": "", "other": True}
+
+
 def gpu_busy() -> dict | None:
     """A job on the GPU with the reasoner stopped for it (a local video, a painting, an edit) — also one this API did
-    not start as such (6 October: a cloud video fell back to the local model and the chat answered with an error)."""
-    from aurora import mdl_video, sys_health
+    not start as such (6 October: a cloud video fell back to the local model and the chat answered with an error).
+    Seen by the request's user: another user's job without its title (C992)."""
+    from aurora import mdl_image, mdl_video, sys_health, sys_sleep
+    if sys_sleep.asleep(cfg):                         # 😴 N183: no job, she sleeps (video_busy_answer says so)
+        return None
     if _video["busy"]:
-        return {**_video}
+        return _seen({k: v for k, v in _video.items() if k != "user"}, _video.get("user"))
     job = sys_health.gpu_job(cfg)
     if not job or sys_health._unit("aurora-llm") == "active":
         return None
@@ -204,7 +215,12 @@ def gpu_busy() -> dict | None:
     except ValueError:
         started = time.time()
     minutes = mdl_video.estimate_minutes(cfg) if title.startswith("video") else 2
-    return {"busy": True, "title": title.split(" ", 1)[-1], "started": started, "ready_at": started + minutes * 60}
+    try:
+        owner = mdl_image.who_file(cfg).read_text(encoding="utf-8").strip() or None
+    except OSError:
+        owner = None
+    return _seen({"busy": True, "title": title.split(" ", 1)[-1], "started": started, "ready_at": started + minutes * 60},
+                 owner)
 
 
 def _say(question: str, text: str, emit, run_id: str, mode: str, remember: bool = True):
@@ -263,12 +279,22 @@ def mood_wrap(question: str, job):
 
 
 def video_busy_answer(question: str, emit, run_id: str):
-    """While a video is being made the reasoner is off: say so, and when the video should be ready."""
+    """While a video is being made the reasoner is off: say so, and when the video should be ready. Asleep (N183, the
+    GPUs lent to something else): said too — never a cloud model in her place."""
+    from aurora import sys_sleep
+    if sys_sleep.asleep(cfg):
+        return _say(question, sys_sleep.text(cfg, txt_lang.detect(question)), emit, run_id, "asleep", remember=False)
     v = gpu_busy()
     if not v:
         return None
     it = txt_lang.detect(question) == "it"               # the language of the request (C511)
     at = time.strftime("%H:%M", time.localtime(max(v["ready_at"], time.time() + 60)))
+    if v.get("other"):                                # another user's job (C992): neither its title nor its kind
+        text = (f"⏳ La GPU è occupata da un lavoro di un altro utente: finché non finisce il mio ragionatore è spento. "
+                f"Dovrebbe liberarsi verso le {at}." if it else
+                f"⏳ The GPU is busy with another user's job: until it is done my reasoner is off. "
+                f"It should be free around {at}.")
+        return _say(question, text, emit, run_id, "video", remember=False)
     text = (f"🎬 Sto creando il video «{v['title']}»: finché non ho finito il mio ragionatore è spento. "
             f"Dovrebbe essere pronto verso le {at}, ti avviso io." if it else
             f"🎬 I am making the video \"{v['title']}\": until it is done my reasoner is off. "
@@ -289,7 +315,8 @@ def make_video(question: str, vp: dict, picture: tuple[str, bytes] | None, emit,
     minutes = 3 if cloud else mdl_video.estimate_minutes(cfg)
     secs, title = cfg["AURORA_VIDEO_SECONDS"], vp["title"]
     if not cloud:
-        _video.update(busy=True, title=title, ready_at=time.time() + minutes * 60, started=time.time())
+        from .core import me
+        _video.update(busy=True, title=title, ready_at=time.time() + minutes * 60, started=time.time(), user=me())
     src = "dalla tua foto, " if it and picture else "from your picture, " if picture else ""
     text = (f"🎬 Creo il video «{title}» ({src}con {mdl_media.provider(cfg, 'video')[1]}): qualche minuto; intanto puoi "
             f"continuare a scrivermi, ti avviso quando è pronto." if it else

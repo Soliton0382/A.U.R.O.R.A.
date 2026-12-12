@@ -53,21 +53,25 @@ def documents(reader, n: int, rng: random.Random) -> list:
         shard = rng.choice(shards)
         top = reader._con(shard).execute("SELECT max(rowid) FROM solitons").fetchone()[0] or 0
         start = rng.randint(0, max(0, top - 1))
-        for _k, _r, s in reader.iter_domain(dom, after=(reader.layout.shard_key(shard), start)):
+        key, read = reader.layout.shard_key(shard), 0
+        for _k, _r, s in reader.iter_domain(dom, after=(key, start)):
+            read += 1                                    # rows read, not rowid distance: the next shard restarts at 1
+            if _k != key or read > 400:                  # this stretch has no document start: another draw (C-train)
+                break
             if s.chunk_index == 0 and (s.title or "").strip() and len(s.text) > 400:
                 out.append(s)
-                break
-            if _r - start > 400:                         # this stretch has no document start: another draw
                 break
     return out
 
 
-def train(pipeline, cfg: sys_config.Config, emit, n: int, seed: int | None = None) -> dict:
+def train(pipeline, cfg: sys_config.Config, emit, n: int, seed: int | None = None, between=None) -> dict:
     from . import kno_shadow
     rng = random.Random(seed)
     asked = served = skipped = 0
     t0 = time.time()
     for s in documents(pipeline.reader, n, rng):
+        if between:                                      # the owner's questions go first between two documents
+            between()
         try:
             q = pipeline.llm.complete(SYS_Q, f"TITLE: {s.title}\nPASSAGE: {s.text[:1500]}", 60).answer.strip().strip('"«»')
         except Exception:                               # noqa: BLE001 — one document less tonight

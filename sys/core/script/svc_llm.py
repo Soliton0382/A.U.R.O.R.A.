@@ -50,6 +50,10 @@ def main() -> int:
     if str(cfg["AURORA_LLM_BACKEND"]) == "cloud":      # the owner switched the local reasoner off: the GPU stays free
         log.info("AURORA_LLM_BACKEND=cloud: the local reasoner is off (🧠 Modelli → Ragionatore locale)")
         return 0
+    from aurora import sys_sleep
+    if sys_sleep.keeps_off(cfg, "aurora-llm"):        # 😴 N183: the GPUs lent; a restart of aurora-api cannot wake her
+        log.info("Aurora is asleep (😴 Nanna): the reasoner stays off until she is woken from the WebUI")
+        return 0
     from aurora import sys_ethics
     sys_ethics.require_intact(log)
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=cfg["AURORA_LLM_GPUS"])

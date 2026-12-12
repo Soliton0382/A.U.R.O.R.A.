@@ -16,12 +16,26 @@ import time
 import uuid
 from pathlib import Path
 
+import httpx
+
 from . import sys_config
 
 _NEW = re.compile(r"(?<![\d.])(\d{4}\.\d{4,5})(?:v\d+)?(?![\d])")
 _OLD = re.compile(r"\b([a-z][a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?\b")
 _WIKI = re.compile(r"https?://([a-z]{2,3})\.(?:m\.)?wikipedia\.org/wiki/([^\s#?]+)(?:\s+([a-z_]+))?")
 MAX_BATCH = 200
+
+
+class HostPaused(httpx.HTTPError):
+    """A host left alone for a while: nothing was asked of it."""
+
+
+def source_failed(log, domain: str, source: str, e: Exception) -> None:
+    """A paused host is not a new failure at every round (info); anything else is a warning."""
+    if isinstance(e, HostPaused):
+        log.info("%s/%s skipped: %s", domain, source, e)
+    else:
+        log.warning("%s/%s failed: %s", domain, source, e)
 
 
 def possible(arxiv_id: str, now: float | None = None) -> bool:

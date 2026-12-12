@@ -242,5 +242,32 @@ def _words_rx(words: tuple[str, ...]) -> re.Pattern:
     """C600: every learnt value in ONE pattern, compiled once per list (longest first, so a longer value wins where two
     start at the same place). One re.sub a value — 60,000 values learnt by 17 Nov, each compiled again past re's cache
     — took 15.2 s a call over a 25,000-character history, all of it holding the interpreter: the API's other threads
-    (the routines' tick, a home command) waited behind it. Now 0.28 s to compile a new list, 0.26 s a pass (M296)."""
-    return re.compile(r"(?<![\w\[])(?:" + "|".join(map(re.escape, words)) + r")(?![\w\]])")
+    (the routines' tick, a home command) waited behind it. Now 0.28 s to compile a new list, 0.26 s a pass (M296).
+    C993: the flat alternation still tried every value at every position — 106,000 values over an 874,921-character
+    page took 12.7 s in ONE C call, the GIL held throughout, so the event loop and the health route stopped with it. The values
+    as a prefix tree: the same matches (deeper branches first = longest first), 0.06 s for that page (M460)."""
+    long = [w for w in words if len(w) > TRIE_MAX]       # a very long value: plain, first (the tree's nesting stays shallow)
+    return re.compile(r"(?<![\w\[])(?:" + "|".join([*map(re.escape, long), _trie([w for w in words if len(w) <= TRIE_MAX])])
+                      + r")(?![\w\]])")
+
+
+TRIE_MAX = 120                                           # characters: a value longer than this stays out of the tree
+
+
+def _trie(words: list[str]) -> str:
+    """The regex of a prefix tree of `words`: at each node the longer continuation is tried before the value ending
+    there (a greedy optional group), which is what «longest first» does in a flat alternation."""
+    root: dict = {}
+    for w in words:
+        node = root
+        for ch in w:
+            node = node.setdefault(ch, {})
+        node[""] = {}                                    # a value ends here
+
+    def emit(node: dict) -> str:
+        alts = [re.escape(ch) + emit(sub) for ch, sub in sorted(node.items()) if ch]
+        if not alts:
+            return ""
+        body = alts[0] if len(alts) == 1 else "(?:" + "|".join(alts) + ")"
+        return f"(?:{body})?" if "" in node else body
+    return emit(root) if root else "(?!)"                # no value: a pattern that never matches

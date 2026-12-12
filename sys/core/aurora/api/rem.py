@@ -140,7 +140,7 @@ def _rem_run(task: str) -> dict:
             out = kno_study.study(pipeline(), cfg, tell, int(cfg["AURORA_STUDY_PER_NIGHT"]), between=give_way)
         elif task == "train":                             # the shadow trained on the vault's documents (kno_train)
             from aurora import kno_train
-            out = kno_train.train(pipeline(), cfg, tell, int(cfg["AURORA_SHADOW_TRAIN_PER_NIGHT"]))
+            out = kno_train.train(pipeline(), cfg, tell, int(cfg["AURORA_SHADOW_TRAIN_PER_NIGHT"]), between=give_way)
         elif task == "deduce":                            # bridges between distant fields, verified (kno_deduce)
             from aurora import kno_deduce
             out = kno_deduce.round_(pipeline(), cfg, tell, int(cfg["AURORA_DEDUCE_PER_NIGHT"]))

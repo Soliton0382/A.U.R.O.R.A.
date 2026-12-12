@@ -85,6 +85,8 @@ def run_record(run_id: str) -> list[dict]:
 
 
 _health_cache: dict = {"at": 0.0, "value": None}
+import threading as _threading  # noqa: E402
+_health_lock = _threading.Lock()   # one check at a time: it takes seconds, and each caller past the 10 s cache started its own
 
 
 @router.get("/v1/aurora/soak", dependencies=[Depends(auth)])
@@ -136,7 +138,14 @@ def health_all() -> dict:
     from aurora import sys_health
     from .core import _admin
     if time.time() - _health_cache["at"] > 10:
-        _health_cache.update(at=time.time(), value=sys_health.check(cfg))
+        # a check is slow (it hashes root's venv, reads the NAS...): while one runs, the others get the last value
+        # instead of starting the same work again (6 Dec: 22 threads in plg_rootvenv._files_ok at once, ticks of 146 s)
+        if _health_lock.acquire(blocking=_health_cache["value"] is None):
+            try:
+                if time.time() - _health_cache["at"] > 10:
+                    _health_cache.update(value=sys_health.check(cfg), at=time.time())
+            finally:
+                _health_lock.release()
     v = _health_cache["value"]
     if me() != _admin():
         return {"level": v.get("level"), "items": [], "problems": [], "checked": v.get("checked")}

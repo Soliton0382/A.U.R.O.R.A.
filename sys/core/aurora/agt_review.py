@@ -295,7 +295,7 @@ def review(cfg: sys_config.Config, kind: str, obj_sha: str, files: dict[str, str
         client.max_usd = cap                            # the CLI's --max-budget-usd (None: no ceiling)
         res = client.complete(SYSTEM.format(open=o, close=c, mark=mark), user, 3000)
         cost = getattr(client, "last_cost", None)
-        verdict, points, dropped = parse(res.text, mfiles)
+        verdict, points, dropped = parse(res.answer, mfiles)   # C996: Completion carries .answer, never .text
         if cap is not None and isinstance(cost, (int, float)) and cost > cap:
             why = f"ceiling: {cost:.2f} USD over {cap:.2f}"
         elif verdict is None:

@@ -7824,3 +7824,84 @@ the meal) left as they were. **Android:** 70/70 strings for each of de, es, fr, 
 compile and link clean, the APK's configurations «ja de zh en fr es pt ru»; --check after: 0 pending. Q1 ✅ (70/70),
 Q2 ✅ (92 s with the web), Q3 ✅, Q4 ✅ (8/8), Q5 see the suite. Not measured: the app on a phone in each language
 (the long German words in the approval screen's buttons).
+
+## M459 — N183: 😴 Nanna, the GPUs lent from the WebUI (6 December 2026)
+Built and tested with stand-ins only: no real systemctl, no real GPU, no real reasoner (the runner, nvidia-smi, the
+reasoner's slots and health injected as in test_modes.py). tests/test_sleep.py: 14 tests (with test_health_swap.py, 19
+passed; the same 19 passed again with AURORA_ENV_FILE=/nonexistent): the sleep waits for the open answers, then stops
+aurora-llm then aurora-models; a GPU job holding the lock stops it before any change; a cloud reasoner with the encoder
+on the CPU has nothing to stop; asleep, the health says «asleep» for the two units in three systemd states (never
+down), svc_llm exits without starting llama-server, gpu_lock, swap_wait and the GPU long runs refuse with the reason;
+«falling» lets an answer going end; the wake starts aurora-models then aurora-llm and clears the state, a failed start
+clears it too and says why; another process reads the same state (an API restarted); an unreadable state keeps the
+GPUs free; through the API (its own process): a user gets 403 on GET/POST sleep and POST wake, the admin sleeps (freed
+memory reported from the stand-in's numbers), a second sleep 409, the wake 200. Whole suite (`pytest -q tests
+--ignore=tests/test_models_gpu.py`): **3746 passed, 25 skipped, 0 failed** (exit 0). Not measured: the real GPU memory
+freed, the real time to fall asleep and to wake (the reasoner's load), the page in a browser, a live restart of
+aurora-api while asleep.
+
+## M460 — C990/C993: the API's answer under CPU load, and the cloud mask's GIL hold (12 December 2026)
+**1. The live API (aurora-api, untouched) under load from outside it.** A probe beside it, one request every 0.25 s on
+each of three paths: /health (sync route: the AnyIO pool), /v1/models (async auth on the loop + sync route), /v1/aurora/
+desk/now (loop only). The load: `python3 -c "while True: pass"` × N in the user's session (user.slice, nice 0), each
+ended by `timeout`; the GPUs busy with another job throughout (54 % and 45 %), not touched. Milliseconds:
+
+| load | path | requests | errors | p50 | p90 | p99 | max |
+|---|---|---|---|---|---|---|---|
+| none (load avg 3.5), 60 s | /health | 237 | 0 | 2.8 | 3.3 | 9.4 | 70.1 |
+| | /v1/models | 237 | 0 | 2.8 | 3.2 | 8.9 | 68.5 |
+| | desk/now | 237 | 0 | 2.7 | 3.0 | 8.1 | 35.8 |
+| 16 burners (1 a core), 75 s | /health | 296 | 0 | 1.4 | 4.1 | 66.6 | 114.4 |
+| | /v1/models | 296 | 0 | 1.8 | 4.9 | 65.3 | 115.6 |
+| | desk/now | 295 | 0 | 3.0 | 5.0 | 53.3 | 111.3 |
+| 48 burners (3 a core), 60 s | /health | 236 | 0 | 1.4 | 4.2 | 31.2 | 81.6 |
+| | /v1/models | 235 | 0 | 1.9 | 6.6 | 39.6 | 80.7 |
+| | desk/now | 235 | 0 | 2.5 | 5.2 | 38.7 | 74.3 |
+
+A saturated machine costs the API tens of milliseconds, never seconds: the scheduler alone does not explain minutes.
+The units: aurora-api and every other aurora unit have no CPUWeight, IOWeight or Nice (100, 100, 0; system.slice and
+user.slice 100 each); only aurora-backup has Nice=15 (and, on a cloud-only machine, aurora-models/harvester Nice=10,
+CPUWeight=20). The API's delegated cgroup: `main` (the API) beside each long run's own cgroup, weight 100 each.
+
+**2. Inside one process: one C call holding the GIL.** `sec_mask.Pseudonymizer.mask` (hand-made, synthetic values:
+random words, the real ones are sealed) over a synthetic page, while a second thread sleeps 5 ms in a loop; «longest
+wait» = that thread's longest gap. Learnt values: ~106,000 = the sum of «learnt N new» in the security log (an upper
+bound: other users' and repeats included). 874,921 characters is C993's europepmc page; pages «tried in pieces» by the
+honeypot: 24–76 a day on 3–12 Dec.
+
+| text | learnt values | mask (before) | longest wait (before) | mask (prefix tree) | longest wait (tree) |
+|---|---|---|---|---|---|
+| 25,000 | 60,000 | 0.75 s | 304 ms | — | — |
+| 100,000 | 106,000 | 3.64 s | 1,647 ms | 0.92 s | 57 ms |
+| 875,000 | 60,000 | 16.30 s | 6,696 ms | — | — |
+| 875,000 | 106,000 | 27.84 s | 11,540 ms (128 of 5,569 turns) | 1.36 s | 73 ms |
+| 100,000, 32 burners | 106,000 | 6.86 s | 3,288 ms | — | — |
+
+The words pass alone (one re.sub, 105,988 values): 1.44 s → 0.009 s over 100,000 characters, 12.66 s → 0.061 s over
+875,000, the same text out; compile 0.55 s → 1.00 s (once per list, mostly Python, so other threads keep turning).
+`re` never lets the GIL go during a match: the event loop, /health and every thread stop with it, and the API shows one
+core busy — what C990 and C993 saw. A saturated CPU doubles it (6.86 s against 3.64 s): the owner's «when the CPU is
+saturated» is the amplifier, the long C call the cause. The flat alternation in mdl_router's retry (MASK_WAIT_S 60 s,
+a try every 10 s) and in every turn of an agent's history multiplies it.
+
+**3. The convoy, for comparison** (pure-Python CPU in another thread, which the interpreter does interrupt every 5 ms):
+300 os.stat calls 0.3 ms alone, median 8.5 ms and max 988 ms beside one such thread (idle machine, one run).
+
+Tests: tests/test_loopwatch.py (4: the tree matches the flat alternation on 3,000 values with prefixes, spaces,
+brackets, accents and a value past TRIE_MAX; 50,000 values over ~300,000 characters under 1 s; the watch says a loop
+blocked 0.6 s with the photo and its return; quiet on a free loop, the pool read as 0 of 40) with test_slow_ticks,
+test_mask, test_mask_dynamic: 22 passed with AURORA_ENV_FILE=/nonexistent. Whole suite (`pytest -q tests --ignore=tests/test_models_gpu.py`): **3785 passed, 25 skipped, 0 failed**. Not measured: the fix in the live API (not
+restarted: sec_mask.py is protected, the owner signs first); the real learnt values; whether a 874,921-character page
+really reached the mask on 8 Dec (the log stops at the honeypot); C990's own cause on 6 Dec (the harvester import).
+
+## M461 — N184 step 1: the video lesson inside the story agent (12 December 2026)
+`config/video_lesson.md` (public, generic) reaches `kno_story.scenes()` through `kno_story_lesson.plan_prompt`: the 13
+planning rules take 1,624 characters (room: RULES_CHARS = 2600); with the scene fields (source, badge, beat) the planning
+prompt grows from 179 to 675 tokens (+496), counted with the local reasoner's /tokenize, against a 32,768-token slot.
+The checklist (`review`) runs without a model call: a scene citing no source of the answer is cut, a missing badge
+becomes «literature», the arc and fiction words and over-long captions are flagged, chart words in an image prompt are
+replaced by a physical scene. tests/test_story_lesson.py (5) with test_story and test_story_auto: 28 passed, also with
+AURORA_ENV_FILE=/nonexistent. Whole suite with AURORA_ENV_FILE=/nonexistent: exit 0, 3,799 passed, 39 skipped, 0
+failed (counted from the progress marks: the run prints no summary line, as it did before this change). Not measured:
+whether the local model fills source/badge/beat in a real video, how many scenes the checklist cuts there (below 3
+scenes the video fails as «script too short»), the badges on captions and posts, voice–caption sync and music in code.

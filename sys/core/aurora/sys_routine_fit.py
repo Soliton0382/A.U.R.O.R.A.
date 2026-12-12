@@ -45,6 +45,33 @@ def index(plugins: list) -> dict[str, dict[str, dict]]:
     return out
 
 
+def resolve(names: list, idx: dict) -> list[str] | None:
+    """C995: the plugins an agent may use, a tool's name turned into its plugin's (the model wrote «backup_status»
+    for «backup»: the agent ran with no tool and asked the forge for one it had). None: a name that is neither a
+    plugin nor exactly one plugin's tool."""
+    owners: dict[str, list[str]] = {}
+    for p in idx:
+        for t in idx[p]:
+            owners.setdefault(t, []).append(p)
+    out: list[str] = []
+    for n in names or []:
+        n = str(n)
+        p = n if n in idx else (owners[n][0] if len(owners.get(n, [])) == 1 else None)
+        if p is None:
+            return None
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def with_plugins(spec: dict, idx: dict | None) -> dict | None:
+    """C995: the spec with real plugin names (resolve), None when one is unknown; untouched without an index."""
+    if not idx or not spec.get("plugins"):
+        return spec
+    fixed = resolve(spec["plugins"], idx)
+    return {**spec, "plugins": fixed} if fixed else None
+
+
 def named(goal: str, plugins: list[str], idx: dict) -> tuple[set[tuple[str, str]], set[str]]:
     """The tools a goal names, as (plugin, tool), and the names that look like a tool none of its plugins has: «plugin
     tool», «plugin.tool», or a word with an underscore that is some known tool's name."""

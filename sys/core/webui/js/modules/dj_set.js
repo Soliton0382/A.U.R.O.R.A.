@@ -8,6 +8,7 @@
 import { call } from "../api.js";
 import { el } from "../dom.js";
 import { t } from "../i18n.js";
+import { attachSuggest, avoidField } from "./dj_suggest.js";
 
 const hue = (camelot) => ((parseInt(camelot, 10) - 1) * 30 + (camelot.endsWith("A") ? 0 : 12)) % 360;   // the wheel's colours
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -169,6 +170,8 @@ export function songPanel(state, done, styleOptions) {
   const idea = el("textarea", "dj-song-idea");
   idea.rows = 5;                                     // open from the start (owner, 27 Oct: «parte quasi tutto chiuso»)
   idea.placeholder = t("dj.song.ph");
+  const ideaBox = attachSuggest(idea);               // 🧭 the guided style words (owner, 12 Dec)
+  const avoid = avoidField(styleOptions?.avoid || []);   // 🚫 what the music model must stay away from
   const lang = el("select");
   for (const [v, n] of [["en", "English"], ["it", "Italiano"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["ja", "日本語"], ["zh", "中文"], ["ko", "한국어"]]) {
     const o = el("option", "", n); o.value = v; lang.append(o);
@@ -250,7 +253,7 @@ export function songPanel(state, done, styleOptions) {
   const out = el("span", "muted");
   go.addEventListener("click", async () => {
     try {
-      const r = await call("/v1/aurora/dj/song", { method: "POST", body: JSON.stringify({ idea: idea.value, language: lang.value, seconds: Number(secs.value), lyrics: lyr.value, style: allStyle() }) });
+      const r = await call("/v1/aurora/dj/song", { method: "POST", body: JSON.stringify({ idea: idea.value, language: lang.value, seconds: Number(secs.value), lyrics: lyr.value, style: allStyle(), avoid: avoid.value() }) });
       out.textContent = t("dj.song.started", { title: r.title });
       out.dataset.working = "1";
     } catch (e) { out.textContent = t("ev.error", { m: e.message }); }
@@ -258,6 +261,6 @@ export function songPanel(state, done, styleOptions) {
   });
   const row = el("div", "appr-actions");
   row.append(lang, secs, go, out);
-  box.append(el("p", "muted", t("dj.song.hint")), idea, dressed, own, row);
+  box.append(el("p", "muted", t("dj.song.hint")), el("p", "muted", t("dj.suggest.hint")), ideaBox, avoid.box, dressed, own, row);
   return box;
 }

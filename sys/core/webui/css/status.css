@@ -14,3 +14,8 @@
 .status-sec > summary .setting-cat { margin: 0; flex: 1; }
 .status-sec[open] { padding-bottom: .6rem; }
 .status-scroll { overflow-x: auto; }
+/* 😴 Nanna (N183): the GPUs lent to another program, and back */
+.sleep-box { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; margin: .5rem 0; background: var(--panel); }
+.sleep-head { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.sleep-head button { margin-left: auto; }
+.sleep-box p { margin: .4rem 0; }

@@ -26,7 +26,7 @@ import time
 import wave
 from pathlib import Path
 
-from . import sys_config, sys_disclosure, sys_log
+from . import kno_story_lesson, sys_config, sys_disclosure, sys_log
 from .sys_lang import say as _t   # each sentence in the reader's language (C526)
 
 FACE = Path(__file__).resolve().parents[1] / "webui" / "assets" / "aurora_face.png"
@@ -66,12 +66,12 @@ def _sentences(text: str) -> list[str]:
 
 def scenes(llm, answer: str) -> list[dict]:
     """The scenes the model writes, cleaned: {"say", "image"} with both present."""
-    raw = _json_list(llm.complete(SYS_SCENES, f"ANSWER:\n{answer[:6000]}", 1800).answer)
+    raw = _json_list(llm.complete(kno_story_lesson.plan_prompt(SYS_SCENES), f"ANSWER:\n{answer[:6000]}", 1800).answer)
     out = []
     for s in raw:
         if isinstance(s, dict) and str(s.get("say", "")).strip() and str(s.get("image", "")).strip():
             say = re.sub(r"\s*\[\d+(?:[,\s]*\d+)*\]", "", str(s["say"])).strip()
-            out.append({"say": say, "image": str(s["image"]).strip()})
+            out.append({"say": say, "image": str(s["image"]).strip(), **kno_story_lesson.fields(s, str(s["say"]))})
     return out[:7]
 
 
@@ -233,10 +233,12 @@ def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | No
     t = time.time()
     items = scenes(pipeline.llm, ans.text)
     items, cut = check(pipeline.llm, ans.text, items)
+    items, flags, unsourced = kno_story_lesson.review(items, ans.sources)   # N184: the lesson's checklist
+    cut += unsourced
     if len(items) < 3:
         raise ValueError(f"copione troppo corto dopo il controllo ({len(items)} scene, {len(cut)} frasi tolte)")
     took["script"] = round(time.time() - t, 1)
-    emit("story.script", {"scenes": len(items), "cut": cut})
+    emit("story.script", {"scenes": len(items), "cut": cut, "lesson": flags})
     stamp = time.strftime("%Y%m%d-%H%M%S")
     folder = (out_root or cfg.path("AURORA_IMAGE_DIR") / "stories") / stamp
     folder.mkdir(parents=True, exist_ok=True)
@@ -289,7 +291,8 @@ def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | No
     post = _post(topic, items, ans.sources, cfg, music[1] if music else None)
     (folder / "post.txt").write_text(post, encoding="utf-8")
     (folder / "script.json").write_text(json.dumps({"topic": topic, "scenes": items, "cut": cut, "answer": ans.text,
-                                                    "sources": ans.sources, "seconds": took, "length_s": round(length, 1),
+                                                    "sources": ans.sources, "lesson": flags, "seconds": took,
+                                                    "length_s": round(length, 1),
                                                     "music": music[1]["credit"] if music else None},
                                                    ensure_ascii=False, indent=1),
                                         encoding="utf-8")
