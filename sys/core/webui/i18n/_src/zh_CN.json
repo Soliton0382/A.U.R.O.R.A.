@@ -4297,5 +4297,8 @@
  "sleep.stopped": "a56e44e5545cf5bd",
  "sleep.stuck": "816933fd56d82c3b",
  "sleep.woke_ok": "d9f908a6de2c508f",
- "sleep.woke_bad": "bc2dffb6e410f18f"
+ "sleep.woke_bad": "bc2dffb6e410f18f",
+ "prj.size_hint": "f7f7730af527a031",
+ "prj.size_warn": "17597f77788b39f9",
+ "prj.size_red": "a6361b254fdca702"
 }

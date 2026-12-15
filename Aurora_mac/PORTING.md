@@ -49,6 +49,8 @@ mdl_tts, img_paint, img_ai, tts_qwen_worker and the settings' cuda:N) → «mps�
 Phase 4: the cage (plg_sandbox, prj_run, prj_term, prj_proof, prj_discover, prj_longrun) and the host firewall (sec_hostfw).
 Formal proofs (N143/N144, `sys_proofs_install.sh`, `install.sh --with-lean`): not on this platform yet — the Linux script installs pinned elan/Lean releases and Mathlib, and prj_proof checks only inside bwrap, so without the phase-4 cage proof_check and «/lean» say «Lean non installato». Lean publishes releases for macOS (x86_64, aarch64) (the pins would go in the script: elan v4.4.0, Lean v4.36.0).
 
+3D scenes in the videos (N184 step 3, `sys_blender_install.sh`, `install.sh --with-blender`): not on this platform yet — kno_story_3d runs Blender from sys/runtime/blender/blender (a path, so the residue net passes it as «str(»); missing, every scene keeps the flat animation (step 2) and script.json says «Blender not installed». Blender publishes official builds for macOS (arm64, x64): phase 3 puts the binary at the place the port's kno_story_3d.blender() looks for (Blender.app/Contents/MacOS/Blender needs a rewrite of that path), pinned by SHA-256 like the Linux script.
+
 ## Checked against the sources (2026-10-08) — and what that changed
 
 | What | Fact | Source | Effect |

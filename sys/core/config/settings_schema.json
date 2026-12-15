@@ -3276,6 +3276,37 @@
    ]
   },
   {
+   "key": "AURORA_STORY_ANIMATE",
+   "type": "bool",
+   "category": "rem",
+   "recommended": "true",
+   "evidence": "M464",
+   "en": "Aurora's videos: each scene animated from what its source states (its numbers counting up, an equation written in it, key terms), else her picture with a slow pan or zoom; the honesty badge on screen and an end card with the references. Off = still pictures with a zoom, as before.",
+   "it": "I video di Aurora: ogni scena animata da ciò che dice la sua fonte (i suoi numeri che salgono, un'equazione scritta lì, parole chiave), altrimenti la sua immagine con una panoramica o uno zoom lento; il badge di onestà sullo schermo e un cartello finale con i riferimenti. Spento = immagini ferme con lo zoom, come prima.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_STORY_3D",
+   "type": "enum",
+   "choices": [
+    "off",
+    "cpu",
+    "gpu",
+    "sleep"
+   ],
+   "category": "rem",
+   "recommended": "cpu",
+   "optional": true,
+   "evidence": "M465, M466",
+   "en": "Aurora's videos in 3D: each animated scene (its numbers, an equation, terms, the steps its source names, or her picture as a relief with depth and light) rendered by Blender, when it is installed in sys/runtime/blender (optional; without it the flat animation). cpu: on the processor, small and scaled up (50–90 s for a scene of 7–9 s, M465); gpu: on a graphics card only when none is busy, else the processor; sleep: for the admin's videos (the routine, or asked by the admin), once the pictures and the voice are ready she goes to sleep (😴, as from Status), renders every scene on a freed graphics card, larger and sharper but not faster (M466), and wakes up again, always (also when Blender fails; at most 20 minutes asleep); a question asked meanwhile is told what she is doing and answered after the wake; a user's video, or a sleep refused: the processor; off: the flat animation only.",
+   "it": "I video di Aurora in 3D: ogni scena animata (i suoi numeri, un'equazione, parole chiave, le fasi che la fonte nomina, o la sua immagine in rilievo con profondità e luce) disegnata da Blender, quando è installato in sys/runtime/blender (facoltativo; senza, l'animazione piatta). cpu: sul processore, piccola e ingrandita (50–90 s per una scena di 7–9 s, M465); gpu: su una scheda grafica solo quando nessuna è occupata, altrimenti il processore; sleep: per i video dell'amministratore (la routine, o chiesti da lui), finite immagini e voce va a nanna (😴, come da Stato), disegna ogni scena su una scheda grafica liberata, più grande e nitida ma non più veloce (M466), e si risveglia, sempre (anche se Blender fallisce; al massimo 20 minuti a nanna); una domanda fatta intanto sa cosa sta facendo e riceve risposta al risveglio; il video di un utente, o una nanna rifiutata: il processore; off: solo l'animazione piatta.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
    "key": "AURORA_IMAGE_MODEL_DIR",
    "type": "path",
    "category": "rem",
@@ -4553,6 +4584,36 @@
    "evidence": "owner (N145)",
    "en": "Most the project may grow by during a long run (measured by Aurora; past it the run is stopped and said).",
    "it": "Crescita massima del progetto durante un esperimento lungo (misurata da Aurora; oltre, l'esperimento viene fermato e detto).",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_PROJECT_SIZE_WARN_GB",
+   "type": "int",
+   "min": 0,
+   "max": 1000000,
+   "category": "projects",
+   "recommended": "50",
+   "optional": true,
+   "evidence": "owner (C915, 16 Dec)",
+   "en": "Yellow threshold of a project's size, in GB: past it, a notification (0 = off; a project may have its own on its page).",
+   "it": "Soglia gialla della dimensione di un progetto, in GB: oltre, una notifica (0 = spenta; un progetto può averne una sua dalla sua pagina).",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_PROJECT_SIZE_RED_GB",
+   "type": "int",
+   "min": 0,
+   "max": 1000000,
+   "category": "projects",
+   "recommended": "100",
+   "optional": true,
+   "evidence": "owner (C915, 16 Dec)",
+   "en": "Red threshold of a project's size, in GB: past it, Aurora asks whether to let it grow and starts nothing new in it until you decide (0 = off; a project may have its own).",
+   "it": "Soglia rossa della dimensione di un progetto, in GB: oltre, Aurora chiede se lasciarlo crescere e non vi avvia nulla di nuovo finché non decidi (0 = spenta; un progetto può averne una sua).",
    "services": [
     "aurora-api"
    ]

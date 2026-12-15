@@ -374,6 +374,9 @@ def decide(approval_id: str, decision: str) -> dict:
                 from aurora import prt_update
                 out = prt_update.approved(cfg, item["action"])
                 ok = out.get("ok", False)
+            elif item["kind"] == "project_size":          # C915: the project may grow (its red, size × 1.5)
+                from aurora import prj_size
+                out, ok = prj_size.allow(cfg, item["action"]["project"]), True
             elif item["kind"] == "update":
                 from aurora import sys_update
                 out = sys_update.apply(cfg, emit)

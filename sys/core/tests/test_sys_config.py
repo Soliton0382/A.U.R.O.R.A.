@@ -99,10 +99,29 @@ def test_a_plugin_process_takes_the_recommended_value_of_a_setting_just_added(cf
     key = next(k for k in sys_config.load_schema()["settings"] if not k.get("optional") and k.get("scope") != "user"
                and k["key"] != "AURORA_ROOT")["key"]
     cfg.env_file.write_text("\n".join(l for l in text.splitlines() if not l.startswith(f"{key}=")) + "\n")
-    with pytest.raises(sys_config.ConfigError):
-        sys_config.load(cfg.env_file, check_root=False)                  # a service still stops: it must be seen
     monkeypatch.setenv("AURORA_PLUGIN", "weather")
     assert key in sys_config.load(cfg.env_file, check_root=False).values
+    assert f"{key}=" not in cfg.env_file.read_text()                      # a plugin never writes the .env
+
+
+def test_c1002_a_service_adds_a_setting_just_added_and_goes_on(cfg, caplog):
+    """C1002: a new setting in the schema stopped every service at start; now it is written with its recommended
+    value (once, said in the log) — but any other problem still stops the service."""
+    from aurora import sys_config
+    spec = next(k for k in sys_config.load_schema()["settings"] if not k.get("optional") and k.get("scope") != "user"
+                and k["key"] != "AURORA_ROOT")
+    key = spec["key"]
+    text = cfg.env_file.read_text()
+    cfg.env_file.write_text("\n".join(l for l in text.splitlines() if not l.startswith(f"{key}=")) + "\n")
+    with caplog.at_level("WARNING", logger="aurora.config"):
+        loaded = sys_config.load(cfg.env_file, check_root=False)
+    assert key in loaded.values
+    assert key in sys_config.parse_env(cfg.env_file.read_text())          # written in the file, not only in memory
+    assert "C1002" in caplog.text and key in caplog.text
+    bad = cfg.env_file.read_text().replace("AURORA_CHUNK_CHARS=", "AURORA_CHUNK_CHARS=many\n#")
+    cfg.env_file.write_text("\n".join(l for l in bad.splitlines() if not l.startswith(f"{key}=")) + "\n")
+    with pytest.raises(sys_config.ConfigError):
+        sys_config.load(cfg.env_file, check_root=False)                  # a wrong value with it: still stops
 
 
 def test_a_rooted_path_is_never_relative():

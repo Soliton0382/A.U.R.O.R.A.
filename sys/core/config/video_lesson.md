@@ -8,7 +8,8 @@ Keep each planning rule to one line: the whole section is loaded into the local 
 ## Planning rules
 - No fiction: every scene and every sentence comes from the sources (the papers, or the literature they cite); nothing is invented, no number or name that is not in them.
 - Every scene carries its source: the number [n] of the source in the ANSWER that states what Aurora says.
-- Every scene carries one honesty badge: "theorem" (a result proved in the cited paper), "literature" (a published result by others), "illustration" (the picture shows an idea, not how it really looks).
+- Every scene carries one honesty badge: "theorem" (a result proved in a cited paper that is published: a journal or a DOI), "literature" (a result by others), "illustration" (the picture shows an idea, not how it really looks).
+- A source marked preprint (arXiv, not peer-reviewed) is one study's view, never a fact: say «uno studio sostiene…»; a video rests on at least two independent works.
 - Say plainly what the viewer sees ("this is the event horizon"); where a result is not ours, or not proved, say so.
 - Show physical effects, never academic plots: no axes, charts or diagrams; a picture is a physical scene.
 - A linear story with a round trip: open with a question or a surprising fact, go in step by step, reach the core, come back out, and close the loop with the opening question answered.
@@ -83,4 +84,12 @@ What kno_story_lesson.review checks on a draft, deterministically (no model call
 - arc: the beats run in order (open, in, core, out, close), the first opens, the last closes; missing beats are set by
   position;
 - captions: what is said has no citation marks, no symbols the voice cannot read, and no sentence longer than about
-  20 words.
+  20 words;
+- theorem: a «theorem» badge needs a published proof behind its source (a DOI, a journal's article, or a proof flag in
+  the source's metadata); otherwise it becomes «literature»;
+- preprint: a scene whose sources are all preprints, said as a fact, is said as one study's view («Secondo uno
+  studio, …»);
+- sources: the independent works behind the scenes (the chunks of one paper are one work, by DOI, arXiv id or title);
+  fewer than two, and no encyclopedia article among them, and the video is not made, the reason said;
+- title: when the answer rejects the topic's premise, or the scenes say under a fifth of the title's words, the title
+  becomes the video's opening line.

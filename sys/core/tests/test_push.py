@@ -109,6 +109,8 @@ def test_the_chat_says_what_the_owner_chose_and_never_twice(cfg):
 
 def test_a_told_event_lands_in_the_chats_feed(cfg, monkeypatch):
     from datetime import datetime, timedelta, timezone
+    from aurora import sys_config
+    monkeypatch.setattr(sys_config, "get", lambda *a, **k: cfg)   # C1008: api.core reads the config at import (C683)
     from aurora.api import core, knowledge
     monkeypatch.setattr(core, "cfg", cfg)
     monkeypatch.setattr(knowledge, "cfg", cfg)

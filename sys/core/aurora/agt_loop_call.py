@@ -5,6 +5,7 @@ the desktop, compute and proofs), then a plugin's through its gate and the owner
 — a part of the Agent (agt_loop) kept apart: no monoliths (the module size rule)."""
 from __future__ import annotations
 
+import json
 import re
 
 from . import (agt_asked, agt_phone, agt_tools, desk_catalog, desk_run, kno_compute, kno_prove, prj_discover, prj_longrun,
@@ -12,6 +13,8 @@ from . import (agt_asked, agt_phone, agt_tools, desk_catalog, desk_run, kno_comp
 from . import agt_loop as L  # its own names read at the call
 from .agt_loop_report import SEP
 from .sys_approvals import needs_owner
+
+LATE_CHARS = 6000   # C1004: an approved call's result given back late, at most this much
 
 
 # ---- her own tools (the plugins' are listed by the host) ---------------------------------------------------
@@ -61,6 +64,37 @@ class AgentCalls:
     """Mixed into agt_loop.Agent: uses its cfg, host, approvals, notify, ledger and the rest of its state."""
 
     def _call(self, name: str, args: dict, index: dict, emit, run_id: str) -> str:
+        out = self._call_inner(name, args, index, emit, run_id)
+        late = self._late_results(emit)                      # C1004: what the owner approved meanwhile
+        return f"{late}\n\n{out}" if late else out
+
+    def _late_results(self, emit) -> str:
+        """C1004: a call that waited for the owner, approved and run while this run went on: its result given back to
+        the agent with the next tool's answer (once), instead of being lost. Rejected or failed: said too."""
+        waiting = getattr(self, "_held_ids", None)
+        if not waiting:
+            return ""
+        parts = []
+        for rid in list(waiting):
+            item = self.approvals.get(rid)
+            st = (item or {}).get("status")
+            if st in (None, "pending"):
+                if item is None:
+                    waiting.remove(rid)
+                continue
+            waiting.remove(rid)
+            res = item.get("result")
+            if st == "executed":
+                text = res.get("text") if isinstance(res, dict) and "text" in res else res
+                text = text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, default=str)
+                parts.append(f"RESULT OF REQUEST {rid} ({item.get('title', '')}), approved by the owner and run:\n"
+                             f"{text[:LATE_CHARS]}")
+            else:
+                parts.append(f"REQUEST {rid} ({item.get('title', '')}): {st} — no result.")
+            emit("approval.late", {"id": rid, "status": st})
+        return "\n\n".join(parts)
+
+    def _call_inner(self, name: str, args: dict, index: dict, emit, run_id: str) -> str:
         if self.loop_tools is not None and name not in index and name not in self.loop_tools | {"finish", "more_tools"}:
             return f"ERROR: {name} is not one of this agent's tools"     # a built-in it was never offered (audit)
         from . import sys_anon                               # 🕶️ the anonymous chat: she only reads
@@ -238,7 +272,11 @@ class AgentCalls:
             emit("approval.request", {"id": req["id"], "kind": "tool_call", "title": req["title"]})
             self.notify("approval.pending", {"id": req["id"], "kind": "tool_call", "title": req["title"]})
             self.pending.append(req["title"])
-            return f"WAITING: {effect} action, the owner decides (request {req['id']}). Go on without its result."
+            if not hasattr(self, "_held_ids"):
+                self._held_ids = []
+            self._held_ids.append(req["id"])                  # C1004: its result comes back if approved meanwhile
+            return (f"WAITING: {effect} action, the owner decides (request {req['id']}). Go on without its result; "
+                    "if the owner approves it while you work, its result comes with a later tool's answer.")
         purpose = args.pop("_purpose", "") if effect == "external" else ""
         from . import plg_shadow                             # the plugin's own small cache: read tools it declares
         keep = plg_shadow.ttl(self.host.get(plugin).manifest, tool, effect) if self.cfg["AURORA_PLUGIN_SHADOW"] else 0

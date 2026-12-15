@@ -71,41 +71,6 @@ def keyset(text: str) -> set:
     return out
 
 
-_FUNC = {"o", "oppure", "e", "per", "poi", "quindi", "se", "nel", "nella", "dal", "dalla", "del", "della", "premi",
-         "premere", "oppure", "dove", "che", "con", "in", "a"}
-
-
-def _bounded(want: str, st: str) -> bool:
-    """`want` inside the step `st`, ending there: not «Copia» inside «Copia input a › Nessuna», not «Salva sessione»
-    for «Salva sessione come» (what follows is a word like «o», «per», or keys)."""
-    j = st.find(want)
-    if j < 0 or (j and st[j - 1] != " "):
-        return False
-    after = st[j + len(want):].strip()
-    return not after or after.split()[0] in _FUNC or bool(keyset(after))
-
-
-def _step_hit(want: str, leaf: str, steps: list, title_stems: set, own: bool, dialog: bool = False,
-              title: str = "") -> bool:
-    """The item is a step of the task — its path, or (same program) its own name as the whole step or, when it is long,
-    inside one — and the task ends there (no further step but keys) or is named like it (two words in common: the
-    later steps are the item's dialog). Not a task that only passes through the item: an item that opens a dialog
-    («Configura KSudoku…») joins only a task named with one of its words."""
-    lw = leaf.split()
-    if dialog and not _stems(leaf) & title_stems:
-        return False
-    if own and len(lw) >= 2 and leaf == title:                # the task is named as the item («Espandi abbreviazione»)
-        return True
-    for i, st in enumerate(steps):
-        found = _bounded(want, st) or (own and len(lw) >= 2 and st == leaf) or (own and len(lw) >= 3 and
-                                                                                 _bounded(leaf, st))
-        if not found:
-            continue
-        if all(keyset(x) for x in steps[i + 1:]) or len(_stems(leaf) & title_stems) >= 2:
-            return True
-    return False
-
-
 def _stems(text: str) -> set:
     return {w[:5] for w in re.findall(r"\w+", text.lower()) if len(w) >= 4}
 
@@ -180,9 +145,53 @@ def _task_keys(g: dict) -> set:
     return set().union(*[keyset(h) for h in g["how"]] or [set()])
 
 
+_CUT = re.compile(r"[«»\"“”›|:;,()]")
+
+
+def _ends(want: str, st: str) -> bool:
+    """`want` inside the step, nothing after it but keys («File › Salva o Ctrl+S»): not «Copia» in «Copia nella vista
+    divisa inattiva» (C860, 16 Dec)."""
+    j = st.find(want)
+    if j < 0 or (j and st[j - 1] != " "):
+        return False
+    after = st[j + len(want):].split()
+    return not after or bool(keyset(" ".join(after))) or (after[0] in ("o", "oppure", "or")
+                                                           and bool(keyset(" ".join(after[1:]))))
+
+
+def _label(leaf: str, raw: str) -> bool:
+    """The item's name is a whole label of the step — quoted, between two ›, or the whole step — not a piece of a
+    longer one («Ritorno a capo dinamico» is not «Ignora i limiti delle parole per il ritorno a capo dinamico»)."""
+    return _plain(raw) == leaf or any(_plain(x) == leaf for x in _CUT.split(str(raw)))
+
+
+def _path_hit(e: dict, g: dict, steps: list, own: bool) -> bool:
+    """C860 by identity (owner, 16 Dec: «C860 ok»): the item's whole path in a step (or across a step and the next),
+    the task ending there and passing through no other menu item unless it is only a list of items (Emmet's «Aumenta
+    numero di 1 | di 10»); or, in its own program, its name of three words or more as a whole label of a step. An
+    item opening a dialog («Configura…») joins only a task named with one of its words (part C's rule, kept)."""
+    how, want, leaf = g["how"], e["want"], _plain(e["it"]["path"][-1])
+    if e["it"]["path"][-1].rstrip().endswith(("…", "...")) and not _stems(leaf) & g["_tstems"]:
+        return False                                  # a dialog joins only a task named with one of its words
+    listed = all("›" in h or keyset(h) for h in how)
+    for i, st in enumerate(steps):
+        if listed or not any("›" in h for j, h in enumerate(how) if j != i):
+            if _ends(want, st) and all(keyset(x) for x in steps[i + 1:]):
+                return True
+            if "›" in how[i] and i + 1 < len(steps) and _ends(want, st + " " + steps[i + 1]) and \
+                    all(keyset(x) for x in steps[i + 2:]):
+                return True
+        if own and len(_stems(leaf)) >= 3 and _label(leaf, how[i]) and (
+                all(keyset(x) for x in steps[i + 1:]) or len(_stems(leaf) & g["_tstems"]) >= 2):
+            return True
+    return False
+
+
 def _lexical(groups: dict, entries: list) -> None:
-    """kno_menus' rules of part C (C859): the item's path in a task's steps, or the same keys and a word in common;
-    then C860's keys' conflict: an item with keys never joins a task whose keys are other ones."""
+    """Which manual actions an item is (C860, 16 Dec — merge only on identity, a duplicate is better than a wrong
+    merge): its path or its exact name in the task's steps (_path_hit); else its very shortcut — a real one, not
+    Qt's mnemonic — on a one-shortcut entry of its program with two words in common, or all of the item's; never a
+    task whose keys are other ones (_conflict). Measured on fresh samples of 40: 0 wrong (M467)."""
     by_path, by_keys = [], {}
     for g in groups.values():
         fams = {_family(p) for p in g["programs"]}
@@ -190,20 +199,18 @@ def _lexical(groups: dict, entries: list) -> None:
         g.setdefault("_stems", _stems(g["title"] + " " + " ".join(g["how"])))
         g.setdefault("_tstems", _stems(g["title"]))
         g.setdefault("_title", _plain(g["title"]))
-        if len(g["how"]) == 1:
-            for k in keyset(g["how"][0]):
-                by_keys.setdefault(k, []).append((g, fams))
+        if len(g["how"]) == 1 and keyset(g["how"][0]):
+            by_keys.setdefault(frozenset(keyset(g["how"][0])), []).append((g, fams))
     for e in entries:
-        it, fam, want, keys = e["it"], e["fam"], e["want"], e["keys"]
+        it, fam, keys = e["it"], e["fam"], e["keys"]
         hits = []
         if len(it["path"]) >= 2:
-            leaf = _plain(it["path"][-1])
             hits = [g for g, fams, steps in by_path if (fam in fams or COMMON in fams)
-                    and _step_hit(want, leaf, steps, g["_tstems"], fam in fams,
-                                  it["path"][-1].rstrip().endswith(("…", "...")), g["_title"])]
-        if not hits and keys:
-            ks, words = keyset(keys), _stems(e["pt"])
-            hits = [g for k in ks for g, fams in by_keys.get(k, []) if fam in fams and words & g["_stems"]]
+                    and _path_hit(e, g, steps, fam in fams)]
+        if not hits and keys and not _MNEMONIC.match(keys.strip()):
+            words = _stems(it["path"][-1])
+            hits = [g for g, fams in by_keys.get(frozenset(keyset(keys)), []) if fam in fams and words
+                    and (len(words & g["_tstems"]) >= 2 or words <= g["_tstems"])]
         ik = keyset(keys)
         e["hits"] = [g for g in {id(g): g for g in hits}.values() if not _conflict(ik, _task_keys(g))]
 
@@ -263,7 +270,7 @@ def attach(groups: dict, menus: list[dict], meaning=None) -> dict:
         part = [e for e in entries if (e["src"] == "menu") == phase]
         if not phase:
             for e in part:
-                same = by_leaf.get((e["program"], e["leaf"]))
+                same = by_leaf.get((e["program"], e["leaf"])) if e["src"] != "impostazioni" else None   # C860
                 if same and not _conflict(keyset(e["keys"]), set().union(*[_task_keys(g) for g in same])):
                     e["same"] = same
             if any(e.get("same") for e in part):

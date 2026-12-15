@@ -19,6 +19,7 @@
 #            --with-fem (finite elements: FEniCSx, about 2.1 GB; asked otherwise, default no)
 #            --with-evidentia (the document investigator add-on: its wheels, about 300 MB; asked otherwise, default no)
 #            --with-print3d (3D printing: the slicer system-wide for the services, its bundle 173 MB plus its runtime)
+#            --with-blender (3D scenes in the videos: Blender 5.3 in sys/runtime/blender, about 1.3 GB; asked otherwise, default no)
 #
 # Steps: system check → packages → NVIDIA (driver present, CUDA toolkit 13) or cloud → your answers → venv → cloud
 # key and model checked → hardware profile → .env → models from Hugging Face → llama.cpp for your GPUs (not in the
@@ -28,7 +29,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
-YES=0; SERVICES=1; OPTIONAL=1; RESET_VENV=0; BUILD=1; VIDEO=0; LEAN=0; FEM=0; EVD=0; P3D=0
+YES=0; SERVICES=1; OPTIONAL=1; RESET_VENV=0; BUILD=1; VIDEO=0; LEAN=0; FEM=0; EVD=0; P3D=0; B3D=0
 for a in "$@"; do
   case "$a" in
     --yes|-y) YES=1 ;;
@@ -39,9 +40,10 @@ for a in "$@"; do
     --with-fem) FEM=1 ;;
     --with-evidentia) EVD=1 ;;
     --with-print3d) P3D=1 ;;
+    --with-blender) B3D=1 ;;
     --reset-venv) RESET_VENV=1 ;;
     --skip-build) BUILD=0 ;;
-    -h|--help) sed -n '4,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option $a"; exit 2 ;;
   esac
 done
@@ -459,6 +461,12 @@ if [ "$FEM" = 1 ] || [ -x sys/runtime/fenicsx/env/bin/python ] || yesno "$(t 'El
   if out="$(bash sys/core/script/sys_fem_install.sh 2>&1)"; then ok "$(t 'elementi finiti' 'finite elements'): $(echo "$out" | tail -1)"
   else warn "$(t 'elementi finiti non installati (si aggiungono dopo con' 'finite elements not installed (add them later with') bash sys/core/script/sys_fem_install.sh): $(echo "$out" | tail -1)"; fi
 else ok "$(t 'elementi finiti: no (si aggiungono dopo con' 'finite elements: no (add them later with') bash sys/core/script/sys_fem_install.sh)"; fi
+# 3D scenes in the videos (N184 step 3): Blender in sys/runtime/blender, the official tarball checked by SHA-256;
+# optional, about 1.3 GB; without it the videos keep the flat animation; already there (an update) it is only checked
+if [ "$B3D" = 1 ] || [ -x sys/runtime/blender/blender ] || yesno "$(t 'Scene 3D nei video con Blender (+1,3 GB, rete)?' '3D scenes in the videos with Blender (+1.3 GB, network)?')" n B3D; then
+  if out="$(bash sys/core/script/sys_blender_install.sh 2>&1)"; then ok "$(t 'scene 3D' '3D scenes'): $(echo "$out" | tail -1)"
+  else warn "$(t 'scene 3D non installate (si aggiungono dopo con' '3D scenes not installed (add them later with') bash sys/core/script/sys_blender_install.sh): $(echo "$out" | tail -1)"; fi
+else ok "$(t 'scene 3D: no (si aggiungono dopo con' '3D scenes: no (add them later with') bash sys/core/script/sys_blender_install.sh)"; fi
 # the projects' AI referee (N142) runs on the Claude CLI: optional, a phase without it says «referee skipped»
 if command -v claude >/dev/null; then ok "$(t 'revisore AI dei progetti: Claude CLI trovato' 'projects'"'"' AI referee: Claude CLI found')"
 else warn "$(t 'revisore AI dei progetti: Claude CLI assente, il revisore automatico viene saltato (facoltativo)' 'projects'"'"' AI referee: no Claude CLI, the automatic referee is skipped (optional)')"; fi

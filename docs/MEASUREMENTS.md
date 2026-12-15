@@ -7905,3 +7905,208 @@ AURORA_ENV_FILE=/nonexistent. Whole suite with AURORA_ENV_FILE=/nonexistent: exi
 failed (counted from the progress marks: the run prints no summary line, as it did before this change). Not measured:
 whether the local model fills source/badge/beat in a real video, how many scenes the checklist cuts there (below 3
 scenes the video fails as «script too short»), the badges on captions and posts, voice–caption sync and music in code.
+
+## M462 — N154: the frozen week's verdict, from the news to the papers (13 December 2026)
+Predictions frozen 29 Nov (docs/local/N154_fase2_predizioni.md, its sha256 checked: equal). The week: 29 Nov – 5 Dec,
+from the first day with the signed code and the harvester on (its first `page …` line); read from the harvester's log
+(the batch states are not kept after a batch: «done» is the count in each batch's end line).
+
+| Count | Value |
+|---|---|
+| batches from the readings | 17, all finished |
+| news pages queued / read / not read | 87 / 62 / 25 (24 HTTP errors from the sites, 1 refused) |
+| read pages naming at least one paper | 38 |
+| papers named (arXiv + DOI) | 44 (6 + 38) |
+| papers imported (state done) | 17 (14 with an import line, 3 already in the vault) |
+
+| Prediction | Measured | Verdict |
+|---|---|---|
+| P1 pages naming a paper, 25–60 % | 38 of 87 queued = 44 % (of the 62 read: 61 %) | ✅ |
+| P2 papers imported, 10–40 % | 17 of 44 = 39 % | ✅ (at the upper edge) |
+| P3 at most 2 of 10 imports not the news's study | all 14 checked, title against the page's address: 3 are not the study — an older paper cited beside the study (2 arXiv ids on one page, both taken), an unrelated arXiv paper on a page about another subject, a 2013 review on a page about a new study; the first 10 by time: 0 | ❌ (3 of 14, over 2 in 10) |
+| P4 pages of this machine or the LAN opened: 0 | 0; the one refusal was an image on a public CDN | ✅ |
+| P5 no reading's batch taken with the harvest off or the disk under its cap | 0; neither state happened in the week (no line of either) | ✅, not exercised |
+
+Verdict: 4 of 5. The miss is P3's: when a page names two papers, the second is often a reference (MAX_FROM_PAGE = 2),
+and a page's first DOI in the text, without citation meta tags, can be a reference too. Not acted on here.
+The paper behind the test video of 12 Dec (C1001) did not come through N154: its source is the v1 import
+(«legacy:arxiv_…»), and its title is in no harvester log. Not measured: the week after (only this week was frozen);
+P3 against the pages' own titles (the addresses' words were used); why 23 of the 45 pages of one news site (and 1
+of another) answered with an HTTP error (the code is not logged); what the 3 imports already in the vault were.
+
+## M463 — C1001/C1000: what stands behind a science video, on the 129 videos made (13 December 2026)
+The test video of 12 Dec rested on one arXiv paper of the v1 import (four chunks cited as [1], [2], [5], [6]), had four
+«theorem» badges, and a title whose premise the answer called wrong. Three deterministic checks in
+kno_story_lesson.review and title_for, and a reliability signal from the vault's metadata (no network call), replayed
+on every script.json in the pictures' stories folder (129). The vault cannot be read from my account: the origin of a
+source imported as «doc:…» was matched by title against the harvester's logs (an arXiv id, a Europe PMC id or a
+Wikipedia title); the live code reads it from the vault.
+
+| Check | The test video | The 128 before it |
+|---|---|---|
+| sources: at least 2 independent works, or an encyclopedia article | stopped: 1 work | 7 stopped (13 rest on one work; 6 of them on one encyclopedia article, which passes) |
+| theorem: a DOI, a journal or a proof flag behind it | 4 of 4 «theorem» → «literature» | none had badges (made before M461) |
+| preprint: a scene on one preprint said as one study's view | 6 of 6 scenes framed | not measurable: no per-scene sources before M461 |
+| title: premise rejected, or under 0.2 of the title's words in the scenes | retitled from its opening line | 13 retitled, all for a rejected premise; 0 for the words |
+| at publishing (recheck): a video already ready | held for Approvals: 1 work, theorem badges, premise | — |
+
+The title's threshold, its ceiling first (law 2): the share of the title's words (stems of four letters or more, without
+function words) that the scenes say runs 0.25–1.00 on the 129 videos, median 0.75; tonight's mismatch scores 0.60, so
+the words alone could catch it only above 0.60, which flags 43 of 129 (the lowest are a plural or a name declined
+differently, not mismatches). MIN_OVERLAP = 0.2 flags none; tonight's case is caught by the answer itself rejecting the
+premise (14 of 129 answers do: «La premessa è errata…», «…non è supportata»). Of the 14 new titles, 3 speak of «i
+testi» (the opening scene's words): honest, not elegant.
+
+Reliability of the sources cited by the 129 videos (entries, a paper's chunks counted each): preprint 294,
+encyclopedia 133, unknown 93, journal 6. The vault keeps no DOI and no journal for an arXiv paper, so a paper published
+later still reads «preprint»; Europe PMC's articles read «journal» though their DOI is not kept either. The planner's
+prompt: 14 rules, 1,816 characters (room 2,600); the fields +166 characters; the sources' list up to 1,500 characters
+in the request. The routine's message now says what happens to a video (published by the publish routine by itself
+when its checks pass, else asked in Approvals; where it is) and its notification, story.made, opens Social.
+
+Tests: tests/test_story_lesson.py (+10: the test video's shape stopped, its badges, its framing, its title; reliability
+and proof; two works and an arXiv DOI as its paper; enrich; the planner's list; the recheck; make() stopping before a
+picture) and tests/test_story_auto.py (+3: the message after a video, story.made opens Social, a one-paper ready video
+held in Approvals). Whole suite (`pytest -q tests --ignore=tests/test_models_gpu.py`), exit 0 both times, counted
+from the progress marks: 3,796 passed, 25 skipped, 0 failed (before the last test was added); with
+AURORA_ENV_FILE=/nonexistent 3,797 passed, 25 skipped, 0 failed. doc_times --check and doc_callmap --check clean.
+Not measured: a real night's video with these checks (the API is not restarted: the owner signs first); the tokens of
+the longer prompt; how often a real topic now finds two works (the routine tries the next topic when one fails); how a
+viewer reads «Secondo uno studio» on every scene of a one-preprint passage.
+
+## M464 — N184 step 2: animated scenes from the sources, the badge on screen, the end card (13 December 2026)
+`kno_story_anim.py` turns each scene into a silent clip drawn on the CPU (Pillow + numpy piped to ffmpeg's libx264, no
+new package, no GPU) and `kno_story.make` lays the voice over it (AURORA_STORY_ANIMATE, recommended on). The kind comes
+from what the scene's source states — the answer's sentences citing the scene's [n], the closest statement first
+(overlap ≥ 0.35) —: «figures» (the numbers as the source writes them, with unit and the source's own words; first
+version counted up to the value, dropped after its frames showed values the source never wrote, e.g. «10,9 %» on the
+way to 30,1 %), «equation» (a relation written there), «terms» (only when the planner names them and the scene or the
+source holds them), else «kenburns» (her picture, one of four slow moves). The planner's proposal («anim», +310
+characters in the scene prompt) stands only when its content is in the source; one number not there drops it whole.
+
+| Measure | Value |
+|---|---|
+| test video (a stored story re-cut, its voice track reused: no TTS, no routine, nothing published) | 46.9 s, 1080×1920, 30 fps: intro, 4 scenes, outro, end card (4 works) |
+| kinds on its 4 scenes | 1 figures (30,1 %, 0,5, 99,3 %), 3 kenburns («nothing computable in the source») |
+| CPU per scene (render) | 5.5–6.6 s for 6.8–8.7 s of scene: 0.77 s per second; with the voice laid over 6.0–7.4 s |
+| the old zoom (ffmpeg zoompan), same 8.5 s scene | 0.96 s: the animation costs ~7× more, ~25–40 s more per video |
+| end card | 0.7 s for 5 s |
+| replay on the 131 stored scripts, scenes with their own sources (3 videos since M461, 16 scenes) | 2 figures, 14 kenburns |
+| upper bound: every scene given all the answer's sources (131 videos, 778 scenes) | 97 figures, 7 equations, 674 kenburns; 69 videos with at least one computed scene |
+
+tests/test_story_anim.py (13) with test_story, test_story_lesson and test_story_auto: 53 passed. Whole suite, counted
+from the progress marks, with the installation's .env and with AURORA_ENV_FILE=/nonexistent alike: 3,809 passed, 25
+skipped, 1 failed — test_real_env_file_is_in_sync_with_the_schema, because the installation's .env does not hold the
+new AURORA_STORY_ANIMATE yet (the .env is not mine to edit; the update path, add_missing, C139, or the Settings page
+adds it; the published mirror has no .env and skips this test). .env.example regenerated from the schema
+(sys_env_sync.py --example). doc_times --check and doc_callmap --check clean. Not measured: a real night's video
+through make() (the API is not restarted: the owner signs first; the live voice was not called, its cache is runtime
+state); whether the local model fills «anim» and how often its proposals fall; the captions of a long sentence against
+the overlays on other videos (frames checked on this one only); speech-to-text and loudness of the re-cut video;
+equation and terms scenes in a real video (rendered in tests and on sample frames only).
+
+## M465 — N184 step 3: 3D scenes by Blender, from the same validated plan (13 December 2026)
+`kno_story_3d.py` hands the plan step 2 already validated (kno_story_anim.choose: every number, relation, term and now
+step is in the source; nothing else) to Blender 5.3.0 (sys/runtime/blender, an optional runtime: a copy of the build
+already on this machine, 1.3 GB, nothing downloaded) running `script/story_3d_scene.py`: emission-only materials, Cycles
+on the CPU, 8 of the 16 threads, 540×960, 8 samples, no denoiser, PNG frames → a soft glow, scaled to 1080×1920, the
+step 2 badge and source line → ffmpeg. Kinds: figures (each number arrives in front, the earlier ones recede, dimmer),
+equation (revealed by a moving edge), terms, steps (new: boxes joined by beams, lit in turn when the voice says them;
+validated all-or-none, also drawn flat by step 2), picture in place of Ken Burns (her painting as a relief from its own
+brightness, dust in front, a light sweep, the camera moving: parallax). Content kept between the badge and ~45 % of
+the height: the captions of a long sentence start there (first cut had the third figure and the third step under
+them, frames checked).
+
+| Measure | Value |
+|---|---|
+| per frame, figures scene, 540×960, 8 threads | 16 samples + OIDN denoiser ~1.05 s (the denoiser ~0.9 s of it); 8 samples, no denoiser ~0.22 s; 1 sample 0.09 s |
+| test video (same story and voice as M464, re-cut; no TTS, no routine, nothing published) | 46.9 s, 1080×1920, 30 fps: intro, 4 scenes in 3D, outro, end card |
+| kinds on its 4 scenes | picture (8.5 s), steps (8.7 s; ONE proposal written by hand in place of the planner — the stored story predates the hint — and passed by choose()), figures (6.8 s: 30,1 %, 0,5, 99,3 %), picture (7.9 s) |
+| CPU per scene, whole (Blender + glow + encode) | 74.2 s, 91.6 s, 49.1 s, 64.8 s; Blender alone 63.5, 81.7, 41.5, 56.0 s |
+| per second of scene | 8.8 s (step 2: 0.77 s, ~11× less); 279.8 s for 31.8 s of scenes; the whole re-cut 293 s |
+| machine meanwhile | load average 3.6 → 9.8 (other work on the 16 threads); GPUs untouched (CUDA_VISIBLE_DEVICES empty) |
+| a full ~50 s video, estimate | ~35 s of scenes × 8.8 ≈ 5 min of CPU more than step 2 |
+
+tests/test_story_3d.py (14, five of them a real Blender on 3 frames each, skipped without sys/runtime/blender) with
+test_story_anim, test_story, test_story_lesson and test_story_auto: 67 passed. Whole suite, counted from the progress marks, with the installation's .env and with AURORA_ENV_FILE=/nonexistent alike: 3,824 passed, 25 skipped, 0 failed. sys_blender_install.sh on a scratch tree: the local tarball checked and unpacked in 6.6 s, its version answered; a wrong file refused («SHA-256 diverso»), nothing unpacked. .env.example regenerated (sys_env_sync.py --example); doc_times --check and doc_callmap --check clean. Not measured: the download branch of the installer (no download made); the GPU path (two GPUs at
+0 % but 14.8 and 13.1 GB of 16.3 held by the reasoner and the encoders: 1.5 and 3.1 GB free, the second shared with the
+live re-ranker; not risked); Blender run as the account «aurora» (no sudo here: only the permissions checked — every
+file other-readable, every folder other-executable, /home ACL aurora:--x); a real night's video through make() (the API
+is not restarted: the owner signs first); how often the local model proposes «steps» and how often they fall; whether
+the picture kind's motion reads as 3D to the owner (it is slow and subtle: relief, dust, light sweep); speech-to-text and
+loudness of the re-cut.
+
+## M466 — N184 step 3b: Aurora asleep for a video's 3D scenes, woken after; a question meanwhile waits (13 December 2026)
+`kno_story_sleep.py` (AURORA_STORY_3D «sleep»): once the pictures, every voice and the music's mood are ready, the
+scenes go to Blender together; the admin's video puts Aurora to sleep through sys_sleep (by «video (N184)», «doing»
+and a cap), renders on the freed GPU under the GPU lock (asleep_ok) within 20 minutes, and wakes her in a `finally`.
+Measured on this machine with the official API (POST /v1/aurora/sleep and /wake, the owner's permission of 13 Dec), the
+scenes rendered by a standalone re-cut in the scratchpad (the step 3 re-cut of M465, same story, same plans; the live
+API runs the signed code, so make() itself did not run): nvidia-smi first, no GPU job holding the lock.
+
+| Measure | Value |
+|---|---|
+| sleep: POST to «asleep» | 3.8 s; aurora-llm and aurora-models stopped, no error; freed 14,776 and 13,137 MiB (both GPUs at 2 MiB) |
+| GPU render, 4 scenes on GPU 0 | Cycles OptiX (the device read back from the scene, «DEVICE OPTIX»), 1080×1920, 32 samples |
+| Blender per scene, GPU (8.5 / 8.7 / 6.8 / 7.9 s of scene) | 95.5, 101.2, 54.6, 67.8 s; whole with glow and encode 123.7, 122.0, 69.9, 85.5 s |
+| the same scenes on the CPU (M465: 540×960, 8 samples) | Blender 63.5, 81.7, 41.5, 56.0 s; whole 74.2, 91.6, 49.1, 64.8 s |
+| per second of scene, whole | GPU profile 12.5 s; CPU profile 8.8 s: the GPU path draws 16× the pixels×samples but is ~1.4× slower end to end |
+| GPU use during the render (two samples by nvidia-smi) | 3 % and 0 %, 4–968 MiB: the time is not in the GPU's shading (per-frame overhead and the full-size glow on the CPU are the suspects; not split) |
+| asleep in all (sleep to wake call) | 435 s (the re-cut 416 s, with its intro, outro, end card and the final encode) |
+| wake: POST to awake, reasoner answering | 17.9 s (aurora-models then aurora-llm started, llama-server /health 200 at the same moment) |
+| after the wake | GET /v1/aurora/health 200; aurora-api, aurora-llm, aurora-models active; GPUs 14,672 and 11,195 MiB used |
+
+Verdict: the sleep and the wake work on the real GPUs (first real use of N183) and cost ~22 s; the GPU profile buys a
+sharper picture, not time, so «cpu» stays the recommended value and «sleep» is optional.
+
+C1003 and the steps layout: frame() on 9 invented cases (a connective dropped, names and acronyms kept). The «steps»
+chain lifted by CHAIN_LIFT = 1.0: 16 CPU renders (2–5 steps × the 4 camera moves, 2.5 s each, ~36.5 s of CPU each)
+with a 7-line caption burnt in: the last box ends at ~38–40 % of the height, the caption starts at ~46 %, in every
+frame looked at (end and middle); the 18 s frame of the GPU re-cut, same story: the third box above the caption.
+
+Tests: tests/test_story_sleep.py (14 functions, 16 cases: wake always — also after a Blender exception, a GPU timeout, a sleep broken half
+way; the cap; a refused sleep; a sleep not its own never woken; a user's video never sleeps; make() asks the reasoner
+nothing after the scenes), tests/test_busy.py (7: the busy line with its label and a time only when known, the question
+held and answered after the wake, kept when she stays asleep or the reasoner is silent, a queued question told),
+test_story_lesson (C1003). Whole suite, counted from the progress marks, with the installation's .env and with
+AURORA_ENV_FILE=/nonexistent alike: 3,846 passed, 25 skipped, 0 failed. Not measured: make() end to end with a real
+sleep (the API runs the signed code); a real chat question during a real video sleep; how the WebUI shows the waiting
+line («agent.say», a trace line); where the GPU profile's time goes (overhead vs glow, not split).
+
+
+## M467 — C860: menu items merged into the manuals' actions only by identity (16 December 2026)
+
+The owner chose it (16 Dec: «C860 ok» on «merge only by identity; a wrong merge is worse than a duplicate»). Data:
+the 29 manual cards as the API serves them (GET /v1/aurora/manuals/{program}) and part D's 20 bench cards
+(docs/local/N179_D_load/cards2: 3,470 items of menu bars, context menus, toolbars, settings); kno_menus.attach run
+on copies, nothing posted. Each sample: 40 merges drawn at random (a new seed each time, drawn after the rule it
+judges was fixed), each read by hand — the item, the manual task it joined, its steps. Before: part C/D's rule, 3/40
+wrong on each of three earlier samples (M415, M431).
+
+| Rule (each a step from the one above) | Merged items | Wrong in 40 | What was wrong |
+|---|---|---|---|
+| before (part D, by words) | 867 | (3/40 ×3, M415/M431) | — |
+| path ending the task, or the very same shortcut | 743 | 5 | manuals' stale keys (Kate's Ctrl+H, Ctrl+Shift+T), Qt's Alt+1, a settings option «same item» |
+| + shortcut needs a word in common, no mnemonic, settings out of «same item» | 707 | 1 | «Copia» joined «Copia nella vista divisa inattiva» |
+| + nothing but keys after the path | 706 | 2 | KPat Ctrl+Shift+N (the keys' conflict, lost in the prototype), «progetto successivo» ↔ «errore successivo» |
+| + two words in common (or all the item's), conflict back | 696 | 0 | — |
+| + an option's exact name of 3+ words as a whole label | 836 | 3 | a task only passing through «Incolla», «Tipo di file», «Modalità di visualizzazione» |
+| + no other menu item in the task, 3 content words | 809 | 1 | «Ritorno a capo dinamico» inside a longer option's name |
+| + the name a whole label («…», between ›) | 826 | 0 | — |
+| + a path split over two steps, a task listing only items | 829 | 0 | — |
+| **the code (+ part C's dialog rule back)** | **818** | **0** | one doubtful: the manual's task says «tridimensionali», its step names the «bidimensionali» option |
+
+The other side, duplicates: of the 85 items the rule before merged and this one does not, 30 read by hand (on the
+rule of row 7, 87 items): about 25 were right merges — now an item beside its manual action — and 4–5 were wrong
+(«Per numero di riga» joined to the bookmarks' order, «Fine riga» to the End key, «Tipo di file» to deleting one).
+So: wrong merges from about 7.5 % to 0 of 80 read on the last two samples (95 % upper bound ≈ 4 %), for about 70
+more near-duplicates among some 2,500 menu-only actions. Not measured: the search's answers on giro 8's questions
+with the new merge (only the merges were read); the judge.
+
+Live, the same day (the owner's yes): the 20 bench cards posted (docs/local/N179_D_load/load_after_restart.py — its
+check of /openapi.json, no longer served, replaced by asking the route itself); the API folds each card's lists of
+data, so 1,906 items, not the 3,470 of the copies above (KSystemLog's journal units: 63, not ~1,300): the actions'
+memory went from 4,619 to **5,639** — not the ~7,100 I had estimated from the unfolded copies (retracted). Three
+checks by hand: Kate's horizontal split (manual + menu, Ctrl+Shift+T), Dolphin's «Svuota il cestino» (its toolbar),
+Okular's «Evidenziatore giallo» (its annotations' toolbar) — each first among the hits. The merges read above came
+from the unfolded copies: their rate holds for the kinds of item read, the counts do not.

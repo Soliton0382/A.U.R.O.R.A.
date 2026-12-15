@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.96 — 2026-12-16
+
+1 publications since v0.3.95.
+
+- 2026-12-16 0.3.96: project size thresholds with approval (C915), menu items merged into manual actions only by identity (C860) and loaded into the actions memory, phone app no longer stuck on opening (C1006), fewer 'one moment' lines in calls (C1007), stronger voice tones, late approval results reach the agent (C1004), settings added to the .env by themselves (C1002), video lesson 3D scenes with Aurora asleep (N184)
+
 ## v0.3.95 — 2026-12-13
 
 3 publications since v0.3.92.

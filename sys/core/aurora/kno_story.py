@@ -10,7 +10,12 @@ seen little"; the budget: zero). Everything runs on this machine:
  5 the voice     Piper (mdl_tts), one clip per scene
  6 the montage   ffmpeg: a slow zoom on each picture for its words, Aurora's face to open and close, subtitles, the
                  visible label and the AI metadata (EU AI Act art. 50); under the voice, low, a piece of classical music
-                 chosen by the topic's mood (config/story_music.json: only free recordings, credited in the post)
+                 chosen by the topic's mood (config/story_music.json: only free recordings, credited in the post);
+                 N184 step 2 (AURORA_STORY_ANIMATE): each scene animated from what its source states, else her
+                 picture with a Ken Burns move (kno_story_anim), its badge on screen, an end card with the references;
+                 step 3 (AURORA_STORY_3D): the same validated plan rendered as a 3D scene by Blender (kno_story_3d),
+                 the flat drawing when Blender is off, missing or fails (the reason in script.json, «no_3d»);
+                 step 3b («sleep»): the admin's videos, Aurora asleep to render them on a GPU and woken after, always (kno_story_sleep; «sleep_3d» in script.json)
 The video and its post (the sources and the disclosure) are kept in the user's pictures folder, stories/. Publishing
 stays the owner's (kno_social).
 """
@@ -26,7 +31,7 @@ import time
 import wave
 from pathlib import Path
 
-from . import kno_story_lesson, sys_config, sys_disclosure, sys_log
+from . import kno_story_anim, kno_story_lesson, kno_story_sleep, sys_config, sys_disclosure, sys_log
 from .sys_lang import say as _t   # each sentence in the reader's language (C526)
 
 FACE = Path(__file__).resolve().parents[1] / "webui" / "assets" / "aurora_face.png"
@@ -64,14 +69,19 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
 
 
-def scenes(llm, answer: str) -> list[dict]:
-    """The scenes the model writes, cleaned: {"say", "image"} with both present."""
-    raw = _json_list(llm.complete(kno_story_lesson.plan_prompt(SYS_SCENES), f"ANSWER:\n{answer[:6000]}", 1800).answer)
+def scenes(llm, answer: str, sources: list[dict] | None = None) -> list[dict]:
+    """The scenes the model writes, cleaned: {"say", "image"} with both present. `sources` (enriched): what each one
+    is (journal, preprint…) goes after the answer, for the badges and the «uno studio sostiene» (C1001)."""
+    block = kno_story_lesson.sources_block(sources or [])
+    raw = _json_list(llm.complete(kno_story_lesson.plan_prompt(f"{SYS_SCENES}\n{kno_story_anim.HINT}"),
+                                  f"ANSWER:\n{answer[:6000]}"
+                                  + (f"\n\n{block[:1500]}" if block else ""), 1800).answer)
     out = []
     for s in raw:
         if isinstance(s, dict) and str(s.get("say", "")).strip() and str(s.get("image", "")).strip():
             say = re.sub(r"\s*\[\d+(?:[,\s]*\d+)*\]", "", str(s["say"])).strip()
-            out.append({"say": say, "image": str(s["image"]).strip(), **kno_story_lesson.fields(s, str(s["say"]))})
+            out.append({"say": say, "image": str(s["image"]).strip(), **kno_story_lesson.fields(s, str(s["say"])),
+                        **({"anim": s["anim"]} if isinstance(s.get("anim"), dict) else {})})   # N184: checked later
     return out[:7]
 
 
@@ -161,6 +171,27 @@ def _length(video: Path) -> float:
         return 0.0
 
 
+END_CARD_S = 5.0                              # the references on screen, after the goodbye
+
+
+def _animate(cfg) -> bool:
+    """N184 step 2: animated scenes, the badge on screen and the end card (AURORA_STORY_ANIMATE; on when undeclared)."""
+    try:
+        return bool(cfg["AURORA_STORY_ANIMATE"])
+    except (KeyError, TypeError):
+        return True
+
+
+def _silence(seconds: float, rate: int = 22050) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\0\0" * int(seconds * rate))
+    return buf.getvalue()
+
+
 def _clip_video(video: Path, wav: Path, seconds: float, out: Path) -> None:
     """One scene from a clip: brought to the montage's size and frame rate, held on its last frame if the words are
     longer, fading in and out, the voice over it."""
@@ -181,6 +212,9 @@ def subtitles(parts: list[tuple[str, float]]) -> str:
     """SRT: each scene's sentences shown in turn, their time shared by length."""
     out, t, n = [], 0.0, 1
     for say, seconds in parts:
+        if not say.strip():                           # a scene without words (the end card): its time passes
+            t += seconds
+            continue
         lines = _sentences(say) or [say]
         total = sum(len(s) for s in lines) or 1
         for s in lines:
@@ -218,9 +252,12 @@ def stories(cfg: sys_config.Config, n: int = 12) -> list[dict]:
     return out
 
 
-def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | None = None, accept=None) -> dict:
+def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | None = None, accept=None,
+         may_sleep: bool = False) -> dict:
     """The whole video for `topic`. Raises ValueError when the vault does not answer it (no video without sources),
-    or when `accept(answer)` says why not (the scheduled videos: public sources only) — before any picture is made."""
+    or when `accept(answer)` says why not (the scheduled videos: public sources only) — before any picture is made.
+    `may_sleep`: the admin's work (the routine, the admin's own request): with AURORA_STORY_3D «sleep» she may go to
+    sleep to render the 3D scenes on a GPU (kno_story_sleep), after every voice and the music's mood are ready."""
     from . import mdl_image, mdl_tts
     log = sys_log.get_logger("image")
     t0, took = time.time(), {}
@@ -231,25 +268,35 @@ def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | No
         raise ValueError(why)
     took["answer"] = round(time.time() - t0, 1)
     t = time.time()
-    items = scenes(pipeline.llm, ans.text)
+    sources = kno_story_lesson.enrich(getattr(pipeline, "reader", None), ans.sources)   # C1001: what each source is
+    items = scenes(pipeline.llm, ans.text, sources)
     items, cut = check(pipeline.llm, ans.text, items)
-    items, flags, unsourced = kno_story_lesson.review(items, ans.sources)   # N184: the lesson's checklist
+    items, flags, unsourced = kno_story_lesson.review(items, sources)       # N184: the lesson's checklist
     cut += unsourced
     if len(items) < 3:
         raise ValueError(f"copione troppo corto dopo il controllo ({len(items)} scene, {len(cut)} frasi tolte)")
+    if why := kno_story_lesson.stop_reason(flags):     # C1001: one study is not a video («fonti» in the routine's text)
+        works = next((f.get("works", 0) for f in flags if f.get("stop")), 0)
+        raise ValueError(_t(f"fonti insufficienti: {works} opera indipendente dietro il video (ne servono almeno "
+                            f"{kno_story_lesson.MIN_WORKS}, o una voce di enciclopedia)", f"not enough sources: {why}"))
+    title, retitled = kno_story_lesson.title_for(topic, ans.text, items)
+    if retitled:
+        flags.append(retitled)
     took["script"] = round(time.time() - t, 1)
     emit("story.script", {"scenes": len(items), "cut": cut, "lesson": flags})
     stamp = time.strftime("%Y%m%d-%H%M%S")
     folder = (out_root or cfg.path("AURORA_IMAGE_DIR") / "stories") / stamp
     folder.mkdir(parents=True, exist_ok=True)
     t = time.time()
-    painted = mdl_image.paint_many([it["image"] for it in items], folder, cfg, emit, size=PAINT_SIZE, title=topic[:80])
+    painted = mdl_image.paint_many([it["image"] for it in items], folder, cfg, emit, size=PAINT_SIZE, title=title[:80])
     took["pictures"] = round(time.time() - t, 1)
     t = time.time()
-    shots = ([(opening(cfg, "intro"), OPEN)] + [(f, it["say"]) for f, it in zip(painted["files"], items)]
-             + [(opening(cfg, "outro"), CLOSE)])
-    clips, parts = [], []
-    for n, (picture, say) in enumerate(shots, 1):
+    shots = ([(opening(cfg, "intro"), OPEN, None)] + [(f, it["say"], it) for f, it in zip(painted["files"], items)]
+             + [(opening(cfg, "outro"), CLOSE, None)])
+    animate, anim_s = _animate(cfg), 0.0
+    feel = mood(pipeline.llm, topic, ans.text)        # before the scenes: with «sleep» the reasoner is off meanwhile
+    clips, parts, scenes3d = [], [], []
+    for n, (picture, say, it) in enumerate(shots, 1):
         wav = mdl_tts.speak(cfg, say, "it", use="video")      # on the CPU: the GPU stays the answers' (C173)
         (folder / f"voice-{n}.wav").write_bytes(wav)
         seconds = _seconds(wav) + 0.6
@@ -257,10 +304,34 @@ def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | No
         if picture.suffix == ".mp4":                      # the animated hello or goodbye: the wave seen to its end
             seconds = max(seconds, min(_length(picture), 6.0))
             _clip_video(picture, folder / f"voice-{n}.wav", seconds, clip)
+        elif animate and it is not None:                  # N184: a scene computed from its source, or Ken Burns
+            plan = kno_story_anim.choose(it, ans.text, sources)
+            scenes3d.append((n, it, clip, {"plan": plan, "picture": picture, "seconds": seconds,
+                                           "out": folder / f"anim-{n}.mp4", "badge": it.get("badge", ""),
+                                           "line": kno_story_anim.source_line(it, sources), "say": it["say"], "seed": n}))
         else:
             _clip(picture, folder / f"voice-{n}.wav", seconds, clip)
         clips.append(clip)
         parts.append((say, seconds))
+    # step 3: the scenes in 3D, all together (step 3b: with «sleep», Aurora asleep meanwhile to free a GPU)
+    rendered, night = kno_story_sleep.render_all([j for *_, j in scenes3d], cfg, cfg.root, may_sleep, emit)
+    for (n, it, clip, j), (done, why3d) in zip(scenes3d, rendered):
+        if done is None:                                  # off, no Blender, or it failed: step 2 draws the scene
+            done = kno_story_anim.render(j["plan"], j["picture"], j["seconds"], j["out"], j["badge"], j["line"], seed=n)
+        it["anim"] = {**j["plan"], "shown": done["kind"], "render_s": done["render_s"], "engine": f"blender-{done['device'].lower()}"
+                      if "device" in done else "pillow", **({"no_3d": why3d} if why3d else {})}
+        _clip_video(j["out"], folder / f"voice-{n}.wav", j["seconds"], clip)
+        anim_s += done["render_s"]
+    if animate and (refs := kno_story_anim.references(sources)):   # the end card: every work behind the video
+        n = len(shots) + 1
+        (folder / f"voice-{n}.wav").write_bytes(_silence(END_CARD_S))
+        done = kno_story_anim.end_card(refs, END_CARD_S, folder / f"anim-{n}.mp4")
+        _clip_video(folder / f"anim-{n}.mp4", folder / f"voice-{n}.wav", END_CARD_S, folder / f"clip-{n}.mp4")
+        clips.append(folder / f"clip-{n}.mp4")
+        parts.append(("", END_CARD_S))
+        anim_s += done["render_s"]
+    if animate:
+        took["animation"] = round(anim_s, 1)
     took["voice_and_clips"] = round(time.time() - t, 1)
     t = time.time()
     (folder / "clips.txt").write_text("".join(f"file '{c.name}'\n" for c in clips), encoding="utf-8")
@@ -272,11 +343,10 @@ def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | No
     if on and cfg["AURORA_AI_IMAGE_LABEL"]:
         vf += (f",drawtext=fontfile={FONT}:text='Generato con IA · Aurora':x=w-tw-30:y=40:fontsize=30:"
                "fontcolor=white@0.85:box=1:boxcolor=black@0.35:boxborderw=10")
-    meta = ["-metadata", f"title={topic[:120]}", "-metadata", "encoder_tool=Aurora"]
+    meta = ["-metadata", f"title={title[:120]}", "-metadata", "encoder_tool=Aurora"]
     if on:
         meta += ["-metadata", f"comment={sys_disclosure._line(cfg, 'it')}", "-metadata", f"description={sys_disclosure.IPTC_AI}"]
     video = folder / f"aurora-{stamp}.mp4"            # a name of its own: the social plugins find a video by its name
-    feel = mood(pipeline.llm, topic, ans.text)
     music = pick_music(cfg, feel)
     length = sum(s for _, s in parts)
     if music:                                         # low under the voice, fading in and out; looped if short
@@ -288,20 +358,21 @@ def make(pipeline, cfg: sys_config.Config, topic: str, emit, out_root: Path | No
     _ff(["-i", str(folder / "joined.mp4"), *audio, *meta, "-c:v", "libx264", "-preset", "medium", "-crf", "21",
          "-movflags", "+faststart", str(video)])
     took["montage"] = round(time.time() - t, 1)
-    post = _post(topic, items, ans.sources, cfg, music[1] if music else None)
+    post = _post(title, items, sources, cfg, music[1] if music else None)
     (folder / "post.txt").write_text(post, encoding="utf-8")
-    (folder / "script.json").write_text(json.dumps({"topic": topic, "scenes": items, "cut": cut, "answer": ans.text,
-                                                    "sources": ans.sources, "lesson": flags, "seconds": took,
+    (folder / "script.json").write_text(json.dumps({"topic": topic, "title": title, "scenes": items, "cut": cut,
+                                                    "answer": ans.text, "sources": sources, "lesson": flags, "seconds": took,
+                                                    **({"sleep_3d": night} if night else {}),
                                                     "length_s": round(length, 1),
                                                     "music": music[1]["credit"] if music else None},
                                                    ensure_ascii=False, indent=1),
                                         encoding="utf-8")
-    for f in [*clips, folder / "joined.mp4", folder / "clips.txt", *folder.glob("voice-*.wav")]:
+    for f in [*clips, folder / "joined.mp4", folder / "clips.txt", *folder.glob("voice-*.wav"), *folder.glob("anim-*.mp4")]:
         f.unlink(missing_ok=True)                     # the parts: the video, its pictures, script and post stay
     out = {"video": str(video), "folder": str(folder), "post": post, "scenes": len(items), "cut": len(cut),
            "mood": feel, "music": music[1]["credit"] if music else None,
            "length_s": round(sum(s for _, s in parts), 1), "seconds": {**took, "total": round(time.time() - t0, 1)},
-           "pictures": {k: painted.get(k) for k in ("load_s", "paint_s", "swap")}}
+           "pictures": {k: painted.get(k) for k in ("load_s", "paint_s", "swap")}, **({"sleep_3d": night} if night else {})}
     log.info("story %s: %s", stamp, {k: v for k, v in out.items() if k != "post"})
     emit("story.done", {k: v for k, v in out.items() if k != "post"})
     return out

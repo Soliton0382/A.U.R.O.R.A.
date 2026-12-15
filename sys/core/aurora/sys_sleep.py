@@ -197,8 +197,11 @@ def check_start(cfg: sys_config.Config) -> None:
         raise SleepError(_say(f"la GPU sta lavorando ({job}): riprova alla fine", f"the GPU is working ({job}): try again when it ends"))
 
 
-def sleep(cfg: sys_config.Config, busy=lambda: 0, by: str = "", wait_s: float = SWAP_WAIT_S, step: float = 1.0) -> dict:
-    """Put her to sleep (see the module's text). `busy`: how many answers are open now (the API's runs)."""
+def sleep(cfg: sys_config.Config, busy=lambda: 0, by: str = "", wait_s: float = SWAP_WAIT_S, step: float = 1.0,
+          doing: str = "", until: float | None = None) -> dict:
+    """Put her to sleep (see the module's text). `busy`: how many answers are open now (the API's runs). `doing`: what
+    she sleeps for, said to a question meanwhile (sys_busy: generic words, no private detail); `until`: when she should
+    be awake again, only when known (a cap or a measured time)."""
     from . import sys_health
     log = sys_log.get_logger("sleep")
     if not _lock.acquire(blocking=False):
@@ -210,7 +213,7 @@ def sleep(cfg: sys_config.Config, busy=lambda: 0, by: str = "", wait_s: float = 
         units = gpu_units(cfg)
         before = _gpus()
         st = {"phase": "falling", "since": time.time(), "by": by, "units": units, "stopped": [], "errors": [],
-              "gpus_before": before}
+              "gpus_before": before, **({"doing": doing} if doing else {}), **({"until": until} if until else {})}
         _write(cfg, st)                                # from now: new questions told, new GPU jobs refused
         if not _wait(lambda: not sys_health.lock_holder(cfg) and not busy() and _slots_idle(cfg), wait_s, step):
             log.warning("going to sleep: answers or a GPU job still going after %d s, stopped anyway", wait_s)

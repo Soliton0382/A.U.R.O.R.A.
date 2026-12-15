@@ -67,6 +67,8 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "harvest.end": ("harvest", "harvester", {"it": "🌾 Giro dell'harvester finito", "en": "🌾 Harvester round finished"}),
     "routine.done": ("routine", "routines", {"it": "🔁 Routine di Aurora", "en": "🔁 Aurora's routine"}),
     "routine.failed": ("routine", "routines", {"it": "⚠️ Una routine non è riuscita", "en": "⚠️ A routine failed"}),
+    # C1000: a video made by the routine opens the Social page, where it is (not Routines)
+    "story.made": ("routine", "social", {"it": "🎬 Video pronto", "en": "🎬 Video ready"}),
     "weather.daily": ("weather", "routines", {"it": "☀️ Il meteo di oggi", "en": "☀️ Today's weather"}),
     "weather.alert": ("weather", "routines", {"it": "⛈️ Allerta meteo", "en": "⛈️ Weather alert"}),
     "forge.installed": ("plugin", "plugins", {"it": "🔨 Aurora si è costruita un plugin", "en": "🔨 Aurora built herself a plugin"}),
@@ -77,6 +79,7 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "tunnel.failed": ("plugin", "plugins", {"it": "🌐 Accesso Cloudflare: qualcosa non è riuscito", "en": "🌐 Cloudflare access: something failed"}),
     "plugin.ready": ("plugin", "routines", {"it": "🧩 Nuovo plugin pronto", "en": "🧩 New plugin ready"}),
     "project.progress": ("project", "projects", {"it": "🧪 Un progetto avanza: i test passano", "en": "🧪 A project moves on: the tests pass"}),
+    "project.size_warn": ("project", "projects", {"it": "📦 Un progetto sta crescendo molto", "en": "📦 A project is growing large"}),
     "project.update": ("project", "projects", {"it": "📁 Lavoro su un progetto concluso", "en": "📁 Work on a project done"}),
     "dj.done": ("creation", "dj", {"it": "🎧 Il tuo mix è pronto", "en": "🎧 Your mix is ready"}),
     "dj.failed": ("creation", "dj", {"it": "🎧 Il mix non è riuscito", "en": "🎧 The mix failed"}),

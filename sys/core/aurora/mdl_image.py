@@ -55,12 +55,13 @@ def free_gb(gpu: int) -> float:
 
 
 @contextlib.contextmanager
-def gpu_lock(cfg: sys_config.Config, wait_s: float, what: str):
+def gpu_lock(cfg: sys_config.Config, wait_s: float, what: str, asleep_ok: bool = False):
     """One GPU job at a time across processes (the API's edits and videos, the REM's dreams): a file lock in the
     status folder, waited for at most `wait_s` seconds. The holder writes what it is doing, for the error message.
-    While Aurora is asleep (N183: the GPUs lent to something else) every job is refused, with the reason."""
+    While Aurora is asleep (N183: the GPUs lent to something else) every job is refused, with the reason; `asleep_ok`:
+    the job that put her to sleep itself to have the GPU (N184 step 3b, kno_story_sleep), the only one let through."""
     from . import sys_sleep
-    if sys_sleep.asleep(cfg):
+    if sys_sleep.asleep(cfg) and not asleep_ok:
         raise sys_sleep.Asleep(cfg)
     f = cfg.path("AURORA_STATUS_DIR") / "gpu.lock"
     f.parent.mkdir(parents=True, exist_ok=True)

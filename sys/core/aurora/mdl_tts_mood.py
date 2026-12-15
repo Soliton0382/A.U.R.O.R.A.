@@ -33,11 +33,13 @@ from pathlib import Path
 import numpy as np
 
 # length ×, noise ×, rhythm noise ×, pause + s, pitch ×, volume ×  — at strength 1 (M436: the safe ranges)
+# C932, the owner's ear (16 Dec, A/B at 0 / 0.6 / 1.0): strength now 1.0; «allegro e serio leggermente di più,
+# prudente va bene così»; warm and calm, liked at 0.6, rescaled to sound at 1.0 as they did at 0.6
 PRESETS = {"neutral": (1.00, 1.00, 1.00, 0.00, 1.000, 1.00),
-           "calm": (1.06, 0.85, 0.85, 0.08, 0.985, 0.95),
-           "warm": (1.03, 1.10, 1.00, 0.04, 1.015, 1.00),
-           "cheerful": (0.93, 1.20, 1.15, 0.00, 1.025, 1.00),
-           "serious": (1.07, 0.85, 0.85, 0.10, 0.980, 1.00),
+           "calm": (1.036, 0.91, 0.91, 0.048, 0.991, 0.97),
+           "warm": (1.018, 1.06, 1.00, 0.024, 1.009, 1.00),
+           "cheerful": (0.90, 1.25, 1.20, 0.00, 1.035, 1.00),
+           "serious": (1.10, 0.82, 0.82, 0.12, 0.975, 1.00),
            "careful": (1.12, 0.80, 0.80, 0.15, 0.975, 1.00)}
 # the bounds (M436): Whisper's errors did not grow anywhere in 0.80–1.50 and in pitch 0.96–1.04, but its noise is ±3
 # points on 6 sentences, so a narrower range is kept; Piper's audio already peaks at full scale, so never louder

@@ -316,9 +316,21 @@ if __name__ == "__main__":
     from aurora.api.activity import watch_health      # a service down or the disk full becomes an alert
     app.router.add_event_handler("startup", lambda: threading.Thread(target=watch_health, name="watch-health",
                                                                       daemon=True).start())
+    from aurora import prj_size                       # C915: a project past yellow told, past red asked
+    app.router.add_event_handler("startup", lambda: threading.Thread(target=prj_size.watch, name="watch-sizes",
+                                                                      daemon=True).start())
     from aurora import sys_loopwatch                  # C990/C993: the loop late or the pool full, said with the stacks
     from aurora.api.routines import threads_photo
     app.router.add_event_handler("startup", lambda: sys_loopwatch.start(log, threads_photo))
+
+    def _warm_venv_hashes():                          # C1005: root's venv checked once here, not in the first health poll
+        try:                                          # (every «tick still running» since 13 Dec came within 15 min of a start)
+            from aurora import sys_health
+            sys_health.venv_line_cached(cfg)
+        except Exception:                             # noqa: BLE001 — a warm-up only: the health check says the rest
+            log.debug("venv warm-up failed", exc_info=True)
+    app.router.add_event_handler("startup", lambda: threading.Thread(target=_warm_venv_hashes, name="warm-venv",
+                                                                      daemon=True).start())
     from aurora.api.tunnel import at_start as tunnel_at_start   # the Cloudflare tunnel up again after a reboot
     app.router.add_event_handler("startup", lambda: threading.Timer(20, tunnel_at_start).start())
     from aurora.api.diet import watch_diet           # the meal of this minute, for each user with reminders on

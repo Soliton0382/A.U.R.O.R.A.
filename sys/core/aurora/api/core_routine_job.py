@@ -16,6 +16,7 @@ def _routine_job(r: dict):
         ok, text, files = True, "", []
         kept_out: list[str] = []                             # set by an agent's run that used a memory: false server
         reads = ""                                           # N154: what an agent's reading tools gave back
+        event = r.get("event", "routine.done")
         if r["kind"] == "story":                             # Aurora's videos on a schedule (kno_story_auto)
             from aurora import kno_story_auto
             try:
@@ -23,9 +24,16 @@ def _routine_job(r: dict):
                     text = kno_story_auto.publish(cfg, plugin_host(), emit, run_id, str(r.get("format") or ""), pipeline().llm)
                     ok = not text.startswith("Video «")
                 else:
-                    out = kno_story_auto.make(pipeline(), cfg, plugin_host(), emit)
+                    # N184 3b: she may sleep for the 3D scenes (AURORA_STORY_3D «sleep»); questions meanwhile wait
+                    out = kno_story_auto.make(pipeline(), cfg, plugin_host(), emit, may_sleep=True)
                     text = _t("🎬 Video pronto: ", "🎬 Video ready: ") + f"«{out['topic']}» ({out['length_s']:.0f} s, {out['video']})" + (
                         _t("\nScartati: ", "\nDiscarded: ") + " · ".join(out["tried"]) if out["tried"] else "")
+                    # C1000: what happens next, and a notification that opens the Social page where the video is
+                    text += "\n" + kno_story_auto.after_make(cfg, sys_routines.all_routines(cfg))
+                    if (out.get("sleep_3d") or {}).get("still_asleep"):     # never left asleep without a word
+                        text += "\n" + _t("⚠️ Non sono riuscita a svegliarmi dopo il video: svegliami da 📊 Stato → 😴 Nanna.",
+                                          "⚠️ I could not wake up after the video: wake me from 📊 Status → 😴 Sleep.")
+                    event = "story.made"
             except Exception as e:                       # noqa: BLE001 - a failed video is recorded and said
                 log.exception("routine %s (video) failed", r["id"])
                 ok, text = False, f"{type(e).__name__}: {str(e)[:300]}"
@@ -110,9 +118,9 @@ def _routine_job(r: dict):
         if not ok:                                           # a routine of the owner failed: diagnosed now
             react("routine", r.get("title", r["id"]), text, run_id)
         if notify:
-            note("routine", r.get("event", "routine.done") if ok else "routine.failed",
+            note("routine", event if ok else "routine.failed",
                  {"routine": r["id"], "title": routine.get("title", ""), "run_id": run_id,
-                  "text": (f"{routine.get('title', '')}: " if r.get("event", "routine.done") == "routine.done" else "") + text})
+                  "text": (f"{routine.get('title', '')}: " if event == "routine.done" else "") + text})
         return ans
     return job
 

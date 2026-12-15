@@ -860,3 +860,10 @@ free, the owner wakes her from the page). **Privacy:** while she sleeps the chat
 never moved to a cloud model in her place (the chat's answer pipeline is not run at all; another route whose role
 the owner had already given to a cloud provider keeps the provider he chose, and every local step raises the reason). What a person with the admin's session can do is what they could already do (switch the
 local reasoner off from 🧠 Modelli); the sleep is undone from the same page.
+
+N184 step 3b and N186 (13 Dec): **a second caller of the same sleep, no new route nor privilege.** With
+AURORA_STORY_3D «sleep» the admin's video (the scheduled routine, or the admin's own request; never a user's) calls
+sys_sleep in-process, signed «video (N184)», and wakes her in a `finally`; a sleep that is not its own is never woken
+nor its GPUs used. Only the job that put her to sleep may take the GPU lock while she sleeps (`gpu_lock(asleep_ok)`).
+While she is busy a question is told what she is doing from the job's own generic label (another user's job without
+its title, C992) and waits; nothing goes to a cloud model meanwhile.

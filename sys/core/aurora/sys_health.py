@@ -56,6 +56,23 @@ def _https(domain: str, port: int) -> tuple[bool, str]:
 
 
 SYSLOG_SILENT_MIN = 30
+# C1005: root's venv checked at most every 5 minutes (~1 s idle, up to 10 s under load, for every health poll before);
+# it only changes when the owner signs (aurora-root sign), and a sign restarts the services anyway
+VENV_EVERY_S = 300
+_venv_cache: dict = {}
+
+
+def venv_line_cached(cfg, now: float | None = None):
+    """plg_rootvenv.health_line, kept VENV_EVERY_S per root and language."""
+    from . import plg_rootvenv
+    now = time.time() if now is None else now
+    key = (str(getattr(cfg, "root", "")), _t("it", "en"))
+    hit = _venv_cache.get(key)
+    if hit and now - hit[0] < VENV_EVERY_S:
+        return hit[1]
+    line = plg_rootvenv.health_line(cfg)
+    _venv_cache[key] = (now, line)
+    return line
 
 
 def syslog_silence(cfg, now: float | None = None) -> tuple[str, str] | None:
@@ -312,8 +329,7 @@ def check(cfg: sys_config.Config | None = None) -> dict:
     add(".venv", *venv_line(cfg.root / ".venv"))       # C876: the owner's Python, never the services' to write
     if (line := plugins_core_line(cfg)) is not None:
         add("plugin: core", *line)                       # C901: the core the plugins import
-    from . import plg_rootvenv                           # C849: the venv they run on — root's, or the .venv and why
-    if (line := plg_rootvenv.health_line(cfg)) is not None:
+    if (line := venv_line_cached(cfg)) is not None:       # C849: the venv they run on — root's, or the .venv and why
         add("plugin: venv", *line)
 
     from . import sys_ethics                             # the code as the owner signed it (second tier)

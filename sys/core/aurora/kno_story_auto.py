@@ -20,7 +20,7 @@ import re
 import time
 from pathlib import Path
 
-from . import kno_story, sys_config, sys_log
+from . import kno_story, kno_story_lesson, sys_config, sys_log
 from .sys_lang import say as _t   # each sentence in the reader's language (C526)
 
 PUBLIC = frozenset({"arxiv", "wikipedia", "wiki", "normattiva", "biorxiv", "medrxiv", "europepmc", "pmc", "docs", "github"})
@@ -94,8 +94,9 @@ def _news(host) -> str:
     return "\n\n".join(out)
 
 
-def make(pipeline, cfg: sys_config.Config, host, emit) -> dict:
-    """A video ready for the next "publish": {"topic", "video", "length_s", "tried"}. ValueError when no topic works."""
+def make(pipeline, cfg: sys_config.Config, host, emit, may_sleep: bool = False) -> dict:
+    """A video ready for the next "publish": {"topic", "video", "length_s", "tried"} (and «sleep_3d» when Aurora slept
+    for its 3D scenes). ValueError when no topic works. `may_sleep`: she may sleep for its 3D scenes (kno_story_sleep)."""
     done = [s["topic"] for s in kno_story.stories(cfg, 60) if s.get("topic")]
     tried, failed, news = [], [], _news(host)
     # a reply may hold only one new topic: when every topic of a batch fails, others are asked (three batches at most)
@@ -108,14 +109,15 @@ def make(pipeline, cfg: sys_config.Config, host, emit) -> dict:
                 private = private_sources(pipeline.reader, ans.sources)
                 return _t(f"fonti non pubbliche ({', '.join(private[:3])}): nessun video", f"sources that are not public ({', '.join(private[:3])}): no video") if private else ""
             try:
-                out = kno_story.make(pipeline, cfg, topic, emit, accept=accept)
+                out = kno_story.make(pipeline, cfg, topic, emit, accept=accept, may_sleep=may_sleep)
             except ValueError as e:
                 tried.append(f"{topic}: {e}")
                 failed.append(topic)
                 emit("story.skip", {"topic": topic, "why": str(e)[:200]})
                 continue
             (Path(out["folder"]) / "auto.json").write_text(json.dumps({"made": time.time(), "published": None}), encoding="utf-8")
-            return {"topic": topic, "video": Path(out["video"]).name, "length_s": out["length_s"], "tried": tried}
+            return {"topic": topic, "video": Path(out["video"]).name, "length_s": out["length_s"], "tried": tried,
+                    **({"sleep_3d": out["sleep_3d"]} if out.get("sleep_3d") else {})}
     raise ValueError(_t("nessun argomento adatto: ", "no suitable topic: ") + " · ".join(tried) if tried else _t("il modello non ha proposto argomenti", "the model proposed no topics"))
 
 
@@ -132,6 +134,34 @@ def ready(cfg: sys_config.Config) -> list[dict]:
         if not state.get("published"):
             out.append({**s, "state": state, "file": f})
     return out
+
+
+def _doubt(item: dict) -> str:
+    """Why this ready video should not go out by itself (kno_story_lesson.recheck on its script.json); empty if none."""
+    try:
+        script = json.loads(item["file"].with_name("script.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return kno_story_lesson.recheck(script)
+
+
+def after_make(cfg: sys_config.Config, routines: list[dict]) -> str:
+    """What happens to a video just made, for the routine's message (C1000: «Video pronto» sent the owner to look for
+    an approval that is asked only when the publish routine runs, and only when its checks ask for one)."""
+    pub = [r for r in routines if r.get("kind") == "story" and r.get("action") == "publish" and r.get("enabled", True)]
+    if not pub:
+        return _t("Nessuna routine lo pubblica: lo trovi in Social → Video, pubblicalo tu se ti piace.",
+                  "No routine publishes it: it is in Social → Videos, publish it yourself if you like it.")
+    r = pub[0]
+    when = ", ".join((r.get("schedule") or {}).get("times") or []) or str((r.get("schedule") or {}).get("at") or "")
+    name = f"«{r.get('title', '')}»" + (f" ({when})" if when else "")
+    if cfg["AURORA_SOCIAL_AUTONOMY"]:
+        return _t(f"Niente da approvare ora: lo pubblica da sola la routine {name} se passa i controlli, se no te lo "
+                  "chiede in Approvazioni. È in Social → Video.",
+                  f"Nothing to approve now: the routine {name} publishes it by itself if it passes the checks, else it "
+                  "asks you in Approvals. It is in Social → Videos.")
+    return _t(f"La routine {name} te lo proporrà in Approvazioni. Intanto lo vedi in Social → Video.",
+              f"The routine {name} will propose it in Approvals. Meanwhile it is in Social → Videos.")
 
 
 def _mark(item: dict, **fields) -> None:
@@ -159,8 +189,10 @@ def publish(cfg: sys_config.Config, host, emit, run_id: str | None = None, fmt: 
         action = {"plugin": target["plugin"], "tool": how["tool"], "arguments": args}
         approvals = sys_approvals.Approvals(cfg)
         private = [f["value"] for f in sec_privacy.findings(text, cfg, txt_lang.detect(text), llm) if f["sure"]]
-        if private or not sys_approvals.social_auto(cfg, title):
+        doubt = _doubt(item)                            # C1001: a video made before the source checks waits for the owner
+        if private or doubt or not sys_approvals.social_auto(cfg, title):
             why = (_t(f"privacy: {len(private)} dati da controllare", f"privacy: {len(private)} pieces of data to check") if private
+                   else _t(f"fonti da controllare: {doubt}", f"sources to check: {doubt}") if doubt
                    else _t("oltre il numero di post che Aurora pubblica da sola oggi", "beyond the number of posts Aurora publishes by herself today"))
             req = approvals.request("tool_call", "external", title, f"video «{item['topic']}» — {why}", action, action, run_id)
             _mark(item, published="waiting", result=req["id"])

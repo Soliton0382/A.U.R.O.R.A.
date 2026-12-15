@@ -190,6 +190,17 @@ def plugin_secret(key: str) -> str:
 
 
 def load(env_file: Path | None = None, schema_file: Path = SCHEMA_FILE, check_root: bool = True) -> Config:
+    try:      # C1002: only missing keys (a setting just added) get their recommended value once, never as root
+        return _load(env_file, schema_file, check_root)
+    except ConfigError as e:
+        if not getattr(e, "only_missing", False) or getattr(os, "geteuid", lambda: 1)() == 0 or \
+                not (added := add_missing(Path(env_file) if env_file else env_file_path(), schema_file)):
+            raise
+        __import__("logging").getLogger("aurora.config").warning("C1002: added to the .env: %s", ", ".join(sorted(added)))
+        return _load(env_file, schema_file, check_root)
+
+
+def _load(env_file: Path | None = None, schema_file: Path = SCHEMA_FILE, check_root: bool = True) -> Config:
     env_file = Path(env_file) if env_file else env_file_path()
     if not env_file.is_file():
         raise ConfigError(f"{env_file} not found")
@@ -225,7 +236,9 @@ def load(env_file: Path | None = None, schema_file: Path = SCHEMA_FILE, check_ro
     if check_root and "AURORA_ROOT" in values and Path(values["AURORA_ROOT"]).resolve() != CODE_ROOT:
         problems.append(f"AURORA_ROOT={values['AURORA_ROOT']} but the code runs from {CODE_ROOT}")
     if problems:
-        raise ConfigError(f"configuration problems in {env_file}:\n  " + "\n  ".join(problems))
+        err = ConfigError(f"configuration problems in {env_file}:\n  " + "\n  ".join(problems))
+        err.only_missing = all(p.endswith(f": missing in {env_file}") for p in problems)   # C1002
+        raise err
     unknown = sorted(set(raw) - set(specs))
     cfg = Config(values=values, specs=specs, env_file=env_file, unknown_keys=unknown,
                  raw={k: raw[k] for k in specs if k in raw})

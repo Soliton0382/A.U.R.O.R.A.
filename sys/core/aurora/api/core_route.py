@@ -279,27 +279,15 @@ def mood_wrap(question: str, job):
 
 
 def video_busy_answer(question: str, emit, run_id: str):
-    """While a video is being made the reasoner is off: say so, and when the video should be ready. Asleep (N183, the
-    GPUs lent to something else): said too — never a cloud model in her place."""
-    from aurora import sys_sleep
-    if sys_sleep.asleep(cfg):
-        return _say(question, sys_sleep.text(cfg, txt_lang.detect(question)), emit, run_id, "asleep", remember=False)
-    v = gpu_busy()
-    if not v:
+    """Her reasoner off for a job (a video, a painting) or asleep (N183): the question is told what she is doing, then
+    waits and is answered for real once she is free (sys_busy.hold: None = go on); still busy after the wait, or a
+    reasoner that does not answer: an honest answer, the question kept in her memory. Never a cloud model in her place."""
+    from aurora import sys_busy
+    lang = txt_lang.detect(question)                  # the language of the request (C511)
+    held = sys_busy.hold(cfg, lang, emit, lambda: sys_busy.doing(cfg, gpu_busy()))
+    if held["free"]:
         return None
-    it = txt_lang.detect(question) == "it"               # the language of the request (C511)
-    at = time.strftime("%H:%M", time.localtime(max(v["ready_at"], time.time() + 60)))
-    if v.get("other"):                                # another user's job (C992): neither its title nor its kind
-        text = (f"⏳ La GPU è occupata da un lavoro di un altro utente: finché non finisce il mio ragionatore è spento. "
-                f"Dovrebbe liberarsi verso le {at}." if it else
-                f"⏳ The GPU is busy with another user's job: until it is done my reasoner is off. "
-                f"It should be free around {at}.")
-        return _say(question, text, emit, run_id, "video", remember=False)
-    text = (f"🎬 Sto creando il video «{v['title']}»: finché non ho finito il mio ragionatore è spento. "
-            f"Dovrebbe essere pronto verso le {at}, ti avviso io." if it else
-            f"🎬 I am making the video \"{v['title']}\": until it is done my reasoner is off. "
-            f"It should be ready around {at}; I will let you know.")
-    return _say(question, text, emit, run_id, "video", remember=False)
+    return _say(question, sys_busy.still_text(held["what"], lang), emit, run_id, "busy", remember=True)
 
 
 def make_video(question: str, vp: dict, picture: tuple[str, bytes] | None, emit, run_id: str, remember: bool = True):

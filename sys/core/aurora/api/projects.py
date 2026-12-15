@@ -226,6 +226,28 @@ def project_policy(name: str) -> dict:
     return prj_policy.load(cfg, name)
 
 
+@router.get("/v1/aurora/projects/{name}/size", dependencies=[Depends(auth)])
+def project_size(name: str) -> dict:
+    """📦 Its size as last measured and its thresholds (C915: its own, or every project's)."""
+    from aurora import prj_size
+    try:
+        return prj_size.view(cfg, name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@router.put("/v1/aurora/projects/{name}/size", dependencies=[Depends(auth)])
+async def project_size_set(name: str, request: Request) -> dict:
+    from aurora import prj_size
+    body = await request.json()
+    try:
+        out = prj_size.set_limits(cfg, name, body.get("warn_gb"), body.get("red_gb"))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    log.info("audit: project %s size thresholds: %s / %s GB", name, out["warn_gb"], out["red_gb"])
+    return out
+
+
 @router.put("/v1/aurora/projects/{name}/policy", dependencies=[Depends(auth)])
 async def project_policy_set(name: str, request: Request) -> dict:
     """🔒 local only or ☁️ the cloud (masked); 🚫 never published (prj_policy)."""

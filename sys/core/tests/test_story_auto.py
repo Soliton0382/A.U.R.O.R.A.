@@ -65,7 +65,7 @@ def test_when_the_only_topic_fails_another_is_asked(cfg, monkeypatch, tmp_path):
     llm = SimpleNamespace(complete=lambda *a, **k: SimpleNamespace(answer=next(replies)))
     asked = []
 
-    def fake_make(pipeline, cfg, topic, emit, accept=None):
+    def fake_make(pipeline, cfg, topic, emit, accept=None, may_sleep=False):
         asked.append(topic)
         if topic == "Argomento senza fonti?":
             raise ValueError("nessuna fonte")
@@ -290,3 +290,38 @@ def test_a_reply_of_repeats_is_asked_again_naming_them():
     llm = SimpleNamespace(complete=complete)
     assert kno_story_auto.topics(llm, "", ["Cos'è un buco nero?"]) == ["Come nasce una cometa?"]
     assert "ONLY REPEATED" in asked[1] and "Cos'è un buco nero?" in asked[1].split("ONLY REPEATED")[1]
+
+
+def test_a_ready_video_says_what_happens_next(cfg):
+    """C1000: «Video pronto» sent the owner to Approvals, where nothing waits until the publish routine runs."""
+    pub = {"kind": "story", "action": "publish", "title": "Pubblica un video", "enabled": True,
+           "schedule": {"every": "custom", "times": ["11:00", "17:00"]}}
+    cfg.values["AURORA_SOCIAL_AUTONOMY"] = True
+    text = kno_story_auto.after_make(cfg, [pub])
+    assert "Niente da approvare ora" in text and "«Pubblica un video» (11:00, 17:00)" in text and "Social → Video" in text
+    cfg.values["AURORA_SOCIAL_AUTONOMY"] = False
+    assert "Approvazioni" in kno_story_auto.after_make(cfg, [pub])
+    assert "pubblicalo tu" in kno_story_auto.after_make(cfg, [{**pub, "enabled": False}])
+
+
+def test_the_ready_video_notification_opens_the_social_page(cfg):
+    from aurora import sys_push
+    assert sys_push.TEXTS["story.made"][:2] == ("routine", "social")
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "aurora" / "api" / "core_routine_job.py").read_text()
+    assert 'event = "story.made"' in src and "kno_story_auto.after_make(" in src
+
+
+def test_a_single_source_video_made_before_the_checks_waits_for_the_owner(cfg, monkeypatch):
+    """C1001: a video already ready when the checks came (one paper behind it) is not published by herself."""
+    monkeypatch.setattr(sys_approvals, "social_auto", lambda c, action: True)
+    _story(cfg, "20261212-235357", "Come si formano i nodi luminosi?")
+    script = cfg.path("AURORA_IMAGE_DIR") / "stories" / "20261212-235357" / "script.json"
+    script.write_text(json.dumps({"topic": "Come si formano i nodi luminosi?", "answer": "La premessa è errata: no.",
+                                  "scenes": [{"say": "x", "source": [1, 2], "badge": "theorem"}],
+                                  "sources": [{"n": 1, "title": "One paper", "source": "legacy:arxiv_One_paper_txt_done"},
+                                              {"n": 2, "title": "One paper", "source": "legacy:arxiv_One_paper_txt_done"}]}))
+    host = Host()
+    out = kno_story_auto.publish(cfg, host, lambda *a: None)
+    assert host.calls == [] and "fonti da controllare" in out and "1 independent work" in out
+    assert sys_approvals.Approvals(cfg).list("pending")[0]["title"] == "facebook.publish_video"

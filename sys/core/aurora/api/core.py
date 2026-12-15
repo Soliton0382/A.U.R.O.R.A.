@@ -16,7 +16,7 @@ import uuid
 
 from collections import OrderedDict
 from pathlib import Path
-from aurora import net_edge, sol_reader, sys_config, sys_context, sys_features, sys_log
+from aurora import net_edge, sol_reader, sys_busy, sys_config, sys_context, sys_features, sys_log
 from aurora.sys_lang import say as _t   # each sentence in the reader's language (C526)
 from aurora.sys_devices import COOKIE, Devices
 from fastapi import HTTPException, Request
@@ -425,6 +425,7 @@ def start_run(question: str, origin: str, job=None) -> dict:
     guard = sec_chat.Guard(question, emit) if origin in sec_chat.ORIGINS else None
 
     def work() -> None:
+        sys_busy.teller(cfg, origin in sec_chat.ORIGINS, lambda: _run_lock.locked() and not run["done"], question, emit)
         with _run_lock:
             try:
                 work_fn = job or (lambda q, emit, run_id: pipeline().run(q, emit=emit, run_id=run_id))

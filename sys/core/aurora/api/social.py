@@ -164,7 +164,11 @@ async def social_story(request: Request) -> dict:
 
     def job(q, emit, run_id):
         from aurora import kno_story, sys_uploads
-        out = kno_story.make(pipeline(), cfg, q, emit)
+        out = kno_story.make(pipeline(), cfg, q, emit, may_sleep=not mine)    # N184 3b: only the admin's sleeps
+        if (out.get("sleep_3d") or {}).get("still_asleep"):                 # never left asleep without a word
+            from aurora.sys_lang import say
+            emit("agent.say", {"text": say("⚠️ Non sono riuscita a svegliarmi dopo il video: svegliami da 📊 Stato → 😴 Nanna.",
+                                           "⚠️ I could not wake up after the video: wake me from 📊 Status → 😴 Sleep.")})
         data = Path(out["video"]).read_bytes()
         url = sys_uploads.public(sys_uploads.save(cfg, run_id, "aurora-story.mp4", "video/mp4", data, role="assistant",
                                                   private=mine))["url"]

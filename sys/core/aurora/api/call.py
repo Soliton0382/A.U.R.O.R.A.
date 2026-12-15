@@ -26,6 +26,7 @@ def _t(it: str, en: str) -> str:
     from aurora import sys_lang
     return sys_lang.say(it, en, cfg.now())
 BARGE_FRAMES = 15                                     # 0.3 s of the owner's voice over hers stops her
+BUSY_GRACE_S = 3.0                                    # C1007: the answer before may end this soon: no «un attimo» yet
 
 
 @router.post("/v1/aurora/call", dependencies=[Depends(auth)])
@@ -309,8 +310,16 @@ async def _turn(ws: WebSocket, voice: _Voice, audio, lang: str, ahead=None) -> N
         return
     from .core import _run_lock
     from .core_route import mood_wrap                    # 😠 an insult said in a call: her anger, and local only
+    # C1007: the answer before often keeps the lock a few seconds after her voice ended (its memory written): «un
+    # attimo» at every sentence of a lively call. She waits up to BUSY_GRACE_S first, and says it only if still busy
+    waited = 0.0
+    while _run_lock.locked() and waited < BUSY_GRACE_S:
+        await asyncio.sleep(0.25)
+        waited += 0.25
     if _run_lock.locked():                            # behind what she is still doing (M279: 23 s in silence)
         await voice.say("Un attimo, finisco quello di prima." if lang == "it" else "One moment, finishing what came before.", turn)
+    if waited:
+        log.info("call: waited %.1f s for the answer before (%s)", waited, "still busy" if _run_lock.locked() else "free")
     run = start_run(text, origin="call", job=mood_wrap(text, _talk))
     seen, buf, spoken, handed, thought, t0 = 0, "", False, False, False, time.monotonic()
     while True:

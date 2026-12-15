@@ -35,6 +35,40 @@ export async function policyBox(name) {
   };
   m.addEventListener("change", save);
   p.addEventListener("change", save);
-  box.append(m, p);
+  box.append(m, p, await sizeBox(name));
+  return box;
+}
+
+// C915: its size as last measured, and its own yellow / red thresholds in GB (empty: every project's, from Settings)
+async function sizeBox(name) {
+  const box = el("span", "prj-size");
+  let s = null;
+  try { s = await call(`/v1/aurora/projects/${name}/size`); } catch { return box; }
+  const icon = { ok: "🟢", warn: "🟡", red: "🔴" };
+  const said = el("span");
+  const show = (v) => {
+    said.textContent = `${icon[v.level] || "⚪"} ${v.gb == null ? "—" : v.gb + " GB"}`;
+    said.title = t("prj.size_hint", { warn: v.warn_used, red: v.red_used });
+  };
+  const field = (key, v) => {
+    const i = el("input");
+    i.type = "number"; i.min = "0"; i.step = "1"; i.style.width = "5em";
+    i.placeholder = String(key === "warn_gb" ? s.warn_used : s.red_used);
+    i.value = v == null ? "" : String(v);
+    i.title = t(key === "warn_gb" ? "prj.size_warn" : "prj.size_red");
+    return i;
+  };
+  const w = field("warn_gb", s.warn_gb), r = field("red_gb", s.red_gb);
+  const save = async () => {
+    try {
+      const v = await call(`/v1/aurora/projects/${name}/size`, { method: "PUT",
+        body: JSON.stringify({ warn_gb: w.value === "" ? null : w.value, red_gb: r.value === "" ? null : r.value }) });
+      show(v);
+    } catch (e) { box.title = t("ev.error", { m: e.message }); }
+  };
+  w.addEventListener("change", save);
+  r.addEventListener("change", save);
+  show(s);
+  box.append(said, w, r);
   return box;
 }

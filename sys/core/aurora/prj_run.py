@@ -318,6 +318,9 @@ def run(cfg: sys_config.Config, name: str, command: str, readonly: bool = False)
         raise ValueError("a command of 1 to 2000 characters")
     project = project_dir(cfg, name)
     limit = int(cfg["AURORA_PROJECT_RUN_S"])
+    if not readonly:                                 # C915: past its red threshold, nothing new until the owner says
+        from . import prj_size
+        prj_size.refuse(cfg, name)
     key = _enter(project) if not readonly else ""
     try:
         return _run(cfg, name, project, command, limit, readonly)

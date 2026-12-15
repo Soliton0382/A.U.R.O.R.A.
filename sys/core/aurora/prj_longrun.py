@@ -38,7 +38,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import prj_prereg, prj_run, prj_safeio, sys_config
+from . import prj_prereg, prj_run, prj_safeio, prj_size, sys_config
 from . import prj_longrun_cage as C
 from . import prj_longrun_meter as M
 from . import sys_users_layout as L
@@ -155,6 +155,7 @@ def start(cfg: sys_config.Config, project: str, command: str, lim: dict, title: 
     if not command or len(command) > 2000:
         raise ValueError("a command of 1 to 2000 characters")
     root = prj_run.project_dir(cfg, project).resolve()
+    prj_size.refuse(cfg, project)                      # C915: past its red threshold, nothing new until the owner says
     _dir(cfg, project)
     pats = _patterns(outputs)
     freeze = prj_prereg.mode(cfg) != "off"

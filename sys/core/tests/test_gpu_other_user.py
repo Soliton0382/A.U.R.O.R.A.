@@ -30,7 +30,11 @@ def test_another_users_video_is_said_without_its_title(cfg, monkeypatch):
         v = cr.gpu_busy()
         assert v["busy"] and v["other"] and v["title"] == "" and "alice" not in str(v)
         said = []
+        from aurora import sys_busy
+        monkeypatch.setattr(sys_busy, "WAIT_S", 0)                                   # told, not waited for here
+        monkeypatch.setattr(cr, "pipeline", lambda: type("P", (), {"remember": lambda *a, **k: said.append(a[2].text)})())
         cr.video_busy_answer("ciao, come stai?", lambda e, d: said.append(d), "r1")
+        assert "altro utente" in str(said[0]) and len(said) >= 2                     # the line, then the kept answer
         assert "secret" not in str(said) and "alice" not in str(said)
     finally:
         sys_context.CURRENT.reset(tok)

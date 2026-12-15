@@ -8,7 +8,7 @@ import asyncio
 from aurora import sys_config, sys_log
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from .core import BASE, _admin, auth, cfg, log, plugin_host, user_of
+from .core import BASE, _admin, auth, cfg, in_thread, log, plugin_host, user_of
 from .users import admin_only
 
 router = APIRouter()
@@ -42,7 +42,7 @@ async def autonomy(request: Request, days: int = 14) -> dict:
     from aurora import sys_autonomy
     from aurora.sys_approvals import Approvals, auto_tools
     user = user_of(request)
-    out = _view(user)
+    out = await in_thread(_view, user)               # C1006: the plugins' list hashes files: never on the loop
     out["days"] = sys_autonomy.days(cfg, max(1, min(days, 90)), None if out["admin"] else user, viewer=user)
     if out["admin"]:
         out["stats"] = await asyncio.to_thread(sys_autonomy.statistics, cfg, Approvals(cfg)._load(), auto_tools(cfg))
@@ -51,7 +51,7 @@ async def autonomy(request: Request, days: int = 14) -> dict:
             users = [u["name"] for u in Users(BASE.base or BASE).list() if u["role"] != "admin"]
         except Exception:                                 # noqa: BLE001 — single-user: no users store
             users = []
-        out["users"] = [{"name": u, **_view(u)} for u in users]
+        out["users"] = [{"name": u, **(await in_thread(_view, u))} for u in users]
     return out
 
 
@@ -105,7 +105,7 @@ async def autonomy_set(request: Request) -> dict:
         raise HTTPException(status_code=403, detail="only the admin chooses for another user")
     choice = dict(sys_autonomy.PROFILES.get(str(body.get("profile")), {})) if body.get("profile") else {}
     choice.update({str(k): int(v) for k, v in (body.get("levels") or {}).items()})
-    on = shown(target if target != admin else None)
+    on = await in_thread(shown, target if target != admin else None)
     choice = {a: n for a, n in choice.items() if a in on}       # a profile leaves alone what is not there
     if not choice:
         raise HTTPException(status_code=422, detail="a profile or levels")
@@ -146,7 +146,7 @@ async def autonomy_set(request: Request) -> dict:
     log.info("audit: autonomy of %s set by %s: %s", target or "the machine", me or "admin",
              ", ".join(f"{a}={n}" for a, n in choice.items()))
     sys_log.trace("api", "autonomy.change", {"user": target, "levels": choice})
-    return {**_view(target if target != admin else None), "restart": restart}
+    return {**(await in_thread(_view, target if target != admin else None)), "restart": restart}
 
 
 @router.put("/v1/aurora/autonomy/may-choose", dependencies=[Depends(admin_only)])

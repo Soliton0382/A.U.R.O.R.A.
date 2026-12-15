@@ -11,7 +11,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from .core import _admin, _run_lock, _runs, auth, cfg, everyone, log, me, note, pipeline, plugin_host, start_run
+from .core import _admin, _run_lock, _runs, auth, cfg, everyone, in_thread, log, me, note, pipeline, plugin_host, start_run
 
 from .users import admin_only, may_manage  # noqa: E402
 
@@ -53,16 +53,17 @@ async def routine_create(request: Request) -> dict:
     from aurora import sys_routines
     body = await request.json()
     lang = _reader()
+    plugins = await in_thread(lambda: plugin_host().plugins(with_tools=False))   # C1006: never on the event loop
     try:
         if body.get("kind") == "story" and me() != _admin():
             raise HTTPException(status_code=403, detail="the videos on a schedule are the admin's (GPU and the page)")
         if body.get("kind") == "firewall" and me() != _admin():
             raise HTTPException(status_code=403, detail="the firewall's restart is the admin's")
         if body.get("kind") == "tool" and me() != _admin() and body.get("plugin") not in \
-                {p.name for p in plugin_host().plugins(with_tools=False) if p.available}:
+                {p.name for p in plugins if p.available}:
             raise HTTPException(status_code=403, detail="a routine of a plugin that is not yours")
         if body.get("suggestion"):
-            r = sys_routines.from_suggestion(cfg, plugin_host().plugins(with_tools=False), str(body["suggestion"]), lang)
+            r = sys_routines.from_suggestion(cfg, plugins, str(body["suggestion"]), lang)
         else:
             r = sys_routines.create(cfg, body)
     except KeyError:
