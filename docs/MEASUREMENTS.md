@@ -8110,3 +8110,20 @@ memory went from 4,619 to **5,639** — not the ~7,100 I had estimated from the 
 checks by hand: Kate's horizontal split (manual + menu, Ctrl+Shift+T), Dolphin's «Svuota il cestino» (its toolbar),
 Okular's «Evidenziatore giallo» (its annotations' toolbar) — each first among the hits. The merges read above came
 from the unfolded copies: their rate holds for the kinds of item read, the counts do not.
+## M468 — C1010: the dedup index at the first ingest after a start (16 December 2026)
+
+The routines' first tick after some starts took 27–52 s, the plugin host taking 5–8 s «to say whether
+homeassistant is on» — 12 ms for the same check outside the API. A permanent trace (api/routines: the waiting
+thread photographed every 2 s) found it each time in plain file calls, and beside it a thread in
+kno_dedup.signature: the dedup index built by the first ingest, one blake2b per word of every document's first
+passages, in pure Python.
+
+| Start | Dedup index | Documents | Plugins' background listing | «tick still running» | aurora-rem timeouts |
+|---|---:|---:|---:|---:|---:|
+| before the fix | 98.1 s | 208,264 | 106.7 s | 0 (tick not in the window) | 1 |
+| an earlier start, before the fix | not logged | — | 45.0 s | 1 (4 slow «plugin on», 4.8–7.5 s) | not counted |
+| after the fix | **27.2 s** | 208,336 | **45.1 s** | **0** | **0** |
+
+Synthetic cost of one signature: 0.60 ms a document (1,200 words), so ~126 s for 208k — now read only for a
+document with the same title as a new one. Not measured: the remaining 27 s split between reading the vault and
+the identities; the ingest's own time per document before and after.

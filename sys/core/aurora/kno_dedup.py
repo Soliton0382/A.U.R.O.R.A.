@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+import logging
 import threading
+import time
 
 from . import sys_config
 
@@ -51,7 +53,8 @@ def scheme(identity: str) -> str:
 def same_identity(a: str, b: str) -> bool:
     return bool(a) and a.lower() == b.lower()
 _lock = threading.Lock()
-_index: dict[str, dict[str, list]] = {}          # root -> title key -> [(domain, source_id, lang, signature)]
+_index: dict[str, dict[str, list]] = {}          # root -> title key -> [[domain, source_id, lang, signature, identity]]
+_ids: dict[str, dict[str, tuple[str, str]]] = {}  # root -> official identity, lower case -> (domain, source_id)
 
 
 def title_key(title: str) -> str:
@@ -72,20 +75,42 @@ def similarity(a: list[int], b: list[int]) -> float:
     return sum(1 for h in union if h in both) / len(union)
 
 
-def _build(cfg: sys_config.Config, reader) -> dict[str, list]:
-    first: dict[tuple, list] = {}
+def _build(cfg: sys_config.Config, reader) -> tuple[dict[str, list], dict[str, tuple[str, str]]]:
+    """Titles and identities of the vault's documents. C1010: the words' signatures were computed here for every
+    document (208,264 on 16 Dec: 98 s of pure Python holding the interpreter's lock, the API's other threads queued
+    behind it); only a document with the same title as a new one is ever compared, so its signature is read then."""
+    t0 = time.monotonic()
     meta: dict[tuple, tuple] = {}
     for dom in reader.layout.domains("knowledge"):
         for _k, _r, s in reader.iter_domain(dom):
-            key = title_key(s.title)                      # "" too: a document without a title has its identity
-            if s.chunk_index < 3:                         # the first passages carry the document's words
-                first.setdefault((dom, s.source_id), []).append(s.text)
-                meta[(dom, s.source_id)] = (key, s.lang, official(str((s.extra or {}).get("origin") or s.source_id)))
+            if s.chunk_index == 0 or (dom, s.source_id) not in meta:
+                meta[(dom, s.source_id)] = (title_key(s.title), s.lang,   # "" too: an untitled one has its identity
+                                            official(str((s.extra or {}).get("origin") or s.source_id)))
+            if len(meta) % 2000 == 0:
+                time.sleep(0)                             # the lock handed to the API's other threads now and then
     out: dict[str, list] = {}
-    for (dom, src), texts in first.items():
-        key, lang, origin = meta[(dom, src)]
-        out.setdefault(key, []).append((dom, src, lang, signature(" ".join(texts)), origin))
-    return out
+    ids: dict[str, tuple[str, str]] = {}
+    for (dom, src), (key, lang, origin) in meta.items():
+        out.setdefault(key, []).append([dom, src, lang, None, origin])
+        for ident in (origin, official(src)):
+            if ident:
+                ids.setdefault(ident.lower(), (dom, src))
+    logging.getLogger("aurora.api").info("dedup index built: %d documents in %.1f s (C1010)", len(meta),
+                                         time.monotonic() - t0)
+    return out, ids
+
+
+def _ready(cfg: sys_config.Config, reader, root: str) -> None:
+    """The index of this vault, built once (under _lock)."""
+    if root not in _index or root not in _ids:
+        _index[root], _ids[root] = _build(cfg, reader)
+
+
+def _signature_of(reader, entry: list) -> list[int]:
+    """A known document's signature, from its first passages, read the first time it is compared (C1010)."""
+    if entry[3] is None:
+        entry[3] = signature(" ".join(s.text for s in reader.by_source(entry[0], entry[1], limit=3)))
+    return entry[3]
 
 
 def find(cfg: sys_config.Config, reader, title: str, lang: str, first_text: str, origin: str = "") -> tuple[str, str] | None:
@@ -96,21 +121,18 @@ def find(cfg: sys_config.Config, reader, title: str, lang: str, first_text: str,
     root = str(cfg.root)
     mine = official(origin)
     with _lock:
-        if root not in _index:
-            _index[root] = _build(cfg, reader)
-        if mine:
-            for entries in _index[root].values():
-                for dom, src, _lg, _sig, theirs in entries:
-                    if same_identity(mine, theirs) or same_identity(mine, official(src)):
-                        return dom, src
+        _ready(cfg, reader, root)
+        if mine and mine.lower() in _ids[root]:       # C1010: a lookup, no longer a pass over every document
+            return _ids[root][mine.lower()]
         key = title_key(title)
         known = list(_index[root].get(key, [])) if key else []
     sig = signature(first_text)
     need = SAME if len(key) >= 12 else SAME_SHORT      # a short title is often a generic one: more words in common
-    for dom, src, lg, other, theirs in known:
+    for entry in known:
+        dom, src, lg, _sig, theirs = entry
         if mine and theirs and mine != theirs and scheme(mine) == scheme(theirs):
             continue                                  # two identities of one archive (two Normattiva acts): two documents
-        if lg == lang and similarity(sig, other) >= need:     # across archives (bioRxiv and arXiv) the text decides
+        if lg == lang and similarity(sig, _signature_of(reader, entry)) >= need:   # across archives the text decides
             return dom, src
     return None
 
@@ -120,8 +142,13 @@ def remember(cfg: sys_config.Config, title: str, domain: str, source_id: str, la
     key = title_key(title)
     root = str(cfg.root)
     with _lock:
-        if key and root in _index:
-            _index[root].setdefault(key, []).append((domain, source_id, lang, signature(first_text), official(origin)))
+        if root in _index and root in _ids:
+            mine = official(origin)
+            if key:
+                _index[root].setdefault(key, []).append([domain, source_id, lang, signature(first_text), mine])
+            for ident in (mine, official(source_id)):
+                if ident:
+                    _ids[root].setdefault(ident.lower(), (domain, source_id))
 
 
 def known(cfg: sys_config.Config, reader, origin: str) -> tuple[str, str] | None:
@@ -133,11 +160,6 @@ def known(cfg: sys_config.Config, reader, origin: str) -> tuple[str, str] | None
         return None
     root = str(cfg.root)
     with _lock:
-        if root not in _index:
-            _index[root] = _build(cfg, reader)
-        for entries in _index[root].values():
-            for dom, src, _lg, _sig, theirs in entries:
-                if same_identity(mine, theirs) or same_identity(mine, official(src)):
-                    return dom, src
-    return None
+        _ready(cfg, reader, root)
+        return _ids[root].get(mine.lower())
 

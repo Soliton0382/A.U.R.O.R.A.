@@ -153,6 +153,25 @@ def test_q2_google_s_roots_read_and_are_self_signed_cas():
         attest.roots_of(json.dumps({"roots": []}))
 
 
+def test_c1009_root_s_system_python_reads_the_roots_it_can_and_skips_the_rest():
+    """Root's verifier and `aurora-root desk phone` run the system's Python: a root its cryptography cannot read (the
+    ML-DSA one Google listed in Dec 2026) is left out, never the whole list."""
+    import shutil
+    import subprocess
+    import sys as _sys
+    py = shutil.which("python3", path="/usr/bin")
+    if not py or subprocess.run([py, "-I", "-c", "import cryptography"], capture_output=True).returncode:
+        pytest.skip("no system Python with cryptography here")
+    desk = Path(attest.__file__).resolve().parent
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from desk import attest; "
+            "print(len(attest.roots_of(open(sys.argv[2]).read())))")
+    r = subprocess.run([py, "-I", "-c", code, str(desk.parent), str(desk / "attest_roots.json")],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-400:]
+    assert int(r.stdout) >= 2                                  # RSA and EC roots: always readable
+    assert _sys.executable                                     # the suite's own Python reads them all (test_q2)
+
+
 def test_q3_the_signer_read_from_the_published_apk():
     dist = Path(attest.__file__).resolve().parents[2] / "app" / "dist"
     apks = sorted(dist.glob("*.apk"))

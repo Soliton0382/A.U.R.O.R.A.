@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.97 — 2026-12-16
+
+1 publications since v0.3.96.
+
+- 2026-12-16 Android attestation: Google's ML-DSA root listed, root's verifier skips keys it cannot read (C1009); dedup index without eager signatures, identities in a table, slow plugin-on traced for good (C1010)
+
 ## v0.3.96 — 2026-12-16
 
 1 publications since v0.3.95.

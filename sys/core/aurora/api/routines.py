@@ -227,13 +227,42 @@ def _count_tick(total: float | None, steps: dict | None = None, deferred: bool =
 PLUGIN_SLOW_S = 2                                         # the plugin host's answer to the tick, said past this
 
 
+def _stack_of(ident: int, depth: int = 10) -> str:
+    """One thread's last frames, any library's too (where the time goes: a hash, a stat, a lock), innermost first."""
+    import sys as _sys
+    import traceback
+    frame = _sys._current_frames().get(ident)
+    if frame is None:
+        return "gone"
+    return " < ".join(f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno} {f.name}"
+                      for f in reversed(traceback.extract_stack(frame)[-depth:]))
+
+
+def _watch_slow(ident: int, name: str, done: threading.Event) -> None:
+    """C1010 (owner, 16 Dec: «teniamo il log attivo... in questo momento siamo ciechi»): while a plugin-on answer
+    is slow, its thread photographed every PLUGIN_SLOW_S (at most three), then the others' once — kept in the log
+    for good, for me and for Aurora's own diagnosis."""
+    for n in range(1, 4):
+        if done.wait(PLUGIN_SLOW_S):
+            return
+        log.warning("routines tick: plugin-on «%s» at %g s: %s", name, n * PLUGIN_SLOW_S, _stack_of(ident))
+    if not done.is_set():
+        log.warning("routines tick: plugin-on «%s», the API's threads: %s", name, threads_photo(skip=ident))
+
+
 def _plugin_on(name: str, parts: dict | None = None, part: str = "") -> bool:
     """Whether plugin `name` is on for this user, starting none. C600: get() lists every plugin's tools — at each
     start of the API every user's host started them all (4–5 s a user, up to 323 s once): every tick over 30 s since
     18 Nov. The tick's steps reach Home Assistant directly (hom_scenes._ha): the plugin on is enough."""
     s = time.monotonic()
     from aurora.plg_access import plugin_on
-    on = plugin_on(plugin_host(), name)
+    done = threading.Event()
+    threading.Thread(target=_watch_slow, args=(threading.get_ident(), name, done), daemon=True,
+                     name="plugin-on-watch").start()
+    try:
+        on = plugin_on(plugin_host(), name)
+    finally:
+        done.set()
     waited = time.monotonic() - s
     if parts is not None and part:
         parts[part] = parts.get(part, 0.0) + waited

@@ -140,10 +140,16 @@ def spki(cert: x509.Certificate) -> bytes:
 
 
 def roots_of(text: str) -> list[x509.Certificate]:
-    """The roots of attest_roots.json; ValueError when one is not a self-signed CA certificate."""
+    """The roots of attest_roots.json; ValueError when one is not a self-signed CA certificate. C1009: a root whose
+    key this cryptography cannot read (Google's ML-DSA «PQC Key Attestation CA1», listed from 16 Dec 2026; root's
+    system Python has cryptography 46) is left out, not the whole list: it anchors nothing here, the others still do."""
     out = []
     for pem in json.loads(text)["roots"]:
         c = x509.load_pem_x509_certificate(pem.encode())
+        try:
+            c.public_key()
+        except ValueError:                          # «Unknown key type»: a newer algorithm than this library's
+            continue
         bc = c.extensions.get_extension_for_class(x509.BasicConstraints).value
         if not bc.ca or c.issuer != c.subject:
             raise ValueError("a root that is not a self-signed CA")

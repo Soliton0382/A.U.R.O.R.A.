@@ -94,3 +94,37 @@ def test_one_preprint_on_two_archives_is_one_document(cfg, monkeypatch):
     b = imp.add("biorxiv.txt", (text + " Supplement.").encode(), "biomedicine", title="Neural networks as decision trees: an analytical solution",
                 origin="biorxiv:10.64898/2026.09.23.753718")
     assert a.written > 0 and b.written == 0 and b.duplicate_of.startswith("condensed_matter/")
+
+
+def test_c1010_building_the_index_computes_no_signature(cfg, monkeypatch):
+    """C1010: the signatures of 208,264 documents held the interpreter's lock for 98 s at the first ingest after a
+    start; a known document's signature is read only when a new one with its title is compared."""
+    D._index.clear()
+    D._ids.clear()
+    calls = []
+    real = D.signature
+    monkeypatch.setattr(D, "signature", lambda text: calls.append(1) or real(text))
+
+    class Reader:
+        class layout:
+            @staticmethod
+            def domains(section):
+                return ["physics"]
+
+        def iter_domain(self, dom):
+            from types import SimpleNamespace as S
+            for i in range(50):
+                yield None, None, S(title=f"Paper number {i}", chunk_index=0, source_id=f"src{i}", lang="en",
+                                    text=f"words of paper {i} " * 20, extra={"origin": f"arxiv:2401.{i:05d}"})
+
+        def by_source(self, dom, src, limit=3):
+            from types import SimpleNamespace as S
+            return [S(text=f"words of paper {src[3:]} " * 20)]
+
+    r = Reader()
+    assert D.known(cfg, r, "arxiv:2401.00007") == ("physics", "src7")
+    assert calls == []                                            # the build and an identity: no signature
+    assert D.find(cfg, r, "Paper number 3", "en", "something else entirely here", "") is None
+    assert len(calls) == 2                                        # the new text's and the one same-title document's
+    D._index.clear()
+    D._ids.clear()
