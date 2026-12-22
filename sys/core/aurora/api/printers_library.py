@@ -101,9 +101,11 @@ async def models_paint(mid: str) -> dict:
     """C1036: which filaments (0-based: T0, T1, …) print some part of the model, and the project's colours.
     The first call reads the model (seconds for a large one); then it is kept beside the tiles."""
     from aurora import prt_library
-    item, _ = await in_thread(_errors, prt_library.get, cfg, me(), mid)
+    from aurora import prt_author
+    item, path = await in_thread(_errors, prt_library.get, cfg, me(), mid)
+    author = await in_thread(prt_author.read, path)                 # C1070: the author's own settings
     r, cols = await in_thread(_painting, item)
-    return {"used": r.used, "colours": cols}
+    return {"used": r.used, "colours": cols, "author": author}
 
 
 @router.get("/v1/aurora/models3d/{mid}/colours.png", dependencies=[Depends(auth)])

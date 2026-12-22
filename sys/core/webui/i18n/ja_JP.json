@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "{at} にウェイクアップ完了: 推論エンジンが応答中 · 健康状態: {level}",
  "sleep.woke_bad": "{at} にウェイクアップしましたが、推論エンジンがまだ応答していません · 健康状態: {level}",
  "lib.keep_fixes": "最後の印刷の修正を再利用する",
- "lib.fix_supports": "プレートからのサポート"
+ "lib.fix_supports": "プレートからのサポート",
+ "lib.author_settings": "著者の設定を使用する",
+ "lib.walls": "壁",
+ "lib.supports": "サポート",
+ "lib.supports_off": "なし",
+ "lib.supports_plate": "プレートから",
+ "lib.supports_everywhere": "全体"
 }

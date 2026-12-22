@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "Svegliata il {at}: il ragionatore risponde · salute: {level}",
  "sleep.woke_bad": "Svegliata il {at}, ma il ragionatore non risponde ancora · salute: {level}",
  "lib.keep_fixes": "Riusa le correzioni dell'ultima stampa",
- "lib.fix_supports": "supporti dal piatto"
+ "lib.fix_supports": "supporti dal piatto",
+ "lib.author_settings": "Usa le impostazioni dell'autore",
+ "lib.walls": "pareti",
+ "lib.supports": "supporti",
+ "lib.supports_off": "no",
+ "lib.supports_plate": "dal piatto",
+ "lib.supports_everywhere": "ovunque"
 }

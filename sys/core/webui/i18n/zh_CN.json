@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "已于 {at} 唤醒：推理器已就绪 · 健康状态：{level}",
  "sleep.woke_bad": "已于 {at} 唤醒，但推理器尚未就绪 · 健康状态：{level}",
  "lib.keep_fixes": "保留上次打印的修复",
- "lib.fix_supports": "来自底板的支撑"
+ "lib.fix_supports": "来自底板的支撑",
+ "lib.author_settings": "使用作者设置",
+ "lib.walls": "墙壁",
+ "lib.supports": "支撑",
+ "lib.supports_off": "无",
+ "lib.supports_plate": "从底板",
+ "lib.supports_everywhere": "处处"
 }

@@ -22,6 +22,8 @@ import threading
 import time
 from pathlib import Path
 
+from aurora import prt_dirs
+
 from . import prt_store, sys_config, sys_log
 
 log = sys_log.get_logger("printers")
@@ -42,7 +44,7 @@ def root(cfg: sys_config.Config, user: str | None, pid: str, make: bool = False)
     from . import prt_timelapse
     d = prt_timelapse._folder(cfg, user, pid, make=make) / DIR
     if make:
-        d.mkdir(exist_ok=True, mode=0o770)             # never setgid (C1024)
+        prt_dirs.shared(d)             # never setgid (C1024)
     return d
 
 
@@ -83,7 +85,7 @@ def begin(cfg: sys_config.Config, user: str | None, pid: str, file: str) -> tupl
         _end(got[0], got[1])
     key = f"a{int(time.time())}"
     d = root(cfg, user, pid, make=True) / key
-    d.mkdir(exist_ok=True, mode=0o770)
+    prt_dirs.shared(d)
     cap = {"key": key, "file": file, "began": time.time(), "frames": [], "ended": None, "task": None, "made": None}
     _save(d, cap)
     _light(cfg, user, pid, True)

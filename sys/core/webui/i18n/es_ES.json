@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "Despertada a las {at}: el razonador responde · salud: {level}",
  "sleep.woke_bad": "Despertada a las {at}, pero el razonador aún no responde · salud: {level}",
  "lib.keep_fixes": "Reutilizar las correcciones de la última impresión",
- "lib.fix_supports": "soportes desde la placa"
+ "lib.fix_supports": "soportes desde la placa",
+ "lib.author_settings": "Usar la configuración del autor",
+ "lib.walls": "paredes",
+ "lib.supports": "soportes",
+ "lib.supports_off": "ninguno",
+ "lib.supports_plate": "desde la placa",
+ "lib.supports_everywhere": "en todas partes"
 }

@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.99 — 2026-12-23
+
+1 publications since v0.3.98.
+
+- 2026-12-23 Printers: shared folders writable for the group under any umask (C1071, the v0.3.98 install), the 3MF author's settings offered in Prepara e stampa (C1070), the last print's fixes reused
+
 ## v0.3.98 — 2026-12-23
 
 2 publications since v0.3.96.

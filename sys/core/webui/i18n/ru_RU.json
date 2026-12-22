@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "Пробуждение в {at}: модуль рассуждений отвечает · состояние: {level}",
  "sleep.woke_bad": "Пробуждение в {at}, но модуль рассуждений ещё не отвечает · состояние: {level}",
  "lib.keep_fixes": "Использовать последние исправления печати",
- "lib.fix_supports": "опоры от пластины"
+ "lib.fix_supports": "опоры от пластины",
+ "lib.author_settings": "Использовать настройки автора",
+ "lib.walls": "стены",
+ "lib.supports": "опоры",
+ "lib.supports_off": "нет",
+ "lib.supports_plate": "от пластины",
+ "lib.supports_everywhere": "везде"
 }

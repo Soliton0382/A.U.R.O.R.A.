@@ -21,6 +21,8 @@ import re
 import threading
 from pathlib import Path
 
+from aurora import prt_dirs
+
 from . import prt_actions, prt_library, prt_store, sys_config, sys_log
 from .prt_driver import PrinterError
 
@@ -45,7 +47,7 @@ def _folder(cfg: sys_config.Config, user: str | None, pid: str, make: bool = Fal
         return prt_library.folder(cfg, user) / DIR / pid
     d = prt_library.ensure(cfg, user) / DIR
     for p in (d, d / pid):                              # 0o770, never setgid (C1024: RestrictSUIDSGID)
-        p.mkdir(exist_ok=True, mode=0o770)
+        prt_dirs.shared(p)
     return d / pid
 
 

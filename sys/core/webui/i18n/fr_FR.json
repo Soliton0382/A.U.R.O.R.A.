@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "Réveillée le {at} : le raisonneur répond · santé : {level}",
  "sleep.woke_bad": "Réveillée le {at}, mais le raisonneur ne répond pas encore · santé : {level}",
  "lib.keep_fixes": "Réutiliser les corrections de la dernière impression",
- "lib.fix_supports": "supports de la plaque"
+ "lib.fix_supports": "supports de la plaque",
+ "lib.author_settings": "Utiliser les paramètres de l'auteur",
+ "lib.walls": "murs",
+ "lib.supports": "supports",
+ "lib.supports_off": "aucun",
+ "lib.supports_plate": "de la plaque",
+ "lib.supports_everywhere": "partout"
 }

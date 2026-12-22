@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "Woken on {at}: the reasoner answers · health: {level}",
  "sleep.woke_bad": "Woken on {at}, but the reasoner does not answer yet · health: {level}",
  "lib.keep_fixes": "Reuse the last print's fixes",
- "lib.fix_supports": "supports from the plate"
+ "lib.fix_supports": "supports from the plate",
+ "lib.author_settings": "Use the author's settings",
+ "lib.walls": "walls",
+ "lib.supports": "supports",
+ "lib.supports_off": "none",
+ "lib.supports_plate": "from the plate",
+ "lib.supports_everywhere": "everywhere"
 }

@@ -4444,5 +4444,11 @@
  "live.watch_pause": "274241ba9004431b",
  "prt.stop_pending": "4a46732278b36664",
  "lib.keep_fixes": "8b6d72b931e80795",
- "lib.fix_supports": "23ebd19e13c99ab4"
+ "lib.fix_supports": "23ebd19e13c99ab4",
+ "lib.author_settings": "06d2f7e412bc53f4",
+ "lib.walls": "5fbffcac35e3cf8b",
+ "lib.supports": "66312e5e57ebd0b4",
+ "lib.supports_off": "140bedbf9c3f6d56",
+ "lib.supports_plate": "685bf0cf813fcaa8",
+ "lib.supports_everywhere": "11c209b437262b61"
 }

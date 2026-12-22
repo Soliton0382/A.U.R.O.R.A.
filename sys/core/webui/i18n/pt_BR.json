@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "Despertada em {at}: o raciocínio responde · saúde: {level}",
  "sleep.woke_bad": "Despertada em {at}, mas o raciocínio ainda não responde · saúde: {level}",
  "lib.keep_fixes": "Reutilizar os ajustes da última impressão",
- "lib.fix_supports": "suportes da placa"
+ "lib.fix_supports": "suportes da placa",
+ "lib.author_settings": "Usar as configurações do autor",
+ "lib.walls": "paredes",
+ "lib.supports": "suportes",
+ "lib.supports_off": "nenhum",
+ "lib.supports_plate": "da placa",
+ "lib.supports_everywhere": "em todos os lugares"
 }

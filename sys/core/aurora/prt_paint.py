@@ -21,6 +21,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from aurora import prt_dirs
+
 import numpy as np
 
 from . import sys_log
@@ -192,7 +194,7 @@ def prepared(cfg, user: str | None, item: dict) -> tuple[Raster, list]:
     with prt_thumb._drawing:                               # one at a time: never a CPU storm
         verts, faces, ext, cols = prt_thumb.painted(src)
         r = raster(verts, faces, ext, PREP * SS)
-    d.mkdir(exist_ok=True, mode=0o770)                     # never setgid (C1024)
+    prt_dirs.shared(d)                     # never setgid (C1024)
     tmp = npz.with_name(npz.name + ".tmp.npz")
     np.savez_compressed(tmp, ext=r.ext, shade=r.shade, used=np.array(r.used, np.int16),
                         colours=np.array(cols, dtype="U9"),
@@ -214,7 +216,7 @@ def preview(cfg, user: str | None, item: dict, colours: list, size: int = PREP) 
     full = [cols[k] if k < len(cols) and cols[k] else (project[k] if k < len(project) else DEFAULT)
             for k in range(max(len(cols), len(project), 1))]
     png = colourise(r, full, size)
-    out.parent.mkdir(exist_ok=True, mode=0o770)
+    prt_dirs.shared(out.parent)
     tmp = out.with_name(out.name + ".tmp")
     tmp.write_bytes(png)
     os.chmod(tmp, 0o664)

@@ -4445,5 +4445,11 @@
  "sleep.woke_ok": "Aufgeweckt um {at}: Der Reasoner antwortet · Gesundheit: {level}",
  "sleep.woke_bad": "Aufgeweckt um {at}, aber der Reasoner antwortet noch nicht · Gesundheit: {level}",
  "lib.keep_fixes": "Die letzten Korrekturen des Drucks wiederverwenden",
- "lib.fix_supports": "Stützen von der Druckplatte"
+ "lib.fix_supports": "Stützen von der Druckplatte",
+ "lib.author_settings": "Die Einstellungen des Autors verwenden",
+ "lib.walls": "Wände",
+ "lib.supports": "Stützen",
+ "lib.supports_off": "keine",
+ "lib.supports_plate": "von der Platte",
+ "lib.supports_everywhere": "überall"
 }

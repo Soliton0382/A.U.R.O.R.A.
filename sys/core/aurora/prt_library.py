@@ -23,6 +23,8 @@ import re
 import time
 from pathlib import Path
 
+from aurora import prt_dirs
+
 from . import sys_config, sys_users_layout as L
 
 FOLDER = "3d_models"
@@ -59,7 +61,7 @@ def ensure(cfg: sys_config.Config, user: str | None) -> Path:
     d = folder(cfg, user)
     # 0o770, not 0o2770: the service runs with RestrictSUIDSGID=yes, which refuses a setgid mode
     # with EPERM (C1024); the setgid bit is inherited from usr/<user> anyway.
-    d.mkdir(parents=True, exist_ok=True, mode=0o770)
+    prt_dirs.shared(d, parents=True)
     mark = d / NOBACKUP
     if not mark.exists():
         mark.write_text(MARK_TEXT, encoding="utf-8")
@@ -175,7 +177,7 @@ class Incoming:
         if self.name.lower().endswith(".3mf") and head[:4] != b"PK\x03\x04":
             self.tmp.unlink(missing_ok=True)
             raise Invalid("not a 3MF file (a 3MF is a zip)")
-        self.dir.mkdir(mode=0o770)  # setgid inherited from the parent; see ensure() (C1024)
+        self.dir.mkdir(mode=0o770); prt_dirs.shared(self.dir)  # setgid inherited from the parent; see ensure() (C1024)
         dst = self.dir / self.name
         os.replace(self.tmp, dst)
         os.chmod(dst, 0o664)

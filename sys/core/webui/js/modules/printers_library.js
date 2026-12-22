@@ -204,6 +204,7 @@ function prepare(o, m) {
   for (let k = 0; k < Math.max(1, past.length, cols.length); k++) addFil(past[k]);
   call(`/v1/aurora/models3d/${enc(m.id)}/paint`).then((r) => {
     used = r.used || null;
+    showAuthor(r.author || {});
     [...fils.children].forEach((row, k) => mark(row, k));
     repaint();
   }).catch(() => { picNote.textContent = t("lib.paint_none"); });
@@ -216,8 +217,36 @@ function prepare(o, m) {
   if (last.overrides && last.overrides.supports && last.overrides.supports !== "off") fixes.push(t("lib.fix_supports"));
   if (last.nozzle_temp) fixes.push(`${last.nozzle_temp} °C`);
   const keep = el("input"); keep.type = "checkbox"; keep.checked = true;
+  // C1070: the settings the model's author saved in the 3MF, offered ticked (the last print's fixes win over them)
+  let author = {};
+  const useAuthor = el("input"); useAuthor.type = "checkbox"; useAuthor.checked = true;
+  const authorLabel = el("label", "", ""); authorLabel.hidden = true;
+  const showAuthor = (a) => {
+    author = a;
+    const bits = [];
+    if (a.process && o.presets[noz.value].process.includes(a.process)) {
+      bits.push(a.process.split(" @")[0]);
+      if (!last.process) proc.value = a.process;
+    }
+    if (a.nozzle_temp) bits.push(`${a.nozzle_temp} °C`);
+    if (a.walls) bits.push(`${a.walls} ${t("lib.walls")}`);
+    const sup = { off: t("lib.supports_off"), plate: t("lib.supports_plate"), everywhere: t("lib.supports_everywhere") };
+    if (sup[a.supports]) bits.push(`${t("lib.supports")}: ${sup[a.supports]}`);
+    if (!bits.length) return;
+    authorLabel.replaceChildren(useAuthor, ` ${t("lib.author_settings")}: ${bits.join(", ")}`);
+    authorLabel.hidden = false;
+  };
   const keepLabel = el("label", "", "");
   if (fixes.length) keepLabel.append(keep, ` ${t("lib.keep_fixes")}: ${fixes.join(", ")}`);
+  const bodyFixes = () => {
+    const ov = {}; let temp;
+    if (useAuthor.checked && !authorLabel.hidden) {
+      for (const k of ["supports", "walls", "density"]) if (author[k] !== undefined) ov[k] = author[k];
+      temp = author.nozzle_temp;
+    }
+    if (fixes.length && keep.checked) { Object.assign(ov, last.overrides || {}); temp = last.nozzle_temp || temp; }
+    return { ...(Object.keys(ov).length ? { overrides: ov } : {}), ...(temp ? { nozzle_temp: temp } : {}) };
+  };
   const go = el("button", "", t("pj.slice")); go.type = "button"; go.disabled = !o.slicer.ok;
   const out = el("div", "prj-print-result");
   go.addEventListener("click", async () => {
@@ -229,7 +258,7 @@ function prepare(o, m) {
     try {
       const { job } = await call(`/v1/aurora/models3d/${enc(m.id)}/job`,
         { method: "POST", body: JSON.stringify({ nozzle: noz.value, process: proc.value, spools,
-          ...(fixes.length && keep.checked ? { overrides: last.overrides || undefined, nozzle_temp: last.nozzle_temp || undefined } : {}) }) });
+          ...bodyFixes() }) });
       out.replaceChildren();
       for (const p of job.plates) {
         const st = p.stats || {};
@@ -250,7 +279,7 @@ function prepare(o, m) {
     go.disabled = false;
   });
   box.append(el("p", "muted", t("lib.fil_hint")), field(t("pj.nozzle"), noz), field(t("pj.process"), proc), pic, picNote,
-    fils, more, less, ...(fixes.length ? [keepLabel] : []), go, out);
+    fils, more, less, authorLabel, ...(fixes.length ? [keepLabel] : []), go, out);
   return box;
 }
 

@@ -25,6 +25,8 @@ import re
 import threading
 import zipfile
 from pathlib import Path
+
+from aurora import prt_dirs
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -232,7 +234,7 @@ def tile(cfg, user: str | None, item: dict) -> Path | None:
         bad = d / f"{item['id']}.none"
         if bad.is_file() and bad.stat().st_mtime >= src.stat().st_mtime:
             return None                                  # tried already: not again until the file changes
-        d.mkdir(exist_ok=True, mode=0o770)               # never setgid (C1024)
+        prt_dirs.shared(d)               # never setgid (C1024)
         if src.suffix.lower() not in DRAWN:
             raise Unreadable("not drawn: " + src.suffix)
         with _drawing:                                   # one at a time: a page of tiles is not a CPU storm
