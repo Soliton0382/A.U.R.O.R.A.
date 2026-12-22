@@ -3,17 +3,17 @@
 faiss-cpu==1.15.1
 numpy==2.5.3
 pytest==9.1.1
-sentence-transformers==6.1.0
+sentence-transformers==6.3.0
 torch==2.14.0
 torchvision==0.29.0      # SAM 2.1 (background removal) needs its image processors
-transformers==5.17.0
+transformers==5.27.1
 pillow==13.0.0
-diffusers==0.40.0
-peft==0.21.1
-accelerate==1.15.0
+diffusers==0.43.0
+peft==0.22.0
+accelerate==1.16.0
 pywebpush==2.5.0
 mcp==2.2.0
-pypdf==6.21.4
+pypdf==7.2.0
 markdown-it-py==4.2.0
 fastapi==0.142.1
 uvicorn==0.54.0

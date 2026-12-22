@@ -26,6 +26,7 @@
     <string name="desk_expires">有効期限：%1$d秒後 · %2$s · 番号 %3$d</string>
     <string name="desk_which_program">承認するには、上記で確認したプログラムをタップしてください：</string>
     <string name="desk_wrong_program">プログラムが一致しません：リクエストを拒否しました。何も送信されませんでした。</string>
+    <string name="desk_plan_title">オーロラの計画</string>
     <string name="desk_refuse">拒否</string>
     <string name="desk_close">閉じる</string>
     <string name="desk_where_virtual">場所：PC上のウィンドウ内の仮想デスクトップ</string>
@@ -71,4 +72,14 @@
     <string name="shortcut_talk">Auroraに話す</string>
     <string name="contacts_ok">連絡先が許可されました: Auroraに再度問い合わせてください。</string>
     <string name="contacts_denied">連絡先がない場合、Auroraはあなたが指定した番号にのみ電話やメッセージを送信できます。</string>
+    <string name="model_sending">オーロラに送信中: %1$s</string>
+    <string name="model_sent">オーロラに送信完了: %1$s</string>
+    <string name="model_failed">オーロラへの送信に失敗しました: %1$s (%2$s)</string>
+    <string name="model_too_big">オーロラには大きすぎます（最大300 MB）: %1$s</string>
+    <string name="model_none">オーロラに送信する3Dモデルがありません（.stl, .3mf, .obj, .step または .zip 形式）。</string>
+    <string name="model_login">まずアプリでオーロラにサインインしてから、もう一度お試しください。</string>
+    <string name="share_label">オーロラの3Dモデル</string>
+    <string name="share_ask">あなたの3Dモデルにオーロラへ送信しますか？\n\n%1$s</string>
+    <string name="share_send">送信</string>
+    <string name="share_cancel">キャンセル</string>
 </resources>

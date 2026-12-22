@@ -1,6 +1,12 @@
-# Aurora for the Mac — experimental, not ready to install
+# Aurora for the Mac — experimental: installer in phase 3, the reasoner in the cloud
 
-In the repository since 8 October 2026: phases 1 and 2 of 5 done (PORTING.md), no installer yet (phase 3).
+In the repository since 8 October 2026: phases 1 and 2 of 5 done, phase 3 under way (PORTING.md): `install.sh`
+installs it — the reasoner in the cloud for now (the local llama.cpp comes later); what is not there yet on
+this system is listed in PORTING.md and docs/COMPATIBILITY.md (C1053: this page said «no installer yet»).
+
+    bash Aurora_mac/install.sh
+    bash ~/Aurora/uninstall.sh        # to remove it (keep the data, or everything) — C1061, not yet run on a real Mac
+
 Every publication builds this port from the Linux code and runs its platform tests (dev_publish.sh); on GitHub
 the **Ports** workflow (Actions → Ports → Run workflow, and every release tag) builds it on a real Mac,
 installs the requirements from PyPI, runs the platform tests and `probe.py` — the backend called for real on

@@ -48,10 +48,15 @@ PROTECTED = ("sys/core/ethics/CODE.md", "sys/core/aurora/sys_ethics.py", "sys/co
              "sys/core/aurora/plg_pin.py",                   # C815: a forged plugin's approved manifest, checked at load
              "sys/core/aurora/net_pinned.py",                # C816: the signed plugins' connection to a user's address
              "sys/core/desk/verifier.py",                    # N157: root's check before the desktop
+             "sys/core/desk/verifier_plan.py",               # N178 step 5: its free plans (split, module size)
              "sys/core/desk/verifier_service.py", "sys/core/desk/library_check.py",   # N157 stage 2: its socket,
              "sys/core/desk/safe_open.py",                   # the format it trusts, the runner's open
              "sys/core/desk/attest.py", "sys/core/desk/attest_roots.json",   # N157 3b: the phone's key
              "sys/core/desk/runner_hub.py", "sys/core/desk/runner.py",   # N157 4a: the handoff, the runner
+             "sys/core/desk/act_commands.py", "sys/core/desk/act_risk.py",   # N178 step 5: what root parses and
+             "sys/core/desk/plan_summary.py", "sys/core/desk/element_table.py",   # classifies a free plan with
+             "sys/core/desk/bench/lib_plan.py",              # N178 step 5: the per-step contract on the desktop
+             "sys/core/desk/bench/lib_plan_real.py",         # its owner-desktop stand-in and the review's checks
              "sys/core/aurora/sec_chat.py",                  # level A in what she says (N136)
              "sys/core/script/sys_root.py", "sys/core/script/sys_ethics_sign.py", "sys/core/script/sys_root_sync.py",
              "sys/core/script/sys_key_seal.py", "sys/core/script/sys_install_services.py",

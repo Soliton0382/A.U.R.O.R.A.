@@ -108,7 +108,8 @@ def test_the_runner_gives_the_desktop_s_addresses_for_a_desktop_record_only(tmp_
     assert R.RENDER == L.RENDER
     src = Path(R.__file__).read_text(encoding="utf-8")
     assert 'if rec["target"] == "desktop":                       # N157 4b (b)' in src
-    assert src.count("real_session(display)") == 1
+    assert src.count("real_session(display)") == 2                  # runs (N157) and plan sessions (N178, 18 Dec)
+    assert 'real = rec["target"] == "desktop"\n    if real:                                             # the owner\'s own session' in src
 
 
 def test_lib_run_real_mode_goes_to_lib_real_and_never_to_the_bench():

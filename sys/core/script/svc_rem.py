@@ -98,7 +98,8 @@ def choose(st: dict, system: bool = True) -> tuple[str | None, str]:
     night = in_dream_window(now)
     owed = owed_night(st["last"]["dream"], now)            # the machine off at night: the night made up by day
     when = "night window" if night else "the night missed, made up now"
-    if (night or owed) and not dreamt_tonight(st["last"]["dream"], now):
+    tried = dreamt_tonight(st["last"].get("dream_tried"), now)   # C1052: nothing to dream of, already tried tonight
+    if (night or owed) and not dreamt_tonight(st["last"]["dream"], now) and not tried:
         return "dream", f"{when}, no dream yet"
     night = night or owed
     if night and st.get("to_study") and not st.get("studied_tonight"):
@@ -267,6 +268,26 @@ def main() -> int:
                 log.info("forge: building a missing capability, run %s", f["started"])
         except (httpx.HTTPError, KeyError, ValueError) as e:
             log.warning("routines tick failed: %s", e)
+        try:                                          # 📥 N180 D3: new 3D models in the users' folders, told once
+            m = client.post(f"{BASE}/v1/aurora/models3d/scan").raise_for_status().json()
+            if m.get("told"):
+                log.info("3D models: %d new, proposed", m["told"])
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("3D models scan failed: %s", e)
+        try:                                          # 🦙 N193: llama.cpp weekly (if_due: caught up by day, N139)
+            client.post(f"{BASE}/v1/aurora/llama/update/check", params={"if_due": "true"}).raise_for_status()
+        except httpx.HTTPError as e:
+            log.warning("llama.cpp update check not started: %s", e)
+        try:                                          # 🛡️ N195: the pinned packages against OSV, daily (caught up by day)
+            client.post(f"{BASE}/v1/aurora/updates/cve/check", params={"if_due": "true"}).raise_for_status()
+        except httpx.HTTPError as e:
+            log.warning("CVE check not started: %s", e)
+        try:                                          # 🎞️ C1027: the prints Aurora follows, and her own timelapses
+            w = client.post(f"{BASE}/v1/aurora/printers/watch", timeout=120).raise_for_status().json()
+            if w.get("made"):
+                log.info("printers: %d timelapse(s) made", w["made"])
+        except (httpx.HTTPError, ValueError) as e:
+            log.warning("printers watch failed: %s", e)
         if time.time() - last_purge > 86400:          # daily: retention of every component's logs
             removed = sys_log.purge_all(cfg)
             log.info("log retention: %d old files removed", len(removed))

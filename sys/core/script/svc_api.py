@@ -305,6 +305,12 @@ if __name__ == "__main__":
             settle_updates()
         except Exception as e:                          # noqa: BLE001 - never fail the start
             log.warning("update state not checked: %s", e)
+        try:                                            # 🦙 N193: a llama.cpp trial a restart cut, ended
+            from aurora.api.updates import engine_at_start
+            if (done := engine_at_start()):
+                log.info("llama.cpp trial cut by a restart: %s", done)
+        except Exception as e:                          # noqa: BLE001 - never fail the start
+            log.warning("llama.cpp trial state not checked: %s", e)
 
     app.router.add_event_handler("startup", lambda: threading.Thread(target=_update_state, name="update-state",
                                                                       daemon=True).start())

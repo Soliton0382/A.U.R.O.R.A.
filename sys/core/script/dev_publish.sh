@@ -49,7 +49,12 @@ say "== .env.example from the schema (never behind the settings)"
 say "== dependencies: lock and known vulnerabilities"
 [ "$SRC/requirements.lock" -nt "$SRC/requirements.txt" ] || fail "requirements.txt changed: regenerate requirements.lock (pip-compile --generate-hashes)"
 if command -v pip-audit >/dev/null; then
-  pip-audit --disable-pip --require-hashes -r "$SRC/requirements.lock" || fail "known vulnerabilities above"
+  # N195 (owner, 23 Dec, after C1066): a vulnerability whose fix cannot be downloaded yet (none named, or named and
+  # not on PyPI) waits — rechecked every day by sys_cve, it does not stop the publish; one with a fix out still stops
+  # it. No network or any error: no exception at all, pip-audit decides alone (the safe side).
+  read -r -a IGNORE <<< "$("$SRC/.venv/bin/python" "$SRC/sys/core/script/sys_venv_cve.py" --waiting-ignores 2>/dev/null || true)"
+  [ "${#IGNORE[@]}" -gt 0 ] && echo "  waiting for a downloadable fix (rechecked daily, N195): ${IGNORE[*]//--ignore-vuln /}"
+  pip-audit --disable-pip --require-hashes "${IGNORE[@]}" -r "$SRC/requirements.lock" || fail "known vulnerabilities above"
 else
   echo "  pip-audit not installed: vulnerability scan skipped (pipx install pip-audit)"
 fi
@@ -69,7 +74,7 @@ fi
 
 say "== the root holds only what belongs there"
 # a stray file at the top (C306: «0.2.7», a command's error output, public for 4 days) stops the publish
-stray=$(grep -v '/' "$LIST" | grep -vxE '\.dockerignore|\.env\.example|\.gitignore|CHANGELOG\.md|CITATION\.cff|LICENSE|NOTICE|README(\.en)?\.md|SECURITY\.md|install\.sh|uninstall\.sh|pyproject\.toml|requirements\.(txt|lock)' || true)
+stray=$(grep -v '/' "$LIST" | grep -vxE '\.dockerignore|\.env\.example|\.gitignore|CHANGELOG\.md|CITATION\.cff|LICENSE|NOTICE|THIRD_PARTY_NOTICES\.md|README(\.en)?\.md|SECURITY\.md|install\.sh|uninstall\.sh|pyproject\.toml|requirements\.(txt|lock)' || true)
 [ -z "$stray" ] || fail "unexpected files at the root (take them away or add them to this list): $stray"
 
 say "== plugins forged on this machine"

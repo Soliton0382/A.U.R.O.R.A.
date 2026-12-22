@@ -235,9 +235,13 @@ def arxiv(fetch: Fetch, cfg, domain: str, spec: dict, st: dict, want: int, deep:
     cat = cats[i]
     offsets = st.setdefault("offsets", {})
     start = offsets.get(cat, 0) if deep else 0
-    xml = fetch(cfg["AURORA_ARXIV_API"], search_query=f"cat:{cat}", sortBy="submittedDate", sortOrder="descending",
-                start=start, max_results=max(want * 3, 30)).text
-    entries = parse_atom(xml)
+    size = max(want * 3, 30)
+    if deep and start + size > 10000:                 # arXiv's API serves no window past 10000 results (it answers 500):
+        entries = []                                  # the category is finished, no request that can only fail again
+    else:
+        xml = fetch(cfg["AURORA_ARXIV_API"], search_query=f"cat:{cat}", sortBy="submittedDate", sortOrder="descending",
+                    start=start, max_results=size).text
+        entries = parse_atom(xml)
     st["i"] = i + 1
     if deep:
         offsets[cat] = start + len(entries)

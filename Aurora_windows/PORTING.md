@@ -129,6 +129,8 @@ was on (GUARDS). **Done 8 Oct (the owner's «A»):** an AppContainer per plugin 
 | github | its own program, sys/runtime/github-mcp-server (Go) — **no script installs it, not even on Linux** (found 8 Oct) | 🔨 phase 3: the installer downloads the release asset of the system (github-mcp-server_Windows_x86_64.zip) — on Linux too |
 | dropbox, tiktok | authorize.py, told as `.venv/bin/python …` | 🔨 phase 3: the command written per system (.venv\Scripts\python.exe) |
 | fem (N155) | FEniCSx's own Python, sys/runtime/fenicsx (micromamba, sys_fem_install.sh on Linux) | 🔨 phase 3: it is not in the Windows installer yet (phase 3): the plugin says «not installed» |
+| evidentia (add-on) | root's copy of the add-on, /usr/local/lib/aurora/sys/evidentia (`sudo aurora-root install evidentia`, Linux only) | ⏸️ not on Windows: the host lists it «not available on this system yet» and never starts it (C1049, sys_addons.plugin_missing); its path became C:\usr\local\lib\… on Windows |
+| publications | Zenodo over the network, its folder usr/publications | ⛔ C1050 (open): «No module named 'mcp.server'» on the clean install of 21 Dec while the other plugins start; first suspect the AppContainer's grants on site-packages\mcp |
 | security (host firewall part) | nftables | ⏸️ phase 4 (Windows Defender Firewall (New-NetFirewallRule): to decide); the firewall's API part (Sophos) is portable |
 
 ## Phase 3's list, from the Linux suite on a real machine (8 Oct, M149)
@@ -143,6 +145,12 @@ Poppler, Caddy), build.py into %TEMP% and the code copied over C:\Aurora (roboco
 never touched), venv from requirements.txt, the cloud model listed and tried, the profile, .env, the folder's ACL
 (owner, SYSTEM, Administrators), the models, the key in %ProgramData%\Aurora\keys and the signature, six scheduled
 tasks (`sys_install_tasks.py`), Caddy's root in LocalMachine\Root, the firewall rule for the home network.
+
+`Aurora_windows\uninstall.ps1` (C1056, 22 Dec; put at the top of the built tree by build.py, C1061): uninstall.sh's two
+choices — keep the data, or remove everything with a double confirmation and usr\ moved to the profile, its sealed
+files opened first — the tasks of \Aurora\ that run from that folder and the empty task folder, what still runs from
+it, Caddy's root (by the thumbprint of the authority in %APPDATA%\Caddy), the firewall rule, %ProgramData%\Aurora when
+no other installation's tasks remain. The programs winget installed stay (listed). Unattended: AURORA_UNINSTALL_<NAME>.
 
 What a real Windows taught, each fixed:
 

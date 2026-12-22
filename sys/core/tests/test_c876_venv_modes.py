@@ -48,7 +48,7 @@ def test_the_health_page_says_it_in_red_with_the_command(tmp_path):
     os.chmod(v / "lib" / "site-packages" / "opentelemetry" / "context" / "__init__.py", 0o664)
     assert sys_health.venv_line(v, now=2.0)[0] == "ok"                 # walked at most every 10 minutes
     level, text, detail = sys_health.venv_line(v, now=700.0)
-    assert level == "down" and "1" in text and detail.startswith(sys_venv_modes.FIX)
+    assert level == "down" and "1" in text and sys_venv_modes.FIX in detail and "sys_venv_sync.py" in detail
 
 
 def test_verify_refuses_a_writable_venv_even_when_the_code_is_signed(repo, capsys):   # noqa: F811

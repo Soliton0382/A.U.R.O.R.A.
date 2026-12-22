@@ -420,3 +420,40 @@ def test_the_units_and_files_of_part_a():
     src = Path(S.__file__).read_text(encoding="utf-8")
     assert 'socks["brake"].accept()' in src and "on_brake=hub.brake" in src
     assert threading  # noqa: B018 — the hub's readers are threads (imported for the waits above)
+
+
+def test_review6_an_unknown_target_is_off_never_waved_through(tmp_path):
+    b = H.Brake(ME, tmp_path / "state")
+    assert b.why_not("virtual") is None
+    assert "unknown target" in b.why_not("real")
+    assert "unknown target" in b.why_not("")
+
+
+def test_n178_root_lists_the_programs_for_free_plans_real_root_owned_no_browsers(tmp_path):
+    sys.path.insert(0, str(CORE / "script"))
+    import sys_root_desk_trust as T
+
+    def write(path, data, mode, owner=None):
+        path.write_bytes(data)
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    with pytest.raises(T.Refused, match="pair"):
+        T.apps(write, "list", etc=etc)
+    (etc / "verifier.json").write_text(json.dumps({"targets": ["virtual"]}))
+    assert T.apps(write, "list", etc=etc) == []
+    sh = os.path.realpath("/usr/bin/env")                                 # a root-owned program on every system
+    if os.stat(sh).st_uid != 0 or os.stat(tmp_path).st_uid == 0:          # a cage that maps the owners (the change's
+        pytest.skip("owners remapped here (a caged run): root-owned cannot be told")   # live tests): the rest needs them
+    assert T.apps(write, "add", sh, etc=etc) == [sh]
+    assert json.loads((etc / "verifier.json").read_text())["plan_apps"] == [sh]
+    with pytest.raises(T.Refused, match="real absolute"):
+        T.apps(write, "add", "kate", etc=etc)
+    mine = tmp_path / "prog"
+    mine.write_text("#!/bin/sh\n")
+    mine.chmod(0o755)
+    with pytest.raises(T.Refused, match="root-owned"):
+        T.apps(write, "add", str(mine), etc=etc)
+    if os.path.exists("/usr/bin/firefox") and os.path.realpath("/usr/bin/firefox") == "/usr/bin/firefox":
+        with pytest.raises(T.Refused, match="browsers"):
+            T.apps(write, "add", "/usr/bin/firefox", etc=etc)
+    assert T.apps(write, "remove", sh, etc=etc) == []

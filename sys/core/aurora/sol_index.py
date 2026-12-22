@@ -419,15 +419,19 @@ class IndexSet:
         return entry
 
     @staticmethod
-    def _exact(vectors: np.ndarray, q: np.ndarray, start: int, k: int) -> tuple[np.ndarray, np.ndarray]:
-        best_s, best_i = np.empty(0, np.float32), np.empty(0, np.int64)
+    def _exact(vectors: np.ndarray, qs: np.ndarray, start: int, k: int) -> tuple[np.ndarray, np.ndarray]:
+        """The k best rows from `start` on for every query of `qs` (n, d): scores and rows (n, <=k), best first.
+        C1020: one pass over the vectors for all the queries — they were read and converted once per query, and a
+        synapse growth of 30 passages over 1.6 million exact rows held the API's CPU for hours."""
+        qs = np.atleast_2d(np.asarray(qs, dtype=np.float32))
+        best_s, best_i = np.empty((len(qs), 0), np.float32), np.empty((len(qs), 0), np.int64)
         for i in range(start, vectors.shape[0], 65536):
-            block = np.asarray(vectors[i:i + 65536], dtype=np.float32) @ q
-            top = np.argpartition(-block, min(k, len(block)) - 1)[:k]
-            best_s = np.concatenate([best_s, block[top]])
-            best_i = np.concatenate([best_i, top + i])
-        keep = np.argsort(-best_s)[:k]
-        return best_s[keep], best_i[keep]
+            block = qs @ np.asarray(vectors[i:i + 65536], dtype=np.float32).T
+            top = np.argpartition(-block, min(k, block.shape[1]) - 1, axis=1)[:, :k]
+            best_s = np.concatenate([best_s, np.take_along_axis(block, top, axis=1)], axis=1)
+            best_i = np.concatenate([best_i, top + i], axis=1)
+        keep = np.argsort(-best_s, axis=1)[:, :k]
+        return np.take_along_axis(best_s, keep, axis=1), np.take_along_axis(best_i, keep, axis=1)
 
     def search(self, queries: np.ndarray, k: int, sections: set[str] | None = None,
                user: str | None = None, domains: frozenset | set | None = None) -> list[list[tuple[str, float, str, str]]]:
@@ -444,15 +448,15 @@ class IndexSet:
             if e is None:
                 continue
             m, count = e["manifest"], e["manifest"]["count"]
+            covered = m["hnsw_count"] if e["hnsw"] is not None else 0
+            exact = self._exact(e["vectors"], queries, covered, k) if covered < count else None   # C1020: one pass
             for qi, q in enumerate(queries):
                 scores, rows = np.empty(0, np.float32), np.empty(0, np.int64)
-                covered = m["hnsw_count"] if e["hnsw"] is not None else 0
                 if covered:
                     s, r = e["hnsw"].search(q[None, :], min(k, covered))
                     ok = r[0] >= 0
                     scores, rows = s[0][ok].astype(np.float32), r[0][ok].astype(np.int64)
-                if covered < count:
-                    s2, r2 = self._exact(e["vectors"], q, covered, k)
-                    scores, rows = np.concatenate([scores, s2]), np.concatenate([rows, r2])
+                if exact is not None:
+                    scores, rows = np.concatenate([scores, exact[0][qi]]), np.concatenate([rows, exact[1][qi]])
                 results[qi] += [(e["sids"][r].decode("ascii"), float(s), section, domain) for s, r in zip(scores, rows)]
         return [sorted(r, key=lambda x: -x[1])[:k] for r in results]

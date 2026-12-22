@@ -82,12 +82,8 @@ class Register:
             os.replace(tmp, self.path)
 
 
-def check(fd: int, root_pub, clock=time.time, register: Register | None = None) -> tuple[dict, bytes]:
-    """The record and the procedure's bytes of one delivery, or Refused."""
-    import hashlib
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric import ec
+def _sealed(fd: int) -> dict:
+    """The JSON body of a sealed memfd root handed over (write, grow, shrink and seals forbidden), or Refused."""
     try:                                                 # a tmpfs file answers F_GET_SEALS too: the kind first
         if not os.readlink(f"/proc/self/fd/{fd}").startswith("/memfd:"):
             raise Refused("not a memfd")
@@ -99,7 +95,16 @@ def check(fd: int, root_pub, clock=time.time, register: Register | None = None) 
     size = os.fstat(fd).st_size
     if size > MAX_BODY:
         raise Refused("too large")
-    body = json.loads(os.pread(fd, size, 0))
+    return json.loads(os.pread(fd, size, 0))
+
+
+def check(fd: int, root_pub, clock=time.time, register: Register | None = None) -> tuple[dict, bytes]:
+    """The record and the procedure's bytes of one delivery, or Refused."""
+    import hashlib
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    body = _sealed(fd)
     rec_b, sig, raw = body["record"].encode("utf-8"), bytes.fromhex(body["sig"]), body["procedure"].encode("utf-8")
     try:
         root_pub.verify(sig, rec_b, ec.ECDSA(hashes.SHA256()))
@@ -226,6 +231,162 @@ def _result(work: Path) -> dict:
     return {"state": "done", **({"read": reads[-1][:200]} if reads else {})}
 
 
+# ---- N178 step 5: a plan session (design v2 F1, F2, F4, F10) ---------------------------------------------------------
+PLAN_TYPES = ("plan_open", "plan_record")
+PLAN_RUN_S = 120
+PLAN_TARGETS = ("virtual", "desktop")                   # verifier_plan's own list (root signs only those)
+SESSION_S = 600                                        # a plan session, all its plans included
+
+
+def machine_id() -> str:
+    """desk/verifier_plan._machine_id: this computer as root names it in plan_open and plan_record."""
+    import hashlib
+    try:
+        return hashlib.sha256(Path("/etc/machine-id").read_bytes().strip()).hexdigest()[:16]
+    except OSError:
+        return "unknown"
+
+
+def check_signed(fd: int, root_pub, kind: str, clock=time.time) -> dict:
+    """A plan_open or plan_record from root: sealed, root's signature, its type, not expired, for this user and PC."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    body = _sealed(fd)
+    rec_b, sig = body["record"].encode("utf-8"), bytes.fromhex(body["sig"])
+    try:
+        root_pub.verify(sig, rec_b, ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature:
+        raise Refused("not root's") from None
+    rec = json.loads(rec_b)
+    if kind not in PLAN_TYPES or rec.get("type") != kind:
+        raise Refused(f"a signed {rec.get('type')!r}, not a {kind}")
+    exp = rec.get("expires")
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool) or clock() > exp:
+        raise Refused("expired (or no expiry)")
+    if rec.get("owner_uid") != os.getuid() or rec.get("pc") != machine_id() or rec.get("target") not in PLAN_TARGETS:
+        raise Refused("not for this user, this computer or a known desktop")
+    return rec
+
+
+def plan_ok(rec: dict, session: dict) -> None:
+    """The plan_record is for the table this session read and sent: app, process, and the table's own digest."""
+    sys.path.insert(0, str(HERE.parent))
+    from desk import element_table
+    if rec.get("pointer", False) is not session.get("pointer", False):   # review 18 Dec #6
+        raise Refused("the plan's mouse is not the session's")
+    if rec.get("target") != session.get("target", "virtual"):
+        raise Refused("the plan's desktop is not the session's")
+    t = session.get("table")
+    if t is None:
+        raise Refused("no table read in this session")
+    if rec.get("app") != {"exe": session["exe"], "pid": t["pid"]}:
+        raise Refused("another app or process")
+    table = element_table.build(Path(session["exe"]).name, t["pid"], tuple(t["frame"]), t["raw"])
+    if rec.get("table_sha256") != element_table.digest(session["exe"], t["pid"], table):
+        raise Refused("not the table this session read")
+    if not isinstance(rec.get("lines"), list) or not isinstance(rec.get("run_s"), (int, float)) \
+            or rec["run_s"] > PLAN_RUN_S:
+        raise Refused("record: lines and run_s")
+
+
+def plan_session(rec: dict, conn: socket.socket, root_pub, tell, display: str, work: Path, brake_fd: int,
+                 register: Register) -> dict:
+    """One session: lib_plan on the virtual desktop reads the app; each table goes to root, each plan_record comes
+    back on this connection and is checked here against the LATEST table, then lib_plan runs it; plans in a row (owner,
+    18 Dec) up to lib_plan's MAX_PLANS, the first doubt ends the session; the brake stops it at any time."""
+    import select
+    n, exe = rec["session"], rec["exe"]
+    work.mkdir(parents=True, exist_ok=True, mode=0o700)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "LANG": "C.UTF-8", "N152_WINDOWED": display,
+           "N152_SCRATCH": str(work / "bench")}
+    real = rec["target"] == "desktop"
+    if real:                                             # the owner's own session, by lib_real's names only
+        env.update(real_session(display))
+    open_s = min(float(rec.get("open_s", 180)), 180.0)
+    p = subprocess.Popen(["/usr/bin/python3", "-I", "-B", str(HERE / "bench" / "lib_plan.py"), "--scratch",
+                          str(work / "bench"), "--work", str(work), "--exe", exe, "--open-s", str(open_s),
+                          "--target", rec["target"], *(["--pointer"] if rec.get("pointer") is True else []),
+                          *(["--brake-fd", str(brake_fd)] if real and brake_fd >= 0 else [])],
+                         env=env, stdout=subprocess.DEVNULL, stderr=open(work / "lib_plan.log", "wb"), close_fds=True,
+                         pass_fds=(brake_fd,) if real and brake_fd >= 0 else ())
+    session, k, seen, why = {"exe": exe, "pointer": rec.get("pointer") is True, "target": rec["target"]}, 0, 0, None
+    end = time.monotonic() + SESSION_S
+    while p.poll() is None and time.monotonic() < end:
+        if brake_fd >= 0 and brake_armed(brake_fd):
+            why = "the brake"
+            break
+        rf = work / f"result-{k}.json"
+        if (work / f"plan-{k}.json").exists() and rf.exists():     # plan k ran: its result, then the next table
+            try:
+                res = json.loads(rf.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                res = None
+            if res is not None:
+                tell({"number": n, "plan": {"index": k, **{x: str(res.get(x) or "")[:200] for x in ("state", "why")},
+                                            "read": "; ".join(map(str, res.get("said") or []))[:200]}})
+                session.pop("table", None)
+                k += 1
+        tf = work / f"table-{k}.json"
+        if "table" not in session and tf.exists():
+            try:                                             # lib_plan writes it whole (tmp + rename); a bad one
+                t = json.loads(tf.read_text(encoding="utf-8"))   # is read again on the next turn
+                session["table"] = {x: t[x] for x in ("pid", "frame", "raw")}
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            tell({"number": n, "table": dict(session["table"])})
+        if (work / "progress.jsonl").exists():
+            seen = _forward(work / "progress.jsonl", seen, n, tell)
+        r, _, _ = select.select([conn], [], [], 0.2)
+        if not r:
+            continue
+        msg, anc, _f, _ = conn.recvmsg(16, socket.CMSG_SPACE(8))
+        fds = [fd for lvl, kind, d in anc if lvl == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS
+               for fd in struct.unpack(f"{len(d) // 4}i", d[:len(d) - len(d) % 4])]
+        try:
+            if not msg:
+                why = "root closed"
+                break
+            if msg != b"planrun\n" or len(fds) != 1 or (work / f"plan-{k}.json").exists():
+                continue                                     # one plan per table; nothing else while it is open
+            try:
+                pr = check_signed(fds[0], root_pub, "plan_record")
+                plan_ok(pr, session)                         # against the table of THIS step (k)
+                if pr["number"] in register:
+                    raise Refused(f"plan {pr['number']} already")
+                register.add(pr["number"], float(pr["expires"]))
+            except (Refused, ValueError, KeyError, TypeError) as e:
+                why = f"the runner refused the plan: {e}"[:200]
+                break
+            tmp = work / "plan.tmp"
+            tmp.write_text(json.dumps({"lines": pr["lines"], "run_s": pr["run_s"]}, ensure_ascii=False))
+            os.replace(tmp, work / f"plan-{k}.json")
+        finally:
+            for fd in fds:
+                os.close(fd)
+    if p.poll() is None:
+        p.kill()
+        p.wait()
+        out = {"state": "stopped", "why": why or "longer than the session's limit"}
+    else:
+        rf = work / f"result-{k}.json"
+        if (work / f"plan-{k}.json").exists() and rf.exists():   # the last plan's result, if not told yet
+            try:
+                res = json.loads(rf.read_text(encoding="utf-8"))
+                tell({"number": n, "plan": {"index": k, **{x: str(res.get(x) or "")[:200] for x in ("state", "why")},
+                                            "read": "; ".join(map(str, res.get("said") or []))[:200]}})
+            except (OSError, ValueError):
+                pass
+        try:
+            fin = json.loads((work / "end.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            fin = {"state": "stopped", "why": "the session left no result"}
+        out = {"state": "done" if fin.get("state") == "done" else "stopped", "why": str(fin.get("why") or "")[:200]}
+        out = {x: v for x, v in out.items() if v}
+    tell({"number": n, **out})
+    return out
+
+
 def serve(sock_path: Path = SOCK, display: str = "") -> None:
     from cryptography.hazmat.primitives import serialization
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -249,6 +410,23 @@ def serve(sock_path: Path = SOCK, display: str = "") -> None:
             return                                       # root closed: the unit starts again
         fds = [fd for lvl, kind, d in anc if lvl == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS
                for fd in struct.unpack(f"{len(d) // 4}i", d[:len(d) - len(d) % 4])]
+        if msg == b"plan\n" and len(fds) == 2:            # N178 step 5: a plan session (memfd, brake's read end)
+            try:
+                rec = check_signed(fds[0], root_pub, "plan_open")
+            except (Refused, ValueError, KeyError, TypeError) as e:
+                print(f"aurora-desk-runner: plan refused: {e}", file=sys.stderr)
+                rec = None
+                if (n := _number_of(fds[0], "session")) is not None:   # root's busy closes (its own session only)
+                    tell({"number": n, "state": "stopped", "why": f"the runner refused: {e}"[:200]})
+            finally:
+                os.close(fds[0])
+            try:
+                if rec is not None:
+                    plan_session(rec, s, root_pub, tell, display,
+                                 Path(tempfile.mkdtemp(prefix=f"plan-{rec['session']}-", dir=_mk(base))), fds[1], register)
+            finally:
+                os.close(fds[1])
+            continue
         if msg != b"run\n" or len(fds) != 2:            # the memfd and the brake's read end
             for fd in fds:
                 os.close(fd)
@@ -269,9 +447,9 @@ def serve(sock_path: Path = SOCK, display: str = "") -> None:
             os.close(fds[1])
 
 
-def _number_of(fd: int) -> int | None:
+def _number_of(fd: int, key: str = "number") -> int | None:
     try:
-        n = json.loads(json.loads(os.pread(fd, MAX_BODY, 0))["record"])["number"]
+        n = json.loads(json.loads(os.pread(fd, MAX_BODY, 0))["record"])[key]
         return n if isinstance(n, int) and not isinstance(n, bool) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None

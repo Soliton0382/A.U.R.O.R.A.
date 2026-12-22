@@ -48,7 +48,8 @@ SKIP_NAMES = {"gpu.lock", "heartbeat"}                  # live markers, not data
 SKIP_SUFFIXES = (".db-wal", ".db-shm", ".lock", ".tmp", ".part", ".pyc")
 SKIP_STATUS = ("bench", "backup")                       # in the status folder: benchmarks are rebuilt, the backup's own
                                                         # state stays local
-SKIP_HOME = (".cache", ".nv")                           # the service account's home: what its programs rebuild
+SKIP_HOME = (".cache", ".nv",                           # the service account's home: what its programs rebuild,
+             ".local/share/Trash")                      # and its trash (N193: old llama.cpp builds, ~300 MB each)
 LIBRARY = ("knowledge", "index/knowledge")            # in the vault: the knowledge library the harvester grows every day
 LIBRARY_EVERY_S = 7 * 86400                            # C795: taken again once a week, not every night (11 GB a night)
 OWN_KEY = ".config/aurora/backup.key"                   # the service's home holds the backup's key: never in the backup (C491)

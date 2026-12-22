@@ -26,6 +26,7 @@
     <string name="desk_expires">Läuft ab in %1$d s · %2$s · Nr. %3$d</string>
     <string name="desk_which_program">Um zuzustimmen, tippen Sie auf das oben gelesene Programm:</string>
     <string name="desk_wrong_program">Falsches Programm: Anfrage abgelehnt, es wurde nichts gesendet.</string>
+    <string name="desk_plan_title">Auroras Plan</string>
     <string name="desk_refuse">Ablehnen</string>
     <string name="desk_close">Schließen</string>
     <string name="desk_where_virtual">Wo: der virtuelle Desktop, in einem Fenster auf Ihrem PC</string>
@@ -71,4 +72,14 @@
     <string name="shortcut_talk">Mit Aurora sprechen</string>
     <string name="contacts_ok">Kontakte erlaubt: Aurora kann erneut gefragt werden.</string>
     <string name="contacts_denied">Ohne Zugriff auf die Kontakte kann Aurora nur eine Nummer anrufen oder eine Nachricht senden, die ihr genannt wird.</string>
+    <string name="model_sending">Sende an Aurora: %1$s</string>
+    <string name="model_sent">Modell an Aurora gesendet: %1$s</string>
+    <string name="model_failed">Das Modell konnte nicht an Aurora gesendet werden: %1$s (%2$s)</string>
+    <string name="model_too_big">Zu groß für Aurora (maximal 300 MB): %1$s</string>
+    <string name="model_none">Kein 3D-Modell zum Senden an Aurora (.stl, .3mf, .obj, .step oder eine .zip-Datei).</string>
+    <string name="model_login">Melde dich zuerst in der App bei Aurora an und versuche es dann erneut.</string>
+    <string name="share_label">Auroras 3D-Modelle</string>
+    <string name="share_ask">An Aurora senden, in deine 3D-Modelle?\n\n%1$s</string>
+    <string name="share_send">Senden</string>
+    <string name="share_cancel">Abbrechen</string>
 </resources>

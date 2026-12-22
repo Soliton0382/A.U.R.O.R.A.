@@ -789,8 +789,6 @@ NETWORK = [
     except (OSError, ValueError, ImportError):
         pass""",
      "sec_fwapi: this machine's own addresses, never blocked (C180)"),
-    ("sys/core/aurora/sys_health.py", "import shutil\nimport subprocess\n", "import os\nimport shutil\nimport subprocess\n",
-     "sys_health: os for os.devnull"),
     ("sys/core/aurora/sys_health.py",
      """        r = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "5",""",
      """        r = subprocess.run(["curl", "-s", "-o", os.devnull, "-w", "%{http_code}", "--max-time", "5",   # NUL on Windows""",
@@ -870,11 +868,11 @@ PATHS = [
 ]
 
 REQUIREMENTS = [
-    ("requirements.txt", "accelerate==1.15.0\n",
-     "accelerate==1.15.0\npsutil==7.2.2            # sys_platform: CPU, memory, sockets, addresses on every system (the version in requirements.lock)\n",
+    ("requirements.txt", "accelerate==1.16.0\n",
+     "accelerate==1.16.0\npsutil==7.2.2            # sys_platform: CPU, memory, sockets, addresses on every system (the version in requirements.lock)\n",
      "requirements: psutil named, not only pulled in by accelerate"),
-    ("requirements.txt", "accelerate==1.15.0\n",
-     "accelerate==1.15.0\ntzdata==2026.5 ; sys_platform == \"win32\"   # the time zones (the PSF's own): Windows has no IANA database (a real Windows, 8 Oct)\n",
+    ("requirements.txt", "accelerate==1.16.0\n",
+     "accelerate==1.16.0\ntzdata==2026.5 ; sys_platform == \"win32\"   # the time zones (the PSF's own): Windows has no IANA database (a real Windows, 8 Oct)\n",
      "requirements: tzdata on Windows, where Python finds no time zone without it"),
 ]
 

@@ -134,12 +134,95 @@ def serve(v: V.Verifier, uid: int, line: bytes | None, hub=None) -> dict:
             return {"status": "delivered" if sent else "not_delivered", "number": n,
                     "sha256": hashlib.sha256(out["procedure"]).hexdigest(), **({"why": why} if why else {})}
         return out
+    if op == "plan_open":                                # N178 step 5: read an allowed app on the virtual desktop
+        if not isinstance(msg.get("exe"), str):
+            return bad("plan_open: exe (text)")
+        if not isinstance(msg.get("pointer", False), bool):
+            return bad("plan_open: pointer (true/false)")
+        if not isinstance(msg.get("target", "virtual"), str):
+            return bad("plan_open: target (text)")
+        out = v.session_open(uid, msg["exe"], msg.get("pointer", False), msg.get("target", "virtual"))
+        if out["status"] != "open":
+            return out
+        rb, sig = out["record"]
+        if hub is None or not hub.open_plan(rb, sig):
+            why = "busy: a run is going on" if hub is not None and hub.busy_now() is not None else "no runner attached"
+            v._log("not_delivered", session=out["session"], why=why)
+            return {"status": "not_delivered", "session": out["session"], "why": why}
+        return {"status": "opening", "session": out["session"]}
+    if op == "plan_table":                               # the session's table (id and lines), its run, the table after
+        n = msg.get("session")
+        if not isinstance(n, int) or isinstance(n, bool):
+            return bad("plan_table: session (integer)")
+        if uid != v.uid:
+            return {"status": "refused", "why": "only Aurora's user asks"}
+        return _plan_view(hub.plan_state(n)) if hub is not None else {"status": "unknown"}
+    if op == "plan_request":                             # N178 step 5: a free plan on a table the runner gave root
+        tid, plan, target = msg.get("table_id"), msg.get("plan"), msg.get("target")
+        if not isinstance(tid, str) or not isinstance(plan, str) or not isinstance(target, (str, type(None))):
+            return bad("plan_request: table_id (text), plan (text), target (text, optional)")
+        out = v.plan_request(uid, tid, plan, target)
+        if out["status"] == "approve":
+            return {"status": "approve", "r": out["r"].decode("utf-8"), "sig": out["sig"].hex(),
+                    "number": json.loads(out["r"])["number"]}
+        return out
+    if op in ("plan_answer", "plan_decline"):
+        n, rho = msg.get("number"), msg.get("rho")
+        if not isinstance(n, int) or isinstance(n, bool) or not isinstance(rho, str):
+            return bad(f"{op}: number (integer) and rho (hex)")
+        try:
+            rb = bytes.fromhex(rho)
+        except ValueError:
+            return bad(f"{op}: rho is not hex")
+        if op == "plan_decline":
+            return v.plan_decline(uid, n, rb)
+        out = v.plan_answer(uid, n, rb)
+        if out["status"] == "run":                     # into the session that read its table (runner: F2 contract)
+            rb, sig = out["record"]
+            session = hub.session_of(json.loads(rb)["table_id"]) if hub is not None else None
+            sent = session is not None and hub.deliver_plan(session, rb, sig)
+            why = None if sent else "its session is closed (or no runner)"
+            v._log("delivered" if sent else "not_delivered", number=n, **({"why": why} if why else {}))
+            return {"status": "delivered" if sent else "not_delivered", "number": n, "session": session,
+                    **({"why": why} if why else {})}
+        return out
     if op == "status":                                   # what the runner reported, filtered (runner_hub.clean)
         n = msg.get("number")
         if not isinstance(n, int) or isinstance(n, bool):
             return bad("status: number (integer)")
         return hub.state(n) if hub is not None else {"status": "unknown"}
-    return bad("op: hello, request, answer or status")
+    return bad("op: hello, request, answer, status, plan_open, plan_table, plan_request, plan_answer or plan_decline")
+
+
+def _plan_view(st: dict) -> dict:
+    """A session as Aurora sees it; the table after the run numbered by root's own code (data for the chat, F2)."""
+    after = st.pop("after", None)
+    if isinstance(after, dict):
+        from desk import element_table
+        try:
+            t = element_table.build("app", 0, tuple(after.get("frame") or ()), after.get("raw"))
+            st["after_lines"] = t.lines()
+        except (ValueError, TypeError):
+            st["after_lines"] = []
+    return st
+
+
+def make_gate(brake, hub):
+    """The brake's word, then busy. C1019: a plan's own open session is not «a run going on» for its plans (`own`)."""
+    def gate(target, own=None):
+        busy = hub.busy_now()
+        return brake.why_not(target) or ("busy: a run is going on" if busy is not None and busy != own else None)
+    return gate
+
+
+def on_table(v: V.Verifier):
+    """The hub's callback: the runner's table to verifier.table_put, as the owner's runner, for the session's app."""
+    def put(session: int, exe: str, t: dict) -> dict:
+        pid, frame, raw = t.get("pid"), t.get("frame"), t.get("raw")
+        if not isinstance(pid, int) or isinstance(pid, bool) or not isinstance(frame, list) or not isinstance(raw, list):
+            return {"status": "refused", "why": "malformed table"}
+        return v.table_put(v.runner_uid, pid, frame, raw, expect_exe=exe)
+    return put
 
 
 def handle(v: V.Verifier, conn: socket.socket, hub=None) -> None:
@@ -200,8 +283,10 @@ def build(etc: Path = ETC, lib: Path = LIB, state: Path = STATE, logs: Path = LO
     v = V.Verifier(library=lib / "sys" / "core" / "desk" / "library", signed=signed_code(lib), key=key,
                    aurora_uid=int(conf["aurora_uid"]), home=home, allowed=allowed_by["virtual"],
                    log_path=logs / "verifier.log", app_key=app_key, trust=trust, owner_public_hex=owner_hex,
-                   counts_path=state / "counts.json", target="virtual", targets=targets, allowed_by=allowed_by)
+                   counts_path=state / "counts.json", target="virtual", targets=targets, allowed_by=allowed_by,
+                   plan_apps=[str(a) for a in conf.get("plan_apps", [])])   # N178 step 5: none unless root lists them
     v.owner_uid = int(conf.get("owner_uid", home.stat().st_uid))
+    v.runner_uid = v.owner_uid                                   # only the owner's runner gives tables
     v.personal = PUBLIC / "users" / str(v.owner_uid)           # the owner's approved ones (aurora-root desk approve)
     v.install = conf.get("install_id", "")
     return v
@@ -232,9 +317,9 @@ def main() -> int:
     from desk import runner_hub
     pub = v.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     hub = runner_hub.Hub(v.owner_uid, pub, log=v._log, state_dir=STATE)
+    hub.on_table = on_table(v)                           # N178 step 5: the runner's table, numbered by root
     brake = runner_hub.Brake(v.owner_uid, STATE, log=v._log, on_brake=hub.brake)
-    v.gate = lambda target: brake.why_not(target) or (
-        "busy: a run is going on" if hub.busy_now() is not None else None)
+    v.gate = make_gate(brake, hub)
     if "brake" in socks:                                 # N1: its own socket; without it the real desktop stays off
         brake_slots = threading.BoundedSemaphore(4)
 

@@ -1,5 +1,33 @@
 # Aurora's Android app — changelog
 
+## 0.5.14 - 2026-12-20
+
+- The cause: the temporary file of a 3D model had a one-letter prefix, which Android refuses («Prefix string too short»): now «model-» (C1033).
+
+## 0.5.13 - 2026-12-20
+
+- Headers sent with a 3D model keep printable ASCII only (a cookie with other characters stopped the sending); a failure is also shown alone, kind and place first (C1033).
+
+## 0.5.12 - 2026-12-20
+
+- A 3D model sent to Aurora that fails shows the failure (its kind, message and place in the app) instead of closing the app (C1033).
+
+## 0.5.11 - 2026-12-20
+
+- 3D models into Aurora (N180 §14). A model downloaded inside the app's window — the community models site in the
+  printers page's «Community» tab, a .stl, .3mf, .obj, .step or a .zip of them — is fetched by the app (also when the
+  site hands the page a blob: or opens the file as a popup) and sent to the user's «Modelli 3D» on Aurora
+  (POST /v1/aurora/models3d, the device's login): «Modello inviato ad Aurora», then Aurora's own «Preparo e stampo?».
+  At most 300 MB, a zip's model files one by one (at most 50). Any other download as before.
+- «Condividi → Aurora»: the same files shared from another app (the printer maker's app, the browser's downloads) go
+  to the same place after a «yes» on the phone; another app opening that screen by itself sends nothing.
+
+## 0.5.10 - 2026-12-18
+
+- The approval screen also takes Aurora's free plans (N178): root's own summary of the plan (computer, app, where —
+  the virtual desktop or YOUR desktop —, whether the mouse moves, each line with its class), the same «which
+  program?» gesture, then the fingerprint. Refusing a plan is signed too (root pauses Aurora's plans for a while).
+
 ## 0.5.9 - 2026-12-05
 
 - The app's own sentences (pairing, approvals, notifications, permissions) in the seven languages of the interface

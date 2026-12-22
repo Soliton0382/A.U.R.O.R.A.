@@ -17,6 +17,7 @@ sids and scores it kept.
 from __future__ import annotations
 
 import functools
+import threading
 import time
 from collections import defaultdict
 from contextvars import ContextVar
@@ -29,6 +30,8 @@ from .sol_ahead import Ahead
 from .sol_index import IndexSet
 from .sol_reader import VaultReader
 from .sol_schema import Soliton, load_taxonomy
+
+_GROWING = threading.Lock()                               # C1020: the synapse growth from use, one at a time
 
 # the knowledge domains a run's 📚 choice keeps (kno_scope), set by the pipeline for the run's thread; None: all.
 # Only the knowledge is narrowed: a search of the memory (kno_about, the self route) reads it as before.
@@ -141,15 +144,23 @@ class Searcher:
 
     def _grow_where_used(self, sids: list[str]) -> None:
         """Synapses form where knowledge is used: the passages of this question get their links, in the background."""
-        import threading
         from . import kno_synapse
+
+        if not _GROWING.acquire(blocking=False):          # C1020: one growth at a time; a question that finds one
+            return                                        # running skips it (the nightly round looks at them later)
 
         def work():
             try:
                 kno_synapse.grow_for(self.cfg, self.reader, self.index, self.embedder, sids)
             except Exception as e:                        # noqa: BLE001 — never a cost to the answer
                 self.log.warning("synapses: growth from use failed: %s", e)
-        threading.Thread(target=work, name="synapse-grow", daemon=True).start()
+            finally:
+                _GROWING.release()
+        try:
+            threading.Thread(target=work, name="synapse-grow", daemon=True).start()
+        except RuntimeError:                              # no thread could start: the lock is not held forever
+            _GROWING.release()
+            raise
 
     def _synapses(self, hits: list[Hit], question: str, translation: str | None, top_k: int,
                   only: frozenset | None = None) -> tuple[list[Hit], set[str]]:

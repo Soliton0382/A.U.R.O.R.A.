@@ -100,7 +100,7 @@ export const groups = [
   // 🖥️ the devices' own management pages, beside the house (owner, 28 Oct)
   { id: "home", icon: "🏡", title: "nav.g.home", views: ["home", "consoles", ...shownKinds.map((v) => v.id),
   ...local.views.filter((v) => v.group === "home").map((v) => v.id)] },
-  { id: "work", icon: "🛠️", title: "nav.g.work", views: ["projects", "routines", "uploads"] },
+  { id: "work", icon: "🛠️", title: "nav.g.work", views: ["projects", "routines", "uploads", "printers"] },   // 🖨️ under work (owner, 20 Dec)
   { id: "knowledge", icon: "📚", title: "nav.g.knowledge", views: ["import", "harvester", "synapses"] },
   // the security area (owner, 2026-10-08: «sotto menù specifici CISO, etc… separate e pulite»); defence, checks and
   // what was shared are tabs of 🚨 Incidenti e difesa, one entry (owner, 27 Oct: «sono già tutti accorpati… basta una
@@ -110,7 +110,7 @@ export const groups = [
   // voce sistema… anche autonomia»)
   // N165 F3 (owner, 27 Nov): ⚙️ the system was 14 pages — split: 💻 the machine, 🗝️ the people and the rules
   { id: "system", icon: "💻", title: "nav.g.system", views: ["status", "models", "updates", "https", "ups", "hosts", "keys"] },
-  { id: "admin", icon: "🗝️", title: "nav.g.admin", views: ["users", "printers", "accounts", "usage", "autonomy", "settings", "backup", "plugins", "phoneapp", "manuals"] },
+  { id: "admin", icon: "🗝️", title: "nav.g.admin", views: ["users", "accounts", "usage", "autonomy", "settings", "backup", "plugins", "phoneapp", "manuals"] },
   { id: "help", icon: "❓", title: "nav.g.help", views: ["guide", "bugreport", "ideas"] },
 ];
 // the machine's pages (owner, 2026-10-06, multi-user): a user sees neither them in the menu nor their data (the API

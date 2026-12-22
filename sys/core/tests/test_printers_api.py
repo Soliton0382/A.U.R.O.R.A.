@@ -24,12 +24,18 @@ def test_printers_through_the_api(cfg):
     assert out["start"] == 200 and out["sent_before_approval"] == 0
     assert out["guest_approve"] == 404                        # boss's approval is not in guest's list
     assert out["approve"] == 200 and out["sent_after_approval"] == 1 and out["after_start"] == "printing"
+    # C1026: started while another run held the lock, still recorded as a run with its events
+    assert out["approve_queued"] is False
+    assert out["approval_run"] == ["approval", True, ["approval.execute", "approval.done"]], out["approval_run"]
+    assert out["queued"] == [True, "approved", True] and out["queued_after"] == [True, False], out
     assert out["spool"] == 200
     assert out["guest"] == {k: 404 for k in out["guest"]}, out["guest"]
     assert out["guest_lists"] == [[], []] and out["guest_all"] == 403
     assert out["all"] == {"users": ["boss"], "spools": {"boss": 1, "guest": 0}}
     assert out["pause"] == 200 and out["paused"] == "paused" and out["resume"] == 200
     assert out["stop"] == 200 and out["stopped"] == "idle"
+    assert out["sync"] == [200, [True, 2, 1]] and out["sync_guest"] == 404     # the unit read (owner, 20 Dec)
+    assert out["usage"] == [200, "list"] and out["using"] == []               # idle: no job's filaments
     assert out["guest_unapproved"] == 422 and out["guest_cannot_approve"] == 403        # C898
     assert out["approved"] == {"addresses": ["127.0.0.1"]}
     assert out["unreach"] == {"saved": 200, "ok": False, "relay": "desktop", "code": "default"}

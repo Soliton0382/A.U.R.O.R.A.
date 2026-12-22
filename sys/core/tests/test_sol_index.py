@@ -243,3 +243,44 @@ def test_a_memory_reset_lets_go_of_every_thread_s_connections_and_the_loaded_ind
     t.join()
     assert not any(in_memory(f, mem_index) for f in s._loaded)
     assert sol_index.forget(cfg.path("AURORA_INDEX_DIR") / "memory") == 0
+
+
+def test_exact_search_of_many_queries_in_one_pass_equals_one_at_a_time():
+    """C1020: the exact tail is read once for all the queries, with the same rows as one query at a time."""
+    rng = np.random.default_rng(7)
+    vectors = rng.standard_normal((70000, 16)).astype(np.float16)       # two blocks of the pass
+    queries = rng.standard_normal((5, 16)).astype(np.float32)
+    scores, rows = IndexSet._exact(vectors, queries, 1000, 12)
+    assert scores.shape == rows.shape == (5, 12)
+    for qi, q in enumerate(queries):
+        full = vectors[1000:].astype(np.float32) @ q
+        best = np.argsort(-full)[:12] + 1000
+        assert set(rows[qi]) == set(best)
+        assert np.all(np.diff(scores[qi]) <= 0)
+    s1, r1 = IndexSet._exact(vectors, queries[0], 0, 3)                 # a single vector still works
+    assert s1.shape == (1, 3)
+
+
+def test_synapse_growth_from_use_runs_one_at_a_time(monkeypatch):
+    """C1020: a question that finds a growth running starts no other one (they piled up and froze the API)."""
+    import threading
+
+    from aurora import kno_synapse, sol_search
+    started, gate = [], threading.Event()
+
+    def slow_grow(*a):
+        started.append(1)
+        gate.wait(5)
+        return 0
+    monkeypatch.setattr(kno_synapse, "grow_for", slow_grow)
+    s = Searcher.__new__(Searcher)
+    s.cfg = s.reader = s.index = s.embedder = None
+    s._grow_where_used(["a"])
+    s._grow_where_used(["b"])
+    s._grow_where_used(["c"])
+    gate.set()
+    for _ in range(100):
+        if not sol_search._GROWING.locked():
+            break
+        threading.Event().wait(0.05)
+    assert started == [1] and not sol_search._GROWING.locked()

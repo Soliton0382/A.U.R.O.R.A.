@@ -212,6 +212,40 @@ def target(write, which: str, on: bool, etc: Path = ETC) -> list:
     return conf["targets"]
 
 
+BROWSERS = ("chrome", "chromium", "firefox", "brave", "opera", "vivaldi", "edge", "epiphany", "falkon", "konqueror")
+
+
+def apps(write, action: str, exe: str = "", etc: Path = ETC) -> list:
+    """N178 (18 Dec): the programs Aurora may read and act on with free plans (verifier.json «plan_apps»; none unless
+    root lists them). An entry is what /proc/PID/exe reads: a real path, a root-owned regular file nobody else may
+    write. Browsers stay out until the per-user ticks (N187). Returns the list now."""
+    import os
+    import stat as st
+    f = etc / "verifier.json"
+    if not f.is_file() or f.is_symlink():
+        raise Refused("first `sudo aurora-root desk pair`")
+    conf = json.loads(f.read_text(encoding="utf-8"))
+    now = [str(a) for a in conf.get("plan_apps", [])]
+    if action == "list":
+        return now
+    if not exe.startswith("/") or os.path.realpath(exe) != exe:
+        raise Refused(f"{exe!r}: the program's real absolute path (as /proc/PID/exe reads it)")
+    if action == "add":
+        info = os.stat(exe)
+        if not st.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or not info.st_mode & 0o111:
+            raise Refused(f"{exe}: a root-owned program nobody else may change")
+        if any(b in Path(exe).name.lower() for b in BROWSERS):
+            raise Refused("browsers are not in this version (N187: each user's ticks)")
+        now = sorted(set(now) | {exe})
+    elif action == "remove":
+        now = [a for a in now if a != exe]
+    else:
+        raise Refused("apps: list | add PATH | remove PATH")
+    conf["plan_apps"] = now
+    write(f, (json.dumps(conf, indent=1) + "\n").encode(), 0o600, (0, 0))
+    return now
+
+
 def main(args: list[str], write, repo: Path, lib: Path, run=subprocess.run) -> int:
     sys.path.insert(0, str(lib / "sys" / "core" / "script"))
     sys.path.insert(0, str(lib / "sys" / "core"))
@@ -237,12 +271,17 @@ def main(args: list[str], write, repo: Path, lib: Path, run=subprocess.run) -> i
             now = target(write, "desktop", args[2] == "on")
             print(f"  bersagli permessi su questo computer: {', '.join(now)}"
                   + (" (sul desktop vero sempre col telefono, il freno vivo)" if "desktop" in now else ""))
+        elif args[:1] == ["apps"] and (args[1:] == ["list"] or (len(args) == 3 and args[1] in ("add", "remove"))):
+            now = apps(write, args[1], args[2] if len(args) == 3 else "")
+            print("  programmi su cui Aurora può fare piani: " + (", ".join(now) or "nessuno"))
+            if args[1] == "list":
+                return 0
         elif args[:1] == ["untrust"] and len(args) == 2:
             trust(write, lib, args[1], None, sys_ethics, S.load_private(sys_ethics.PRIVATE_KEY), uid=p.pw_uid)
             print(f"  ✖ non più fidata: {args[1]} (chiede di nuovo al telefono)")
         else:
             raise Refused("desk: approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID | rearm | "
-                          "target desktop on|off")
+                          "target desktop on|off | apps list|add PATH|remove PATH")
     except Refused as e:
         print(f"desk: {e}", file=sys.stderr)
         return 1

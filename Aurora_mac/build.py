@@ -92,6 +92,12 @@ def main() -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dst)
         print(f"  {'replaced' if (MIRROR / f.relative_to(HERE)).exists() else 'added   '} {f.relative_to(HERE)}")
+    # C1061: the port's own uninstaller at the top of the built tree, beside the installation it removes (Linux's
+    # uninstall.sh does not run there): uninstall.ps1 on Windows, uninstall.sh on the Mac (it replaces Linux's)
+    for name in ("uninstall.ps1", "uninstall.sh"):
+        if (HERE / name).is_file():
+            shutil.copy2(HERE / name, out / name)
+            print(f"  {'replaced' if (MIRROR / name).exists() else 'added   '} {name}")
     print(f"== rewrites ({len(REWRITES)})")
     for path, anchor, new, why in REWRITES:
         p = out / path
@@ -118,8 +124,9 @@ def main() -> None:
                                         "rewrites": [r[3] for r in REWRITES]}, indent=1), encoding="utf-8")
     print(f"== built: {out}")
     if a.probe:
-        r = subprocess.run([sys.executable, str(HERE / "probe.py"), str(out)] + (["--json", str(a.json)] if a.json else []),
-                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        # C1048: UTF-8 whatever the console: Windows' cp1252 raised UnicodeEncodeError on the probe's ✓ when redirected
+        r = subprocess.run([sys.executable, "-X", "utf8", str(HERE / "probe.py"), str(out)] + (["--json", str(a.json)] if a.json else []),
+                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
         if r.returncode or not (a.test or a.suite):
             sys.exit(r.returncode)
     if a.test or a.suite:

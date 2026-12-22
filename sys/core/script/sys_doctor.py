@@ -17,6 +17,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[3]
+# C1053: the venv's Python as this system names it (the Windows installer's summary showed .venv/bin/python)
+VENV_PY = r".venv\Scripts\python.exe -X utf8" if sys.platform == "win32" else ".venv/bin/python"
 UNITS = ("aurora-api", "aurora-models", "aurora-llm", "aurora-https", "aurora-rem", "aurora-harvester", "aurora-sentinel")
 
 
@@ -84,16 +86,18 @@ def report(lang: str) -> int:
     b = sys_backup.status(cfg)
     last = b.get("last") or {}
     if not b["configured"]:
-        line("⚠️", b["problem"], "AURORA_BACKUP_DIR (Impostazioni) + .venv/bin/python sys/core/script/svc_backup.py init")
+        line("⚠️", b["problem"], f"AURORA_BACKUP_DIR (Impostazioni) + {VENV_PY} sys/core/script/svc_backup.py init")
     else:
         line("✅" if last else "⚠️", f"{b['dest']}: {len(b['snapshots'])} " + ("copie" if lang == "it" else "snapshots")
              + (f", {last.get('files')} file, {last.get('bytes', 0) / 1e9:.1f} GB" if last else ""))
 
     print("== provider cloud" if lang == "it" else "== cloud providers")
     from aurora import mdl_router
+    checked = 0
     for name, spec in mdl_router.PROVIDERS.items():
         if not spec.get("key") or not mdl_router.configured(name, cfg):
             continue                                    # not configured: nothing to check
+        checked += 1
         try:
             n = len(mdl_router.list_models(name, cfg))
             line("✅", f"{spec['label']}: " + (f"chiave valida, {n} modelli" if lang == "it" else f"key valid, {n} models"))
@@ -106,6 +110,9 @@ def report(lang: str) -> int:
                 pass
             line("⛔", f"{spec['label']}: {msg}", (f"{spec['key']}: controlla la chiave nella scheda del plugin ☁️ cloud"
                                                     if lang == "it" else f"{spec['key']}: check the key in the cloud plugin's card"))
+
+    if not checked:                                     # C1053: an empty section read as a fault
+        line("⚪", "nessuna chiave di provider da verificare" if lang == "it" else "no provider key to check")
 
     print("== servizi" if lang == "it" else "== services")
     for u in UNITS:

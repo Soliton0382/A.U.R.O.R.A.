@@ -148,6 +148,88 @@ def _start_update(to: str) -> str:
     return start_run(f"[update] {to}", origin="update", job=job)["id"]
 
 
+# ---- 🛡️ known vulnerabilities in the pinned packages (N195, sys_cve) -----------------------------------------------
+_cve_job: list = []
+
+
+@router.get("/v1/aurora/updates/cve", dependencies=[Depends(admin_only)])
+def cve_state() -> dict:
+    """The last check: when, the packages found with their fixes, the owner's command."""
+    from aurora import sys_cve
+    return sys_cve.load(sys_config.get())
+
+
+@router.post("/v1/aurora/updates/cve/check", dependencies=[Depends(admin_only)])
+def cve_check(if_due: bool = False) -> dict:
+    """aurora-rem asks at every tick with if_due (a day since the last check, caught up by day — N139)."""
+    from aurora import sys_cve
+    real = sys_config.get()
+    if if_due and not sys_cve.due(sys_cve.load(real)):
+        return {"started": False, "why": "nothing due"}
+    if any(t.is_alive() for t in _cve_job):
+        return {"started": False, "why": "a check is running"}
+
+    def job() -> None:
+        try:
+            out = sys_cve.check(real, tell=_engine_tell)
+            log.info("audit: CVE check: %d package(s) with a known vulnerability", len(out["found"]))
+        except Exception as e:                              # noqa: BLE001 — the next tick tries again
+            log.warning("CVE check: %s", e)
+    _cve_job[:] = [threading.Thread(target=job, daemon=True, name="cve-check")]
+    _cve_job[0].start()
+    return {"started": True}
+
+
+# ---- 🦙 llama.cpp kept up to date (N193, sys_llama_update) ------------------------------------------------------
+_engine_job: list = []
+
+
+def _engine_busy() -> str | None:
+    """Why a trial now would lose something: the morning restart's own check (sys_fresh.why_not: a GPU job, open
+    runs, the reasoner answering, a person's question in the last 10 minutes — C609 — a backup)."""
+    from .rem import rem_fresh
+    return rem_fresh()["why"]
+
+
+def _engine_tell(event: str, payload: dict) -> None:
+    note("update", event, payload)
+
+
+@router.get("/v1/aurora/llama/update", dependencies=[Depends(admin_only)])
+def engine_update_state() -> dict:
+    """The engine's commit, the newest upstream, the candidate and its trial, the dated copies kept."""
+    from aurora import sys_llama_update
+    return sys_llama_update.status(sys_config.get())
+
+
+@router.post("/v1/aurora/llama/update/check", dependencies=[Depends(admin_only)])
+def engine_update_check(if_due: bool = False) -> dict:
+    """aurora-rem asks at every tick with if_due (a week since the last check, caught up whenever Aurora is on —
+    N139 — or a built candidate waiting for a quiet moment); in the background: a build takes long minutes."""
+    from aurora import sys_llama_update
+    real = sys_config.get()
+    if if_due and not sys_llama_update.wanted(real):
+        return {"started": False, "why": "nothing due"}
+    if any(t.is_alive() for t in _engine_job):
+        return {"started": False, "why": "a check is running"}
+
+    def job() -> None:
+        try:
+            out = sys_llama_update.tick(real, busy=_engine_busy, tell=_engine_tell, force=not if_due)
+            log.info("audit: llama.cpp update: %s", out.get("status"))
+        except Exception:                                   # noqa: BLE001 — logged, the next tick tries again
+            log.exception("llama.cpp update")
+    _engine_job[:] = [threading.Thread(target=job, daemon=True, name="llama-update")]
+    _engine_job[0].start()
+    return {"started": True}
+
+
+def engine_at_start() -> str:
+    """At the API's start: a trial a restart cut is ended (she is woken; a switch made is checked)."""
+    from aurora import sys_llama_swap
+    return sys_llama_swap.at_start(sys_config.get(), _engine_tell)
+
+
 # names of sibling modules, looked up only when called: imported last, so that modules that use each
 # other (routines, forge, agents) load in any order
 from .system import UNITS  # noqa: E402  (moved there from agents with the restart route)

@@ -45,7 +45,7 @@ log = sys_log.get_logger("harvester")
 BASE = f"http://{cfg['AURORA_API_HOST']}:{cfg['AURORA_API_PORT']}"
 STATE = cfg.path("AURORA_STATUS_DIR") / "harvest"
 MIGRATE = cfg.path("AURORA_STATUS_DIR") / "migrate"
-RETRY_STATUS = (429, 503)
+RETRY_STATUS = (429, 500, 502, 503, 504)      # 500/502/504: EuropePMC answered them for a whole day (17 Dec), each domain knocking again
 # arXiv refused every call from 06:03 to 06:13 on 2026-10-09 (23 domains lost for that round): the waits add up to
 # 11 min, longer than that; a host that still refuses is skipped for COOL_S
 BACKOFF_S = (60, 180, 420)
@@ -165,7 +165,7 @@ class Harvester:
 
     def _get(self, url: str, **params) -> httpx.Response:
         """One host at a time, politely: arXiv every AURORA_ARXIV_DELAY_S, the others every AURORA_HARVEST_DELAY_S.
-        A host that says "slow down" (429) or "briefly down" (503) is asked again after BACKOFF_S (or its
+        A host that says "slow down" (429) or "briefly down" (500, 502, 503, 504) is asked again after BACKOFF_S (or its
         Retry-After); when it still refuses, it is left alone for COOL_S: the next domains skip it instead of
         knocking every few seconds (C214)."""
         if _stop:                                       # asked to stop: no more requests (13 Oct: a long Wikipedia

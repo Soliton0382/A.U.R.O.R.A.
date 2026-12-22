@@ -31,8 +31,11 @@ KEEP, KEEP_S = 20, 3600
 FIELDS = {"step": int, "of": int, "name": str, "state": str, "read": str, "why": str}
 STATES = ("running", "done", "stopped")
 RUN_S = 300                                              # the runner's own limit (runner.RUN_S): busy closes by then
+SESSION_S = 600                                          # a plan session (runner.SESSION_S), all its plans
 HEARTBEAT_S = 15                                         # beats every 5 s: three periods, two lost beats tolerated
 BRAKE_LINE = 1024
+MAX_LINE = 512 * 1024                                    # a table line (N178 step 5; verifier_plan caps it at 256 KiB)
+PLANS_KEPT = 4
 
 
 def _save(path, obj: dict) -> None:
@@ -111,17 +114,20 @@ class Hub:
         from pathlib import Path
         self.busy_path = Path(state_dir) / "busy.json" if state_dir else None
         self.busy: dict | None = None
+        self.plans: dict[int, dict] = {}                 # N178 step 5: plan sessions (table_id, lines, after)
+        self.on_table = None                             # (session, exe, table) → verifier.table_put's answer
         if self.busy_path is not None:                   # after a restart: until RUN_S from its start (an orphan
             try:                                         # lib_run may still be going), unless it reads wrong
                 d = _load(self.busy_path)
                 if d and isinstance(d.get("number"), int) and isinstance(d.get("since"), (int, float)):
-                    self.busy = {"number": d["number"], "since": float(d["since"])}
+                    self.busy = {"number": d["number"], "since": float(d["since"]),
+                                 "limit": min(float(d.get("limit", RUN_S)), SESSION_S)}
             except ValueError:
                 self.busy = {"number": -1, "since": self.clock()}
 
     # ---- one run at a time (N3) ---------------------------------------------------------------------------------
     def _busy_now(self) -> int | None:
-        if self.busy is not None and self.clock() - self.busy["since"] > RUN_S:
+        if self.busy is not None and self.clock() - self.busy["since"] > self.busy.get("limit", RUN_S):
             self.log("busy_closed", number=self.busy["number"], why="RUN_S")
             self._set_busy(None)
         return None if self.busy is None else self.busy["number"]
@@ -131,8 +137,8 @@ class Hub:
         with self.lock:
             return self._busy_now()
 
-    def _set_busy(self, number: int | None) -> None:
-        self.busy = None if number is None else {"number": number, "since": self.clock()}
+    def _set_busy(self, number: int | None, limit: float = RUN_S) -> None:
+        self.busy = None if number is None else {"number": number, "since": self.clock(), "limit": limit}
         if self.busy_path is not None:
             _save(self.busy_path, self.busy or {})
 
@@ -214,6 +220,93 @@ class Hub:
                 if w != -1:
                     os.close(w)
 
+    # ---- N178 step 5: a plan session (one at a time, as a run: busy) -------------------------------------------------
+    def _send(self, head: bytes, body: bytes, number: int, brake: bool, limit: float = RUN_S) -> bool:
+        with self.lock:
+            conn = self.conn
+            if conn is None or (brake and self._busy_now() is not None) or (not brake and self._busy_now() != number):
+                return False
+            fd = sealed(body)
+            r, w = os.pipe2(os.O_CLOEXEC) if brake else (-1, -1)
+            try:
+                conn.sendmsg([head], [(socket.SOL_SOCKET, socket.SCM_RIGHTS,
+                                       struct.pack("ii", fd, r) if brake else struct.pack("i", fd))])
+                if brake:
+                    self._put(number, {"state": "running", "step": 0})
+                    self.brake_w[number], w = w, -1
+                    self._set_busy(number, limit)
+                return True
+            except OSError:
+                self.conn = None
+                return False
+            finally:
+                os.close(fd)
+                for x in (r, w):
+                    if x != -1:
+                        os.close(x)
+
+    def open_plan(self, record: bytes, sig: bytes) -> bool:
+        """The signed plan_open to the runner, with a brake end, as a run; the session is busy until it ends."""
+        rec = json.loads(record)
+        body = json.dumps({"record": record.decode("utf-8"), "sig": sig.hex()}).encode()
+        if not self._send(b"plan\n", body, rec["session"], brake=True, limit=SESSION_S):
+            return False
+        with self.lock:
+            self.plans[rec["session"]] = {"exe": rec["exe"], "since": self.clock()}
+            while len(self.plans) > PLANS_KEPT:
+                self.plans.pop(min(self.plans, key=lambda n: self.plans[n]["since"]), None)
+        return True
+
+    def deliver_plan(self, session: int, record: bytes, sig: bytes) -> bool:
+        """The plan_record into its open session (no new brake: the session's one holds)."""
+        body = json.dumps({"record": record.decode("utf-8"), "sig": sig.hex()}).encode()
+        if not self._send(b"planrun\n", body, session, brake=False):
+            return False
+        with self.lock:                                  # that table is spent: the next plan waits for the next one
+            p = self.plans.get(session)
+            if p is not None:
+                p.pop("table_id", None)
+                p.pop("lines", None)
+        return True
+
+    def session_of(self, table_id: str) -> int | None:
+        with self.lock:
+            return next((n for n, p in self.plans.items() if p.get("table_id") == table_id), None)
+
+    def _plan_line(self, number: int, msg: dict) -> None:
+        """The runner's table (once per session: root numbers it through on_table) or the table after the run."""
+        with self.lock:
+            p = self.plans.get(number)
+            if p is None or self.busy is None or self.busy["number"] != number:
+                return
+            first = isinstance(msg.get("table"), dict) and "table_id" not in p and "why" not in p
+            if isinstance(msg.get("plan"), dict):        # one plan of the session ended: what Aurora may see of it
+                p["last"] = {k: v for k, v in clean(msg["plan"]).items() if k in ("state", "why", "read")}
+                p["done"] = p.get("done", 0) + 1
+                return
+        if first and self.on_table is not None:
+            out = self.on_table(number, p["exe"], msg["table"])
+            with self.lock:
+                if out.get("status") == "ok":
+                    p.update(table_id=out["table_id"], lines=out["lines"][:200])
+                else:                                    # refused: the session ends now (its brake end closed)
+                    p["why"] = str(out.get("why"))[:200]
+                    self._put(number, {"state": "stopped", "why": "root refused the table: " + p["why"]})
+                    self._end(number)
+        elif isinstance(msg.get("after"), dict):
+            with self.lock:
+                p["after"] = msg["after"]
+
+    def plan_state(self, session: int) -> dict:
+        """What Aurora may see of a session: its table (id and numbered lines), the run's state, the table after."""
+        with self.lock:
+            p = self.plans.get(session)
+            if p is None:
+                return {"status": "unknown"}
+            st = {k: v for k, v in self.status.get(session, {}).items() if k != "at"}
+            return {"status": "ok", **st, **{k: p[k] for k in ("table_id", "lines", "after", "why", "last", "done")
+                                             if k in p}}
+
     def _put(self, number: int, st: dict) -> None:
         now = self.clock()
         self.status[number] = {**st, "at": now}
@@ -230,7 +323,7 @@ class Hub:
                 if not chunk:
                     break
                 buf += chunk
-                if len(buf) > 65536:
+                if len(buf) > MAX_LINE:
                     break
                 while b"\n" in buf:
                     line, buf = buf.split(b"\n", 1)
@@ -238,6 +331,9 @@ class Hub:
                         msg = json.loads(line)
                         number = int(msg["number"])
                     except (ValueError, KeyError, TypeError):
+                        continue
+                    if any(isinstance(msg.get(x), dict) for x in ("table", "after", "plan")):
+                        self._plan_line(number, msg)
                         continue
                     with self.lock:
                         if number in self.status:      # only runs root handed over
@@ -303,8 +399,10 @@ class Brake:
         """None when a run for `target` may be asked and delivered now; else the reason, said to Aurora."""
         if self.latched():
             return "the brake is pulled: re-arm it from Aurora Desktop's window"
-        if target != "desktop":
+        if target == "virtual":
             return None
+        if target != "desktop":                         # review 18 Dec #6: a target nobody wrote a gate for is off,
+            return f"unknown target {target!r}: off"    # never waved through (a new «real» would have skipped it)
         with self.lock:
             at, ok = self.beat_at, self.beat_shortcut
         if at is None or self.clock() - at > HEARTBEAT_S:

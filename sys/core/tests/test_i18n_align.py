@@ -154,3 +154,36 @@ def test_every_android_language_keeps_englishs_keys_and_placeholders():
 
 def test_aurora_speaks_of_herself_in_the_feminine():
     assert "feminine" in A.SYSTEM
+
+
+def test_c1047_the_share_counts_what_each_language_lacks_and_the_list_follows_the_files(tmp_path):
+    """C1047: languages.json said «share 1.0» for languages lacking 137 of 4,440 keys: it was written only by a full
+    run. The share now comes from the files (the Italian by hand too), and the published list must match them."""
+    root = _root(tmp_path, {"a": "One", "b": "Two", "c": "Three", "d": "Four"})
+    it = json.loads((root / "it_IT.json").read_text(encoding="utf-8"))
+    it.pop("d")
+    (root / "it_IT.json").write_text(json.dumps(it), encoding="utf-8")
+    (root / "fr_FR.json").write_text(json.dumps({"lang.name": "Français", "a": "Un"}), encoding="utf-8")
+    (root / "_src").mkdir()
+    (root / "_src" / "fr_FR.json").write_text(json.dumps({"a": A.digest("One")}), encoding="utf-8")
+    shares = {r["code"]: r["share"] for r in A.shares(root)}
+    assert shares == {"it_IT": 0.75, "en_US": 1.0, "fr_FR": 0.25}
+    assert not (root / "languages.json").exists() and A.listed(root) == []     # shares() writes nothing
+    A.index(root)
+    assert A.listed(root) == A.shares(root)
+
+
+def test_c1047_the_published_languages_json_is_not_behind_the_files():
+    assert A.listed(WEB / "i18n") == A.shares(WEB / "i18n"), "run script/i18n_align.py (it rewrites languages.json)"
+
+
+def test_c1047_an_empty_english_is_kept_and_one_key_short_is_never_1(tmp_path):
+    root = _root(tmp_path, {"a": "One", "blank": "", **{f"k{i}": f"Key {i}" for i in range(1500)}})
+    calls = []
+    r = A.align("fr_FR", _fake(calls), A.read(root / "en_US.json"), root)
+    assert r["left"] == 0 and A.read(root / "fr_FR.json")["blank"] == ""
+    assert all('"blank"' not in c for c in calls)                       # never asked of the model
+    fr = A.read(root / "fr_FR.json")
+    fr.pop("k7")
+    (root / "fr_FR.json").write_text(json.dumps(fr), encoding="utf-8")
+    assert {r["code"]: r["share"] for r in A.shares(root)}["fr_FR"] == 0.999

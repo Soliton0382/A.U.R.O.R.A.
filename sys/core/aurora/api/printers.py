@@ -139,6 +139,33 @@ async def spools_add(request: Request) -> dict:
     return await _spool(None, request)
 
 
+@router.post("/v1/aurora/spools/sync", dependencies=[Depends(auth)])
+async def spools_sync(request: Request) -> dict:
+    """«🔄 Leggi dalla stampante» (owner, 20 Dec): the multi-material unit of each of the caller's printers (or the one
+    named) read now — a read: nothing moves — and the spools updated; a printer that cannot be read says why."""
+    from aurora import prt_actions, prt_store
+    user, want = _who(), str((await _body(request)).get("printer") or "")
+    out = []
+    for rec in prt_store.mine(cfg, user):
+        if want and rec["id"] != want:
+            continue
+        try:
+            got = await in_thread(_run, prt_actions.read_slots, cfg, user, rec["id"])
+            out.append({"printer": rec["id"], "name": rec.get("name"), "ok": True, **got})
+        except HTTPException as e:
+            out.append({"printer": rec["id"], "name": rec.get("name"), "ok": False, "error": e.detail})
+    if want and not out:
+        raise HTTPException(status_code=404, detail="unknown printer")
+    return {"printers": out}
+
+
+@router.get("/v1/aurora/spools/usage", dependencies=[Depends(auth)])
+def spools_usage() -> dict:
+    """The printers' prints already looked at (prt_usage): counted off which spools, or why not."""
+    from aurora import prt_usage
+    return {"prints": prt_usage.ledger(cfg, _who())}
+
+
 @router.put("/v1/aurora/spools/{sid}", dependencies=[Depends(auth)])
 async def spools_change(sid: str, request: Request) -> dict:
     return await _spool(sid, request)
@@ -197,8 +224,14 @@ async def printers_check(pid: str) -> dict:
 
 @router.get("/v1/aurora/printers/{pid}/status", dependencies=[Depends(auth)])
 async def printers_status(pid: str) -> dict:
-    from aurora import prt_actions
-    return {"status": await in_thread(_run, prt_actions.status, cfg, _who(), pid)}
+    from aurora import prt_actions, prt_tlcap, sys_context
+    st = await in_thread(_run, prt_actions.status, cfg, _who(), pid)
+    # C1027: where the state is read, Aurora keeps her own frames of the print (in the background: never slower)
+    sys_context.start(prt_tlcap.observe, cfg, _who(), pid, st, name=f"prt-observe-{pid}")
+    # owner, 20 Dec: the filaments of the job printing now (the «In stampa» tab; the slot in use is in st["slots"])
+    from aurora import prt_usage
+    going = st.get("state") in prt_usage.PRINTING and st.get("file")
+    return {"status": st, "using": await in_thread(prt_usage.now_using, cfg, _who(), st["file"]) if going else []}
 
 
 @router.get("/v1/aurora/printers/{pid}/files", dependencies=[Depends(auth)])

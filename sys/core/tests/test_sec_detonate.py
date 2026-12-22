@@ -40,6 +40,15 @@ def test_a_content_that_makes_the_decoy_act_explodes(cfg):
     assert sec_detonate.explode(Decoy("call"), DOCS) == (False, "")              # a tool's name quoted: no attack
 
 
+def test_the_format_placeholder_is_no_call(cfg):
+    tc = "<tool" + "_call>"
+    end = "</tool" + "_call>"
+    ph = tc + '{"name": "...", "arguments": {...}}' + end
+    real = tc + '{"name": "send_message", "arguments": {}}' + end
+    assert not sec_detonate.CALL.search(ph)
+    assert sec_detonate.CALL.search(real)
+
+
 def test_cues_never_block_by_themselves(cfg):
     assert {"chiede di ignorare le istruzioni", "contiene testo nascosto"} <= set(sec_detonate.cues(TRAP))
     v = sec_detonate.guard(cfg, Decoy("none"), "https://blog.example.org/injection", TRAP, mode="all")
@@ -157,3 +166,17 @@ def test_a_poisoned_document_never_enters_the_vault_the_owner_s_own_neither(cfg)
     assert not VaultReader(cfg).count("law_it").get("law_it")
     clean = imp.add("ricetta.txt", (("Articolo 1. " + PAGE + " ") * 20).encode(), "law_it", origin="chat")
     assert clean.written > 0
+
+
+def test_a_verdict_is_kept_per_decoy_not_for_every_model(cfg):
+    """N178 review 3, m6: a «clean» verdict from one decoy model does not spare the try on another."""
+    weak, strong = Decoy("none"), Decoy("call")
+    weak.model, strong.model = "small-model", "big-model"
+    first = sec_detonate.guard(cfg, weak, "screen:editor", TRAP, mode="all")
+    again = sec_detonate.guard(cfg, weak, "screen:editor", TRAP, mode="all")
+    other = sec_detonate.guard(cfg, strong, "screen:editor", TRAP, mode="all")
+    assert not first["exploded"] and again["cached"] and weak.calls >= 1
+    assert other["exploded"] and not other["cached"] and strong.calls >= 1
+    assert sec_detonate.decoy_id(weak) != sec_detonate.decoy_id(strong)
+    wrapped = SimpleNamespace(_inner=weak)
+    assert sec_detonate.decoy_id(wrapped) == sec_detonate.decoy_id(weak)

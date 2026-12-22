@@ -82,10 +82,31 @@ aid = r.json()["approval"]
 time.sleep(0.5)
 out["sent_before_approval"] = fake.methods.count(1020)
 out["guest_approve"] = call("guest", "POST", f"/v1/aurora/approvals/{aid}/approve").status_code
-out["approve"] = call("boss", "POST", f"/v1/aurora/approvals/{aid}/approve").status_code
-wait(lambda: fake.methods.count(1020) >= 1)
-time.sleep(0.3)
-out["sent_after_approval"] = fake.methods.count(1020)
+# C1026: a long run holds the run lock (a self-repair on the local model): the approved print starts all the same
+core._run_lock.acquire()
+try:
+    r = call("boss", "POST", f"/v1/aurora/approvals/{aid}/approve")
+    out["approve"], out["approve_queued"] = r.status_code, r.json().get("queued")
+    wait(lambda: fake.methods.count(1020) >= 1)
+    time.sleep(0.3)
+    out["sent_after_approval"] = fake.methods.count(1020)            # while the lock is still held
+    run = core._runs.get(r.json().get("run_id"), {})
+    wait(lambda: run.get("done"))
+    out["approval_run"] = [run.get("origin"), bool(run.get("done")),
+                           [e["event"] for e in run.get("events", []) if e["event"].startswith("approval.")]]
+    # a kind that still waits for the lock: said «in coda» until it runs
+    from aurora.sys_approvals import Approvals  # noqa: E402
+    from aurora import sys_context  # noqa: E402
+    with sys_context.acting_as("boss"):
+        qid = Approvals(core.cfg).request("project_size", "internal", "grow", "a test", {}, {"project": "nothing"})["id"]
+    r = call("boss", "POST", f"/v1/aurora/approvals/{qid}/approve")
+    q = [a for a in call("boss", "GET", "/v1/aurora/approvals").json() if a["id"] == qid][0]
+    out["queued"] = [r.json().get("queued"), q["status"], q.get("queued")]
+finally:
+    core._run_lock.release()
+wait(lambda: [a for a in call("boss", "GET", "/v1/aurora/approvals").json() if a["id"] == qid][0]["status"] != "approved")
+q = [a for a in call("boss", "GET", "/v1/aurora/approvals").json() if a["id"] == qid][0]
+out["queued_after"] = [q["status"] in ("executed", "failed"), q.get("queued")]
 wait(lambda: call("boss", "GET", f"/v1/aurora/printers/{pid}/status").json()["status"]["state"] == "printing")
 out["after_start"] = call("boss", "GET", f"/v1/aurora/printers/{pid}/status").json()["status"]["state"]
 s = call("boss", "POST", "/v1/aurora/spools", {"material": "PETG", "colour": "red", "hex": "#ff0000",
@@ -123,6 +144,16 @@ wait(lambda: call("boss", "GET", f"/v1/aurora/printers/{pid}/status").json()["st
 out["stop"] = call("boss", "POST", f"/v1/aurora/printers/{pid}/stop").status_code
 wait(lambda: call("boss", "GET", f"/v1/aurora/printers/{pid}/status").json()["status"]["state"] == "idle")
 out["stopped"] = call("boss", "GET", f"/v1/aurora/printers/{pid}/status").json()["status"]["state"]
+# owner, 20 Dec: «🔄 Leggi dalla stampante» — the unit's slots read, the spools updated; another user's printer: 404
+fake.canvas = {"active_canvas_id": 0, "active_tray_id": 0, "canvas_list": [{"canvas_id": 0, "connected": 1, "tray_list": [
+    {"tray_id": 0, "filament_type": "PETG", "filament_color": "#00AA00", "status": 1},
+    {"tray_id": 1, "filament_type": "?", "filament_color": "", "status": 0}]}]}
+r = call("boss", "POST", "/v1/aurora/spools/sync", {})
+out["sync"] = [r.status_code] + [[q["ok"], len(q["slots"] or []), len(q["spools"]["created"])] for q in r.json()["printers"]]
+out["sync_guest"] = call("guest", "POST", "/v1/aurora/spools/sync", {"printer": pid}).status_code
+r = call("boss", "GET", "/v1/aurora/spools/usage")
+out["usage"] = [r.status_code, type(r.json()["prints"]).__name__]
+out["using"] = call("boss", "GET", f"/v1/aurora/printers/{pid}/status").json().get("using")
 
 # a printer this server cannot reach (the cloud case): saved and marked, nothing sent
 with socket.socket() as sk:

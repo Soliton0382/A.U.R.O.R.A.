@@ -79,8 +79,11 @@ def test_nothing_imports_the_bench():
                     or "p4_measure" in text:
                 offenders.append(rel)
             elif "desk/bench" in text:
-                ok = rel == "desk/app/aurora_desk.py" and text.count("desk/bench") == 1 \
-                    and 'CORE / "desk/bench/lib_run.py"' in text
+                ok = (rel == "desk/app/aurora_desk.py" and text.count("desk/bench") == 1
+                      and 'CORE / "desk/bench/lib_run.py"' in text) or \
+                     (rel == "aurora/sys_ethics.py" and text.count("desk/bench") == 2          # N178 step 5: paths in
+                      and '"sys/core/desk/bench/lib_plan.py",' in text                      # PROTECTED, no import
+                      and '"sys/core/desk/bench/lib_plan_real.py",' in text)
                 if not ok:
                     offenders.append(rel)
     assert offenders == []

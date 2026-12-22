@@ -60,6 +60,8 @@ def code_state(code: str) -> str:
 def public(rec: dict) -> dict:
     """What a page may see of a printer: never the code."""
     out = {k: rec.get(k) for k in ("id", "name", "driver", "address", "host", "serial", "created", "reach")}
+    out["light_auto"] = bool(rec.get("light_auto"))
+    out["watch"] = rec.get("watch") if rec.get("watch") in ("off", "warn", "pause") else "warn"   # N194 (prt_watch)
     out["code"] = code_state(str(rec.get("code") or ""))
     return out
 
@@ -106,6 +108,12 @@ def _checked(body: dict, rec: dict, cfg: sys_config.Config | None = None, user: 
         if not SERIAL.fullmatch(serial):
             raise Invalid("a serial of letters, digits, - and _")
         out["serial"] = serial
+    if "light_auto" in body:                             # owner, 20 Dec: the light on only while it prints (prt_tlcap)
+        out["light_auto"] = bool(body.get("light_auto"))
+    if "watch" in body:                                  # N194: what the camera watch does (prt_watch.MODES)
+        if body.get("watch") not in ("off", "warn", "pause"):
+            raise Invalid("watch: off, warn or pause")
+        out["watch"] = body["watch"]
     if body.get("clear_code"):
         out["code"] = ""
     elif isinstance(body.get("code"), str) and body["code"]:

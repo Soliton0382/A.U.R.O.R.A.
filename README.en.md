@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/img/banner.en.svg" alt="A.U.R.O.R.A." width="100%"></p>
 
-<p align="center"><img src="https://img.shields.io/badge/license-Apache--2.0-2a78d6" alt="License"> <img src="https://img.shields.io/badge/python-3.14-1baf7a" alt="Python"> <img src="https://img.shields.io/badge/CUDA-13.4-008300" alt="CUDA"> <img src="https://img.shields.io/badge/Ubuntu-26.04-eb6834" alt="Ubuntu"> <img src="https://img.shields.io/badge/tests-3783%20passed-1baf7a" alt="Tests"> <img src="https://img.shields.io/badge/code-197k%20lines-6a4fd6" alt="Lines of code"> <a href="https://doi.org/10.5281/zenodo.23650856"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.23650856.svg" alt="DOI"></a></p>
+<p align="center"><img src="https://img.shields.io/badge/license-Apache--2.0-2a78d6" alt="License"> <img src="https://img.shields.io/badge/python-3.14-1baf7a" alt="Python"> <img src="https://img.shields.io/badge/CUDA-13.4-008300" alt="CUDA"> <img src="https://img.shields.io/badge/Ubuntu-26.04-eb6834" alt="Ubuntu"> <img src="https://img.shields.io/badge/tests-4050%20passed-1baf7a" alt="Tests"> <img src="https://img.shields.io/badge/code-199k%20lines-6a4fd6" alt="Lines of code"> <a href="https://doi.org/10.5281/zenodo.23650856"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.23650856.svg" alt="DOI"></a></p>
 
 <p align="center">🇮🇹 <a href="README.md">Italiano</a> · 🇬🇧 <b>English</b></p>
 
@@ -690,15 +690,15 @@ with 303 tests passed (M103).
 
 ### Without a GPU, on Windows, on the Mac, in Docker
 
-The same questions on every system (reasoner, name, voice, language, where you use it from, HTTPS and HTTP ports,
+The same questions on every system (reasoner, name, voice, whether you are a man or a woman, language — any of the interface's 9 —, where you use it from, HTTPS and HTTP ports,
 provider and key, harvesting, single or multi, optional features); without an NVIDIA GPU of 16 GB Aurora reasons with a
 cloud model of your choice and every text leaves masked.
 
 | System | How |
 |---|---|
 | Linux without a GPU | the same `./install.sh`: it offers the cloud by itself |
-| Windows 10/11 | PowerShell **as administrator**, in the downloaded folder: `powershell -ExecutionPolicy Bypass -File Aurora_windows\install.ps1` — Aurora goes to `C:\Aurora` (not the download's folder) |
-| macOS 13+ | [Homebrew](https://brew.sh) is needed; in the Terminal: `bash Aurora_mac/install.sh` — Aurora goes to `~/Aurora` (download it elsewhere, e.g. `~/Downloads`) |
+| Windows 10/11 | PowerShell **as administrator**, in the downloaded folder: `powershell -ExecutionPolicy Bypass -File Aurora_windows\install.ps1` — Aurora goes to `C:\Aurora` (not the download's folder); to remove it `C:\Aurora\uninstall.ps1` |
+| macOS 13+ | [Homebrew](https://brew.sh) is needed; in the Terminal: `bash Aurora_mac/install.sh` — Aurora goes to `~/Aurora` (download it elsewhere, e.g. `~/Downloads`); to remove it `bash ~/Aurora/uninstall.sh` (not yet tried on a real Mac) |
 | Docker | guide (Italian) in [docs/DOCKER.md](docs/DOCKER.md) |
 | NVIDIA GPU (driver, CUDA, local reasoner) | guide (Italian) in [docs/GPU.md](docs/GPU.md) |
 

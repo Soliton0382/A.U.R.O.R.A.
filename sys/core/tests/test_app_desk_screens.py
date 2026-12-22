@@ -53,7 +53,9 @@ def test_r_is_signed_only_after_the_prompt_and_checked_before_it_is_shown():
     s = _src("DeskApproveActivity.java")
     assert s.count(".sign()") == 1 and s.count("send(") == 2          # its definition and one call
     i = s.index("onAuthenticationSucceeded")
-    assert "send(result.getCryptoObject().getSignature())" in s[i:i + 200]
+    assert "send(result.getCryptoObject().getSignature(), decline)" in s[i:i + 200]
+    # N178: a refused plan is signed on «decline:» + R, never on R alone (root reads it as a no)
+    assert s.index('if (decline) unlocked.update("decline:') < s.index("unlocked.update(r);")
     assert "new BiometricPrompt.CryptoObject(s)" in s
     show = s.index("show(d);")
     assert s.index("d = check();") < show                              # dropped unless the verifier's signature holds

@@ -6,8 +6,9 @@ speak only this. A driver is core code, signed: a forged plugin never gets a pri
 
 The state a driver gives (`status`) is the same for every family:
   {"state": idle|printing|paused|pausing|stopping|finished|busy|error|unknown, "progress": 0–100 or None,
-   "file", "layer", "layers", "remaining_s", "temps": {"nozzle", "nozzle_target", "bed", "bed_target", "chamber"},
-   "camera": bool or None, "lan_only": bool or None}
+   "file", "layer", "layers", "remaining_s", "elapsed_s", "temps": {"nozzle", "nozzle_target", "bed", "bed_target", "chamber"},
+   "camera": bool or None, "lan_only": bool or None,
+   "slots": the multi-material unit's slots (Driver.slots) or None}
 A pause or a resume is a command accepted, its effect observed in the state (a resume took 122 s on the real
 family, N180_ricerca §1): never a blocking call.
 
@@ -34,6 +35,20 @@ class Unreachable(PrinterError):
     """Nothing answered at the printer's address from this server (asleep, another network, a cloud installation)."""
 
 
+def sent_or_pending(call) -> dict:
+    """C1067: a command the printer carries out before answering (stop parks the head: seen 23 Dec, the print stopped
+    all the same). No answer in time = sent, «pending», not an error; a refusal with a code, or no connection, raises."""
+    try:
+        call()
+    except Unreachable:
+        raise
+    except PrinterError as e:
+        if e.code is not None:
+            raise
+        return {"accepted": True, "pending": True}
+    return {"accepted": True}
+
+
 class Driver:
     """The interface. `ip` is the address already checked by prt_net (the driver never resolves a name)."""
 
@@ -50,6 +65,11 @@ class Driver:
 
     def status(self) -> dict:
         raise NotImplementedError
+
+    def slots(self, fresh: bool = False) -> list[dict] | None:
+        """The multi-material unit's slots, read from the printer: [{"slot", "unit", "tray", "loaded", "material",
+        "hex", "name", "brand", "active"}], None when the family or the printer has no unit (owner, 20 Dec)."""
+        return None
 
     def files(self) -> list[dict]:
         """[{"name", "size", "layers", "print_s"}] on the printer's own storage."""
@@ -70,6 +90,31 @@ class Driver:
 
     def camera(self, on: bool = True) -> dict:
         """Switch the camera; {"on", "url"} — the URL is on the LAN, for the server to read, never handed to a page."""
+        raise NotImplementedError
+
+    def light(self, on: bool = True) -> dict:
+        """Switch the printer's light; {"on"}. Nothing moves, nothing heats."""
+        raise NotImplementedError
+
+    def snapshot(self, timeout: float = 5.0) -> bytes:
+        """One JPEG frame of the printer's camera, read by the server (the page gets the frame, never the URL)."""
+        raise NotImplementedError
+
+    def frames(self, timeout: float = 5.0):
+        """The camera's JPEG frames one after the other on one connection (prt_stream, the live view)."""
+        raise NotImplementedError
+
+    def history(self) -> list[dict]:
+        """[{"task", "name", "begin", "end", "result", "video_status", "video", "frames", "bytes", "duration_s"}]: the
+        prints the printer remembers, each with its own timelapse when it recorded one (N180 D4)."""
+        raise NotImplementedError
+
+    def download(self, name: str, dest, limit: int = 0, head_s: float = 3.0) -> int:
+        """A file of the printer (a timelapse by the `video` the history gives) into the open binary `dest`."""
+        raise NotImplementedError
+
+    def render(self, frames: str) -> dict:
+        """Make the video of a timelapse left as raw frames on the printer (not a physical action)."""
         raise NotImplementedError
 
     def upload(self, path, name: str) -> dict:

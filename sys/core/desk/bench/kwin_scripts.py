@@ -10,6 +10,7 @@ Latency = from the loadScript call to the callback arriving.
 """
 import json
 import os
+import secrets
 import time
 from pathlib import Path
 
@@ -20,7 +21,7 @@ XML = f"""<node><interface name="{IFACE}"><method name="Report"><arg type="s" na
 </method></interface></node>"""
 
 READER_JS = """
-var out = {windows: [], cursor: {x: workspace.cursorPos.x, y: workspace.cursorPos.y}};
+var out = {nonce: "%(nonce)s", windows: [], cursor: {x: workspace.cursorPos.x, y: workspace.cursorPos.y}};
 var order = workspace.stackingOrder;
 for (var i = 0; i < order.length; i++) {
     var w = order[i];
@@ -29,6 +30,8 @@ for (var i = 0; i < order.length; i++) {
         id: w.internalId.toString(), pid: w.pid, caption: w.caption,
         transient: w.transient, transientFor: w.transientFor ? w.transientFor.internalId.toString() : null,
         keepAbove: w.keepAbove, normal: w.normalWindow, dialog: w.dialog,
+        active: workspace.activeWindow === w, minimized: !!w.minimized, hidden: !!w.hidden,
+        onCurrent: !!(w.onAllDesktops || (w.desktops && w.desktops.indexOf(workspace.currentDesktop) >= 0)),
         frame: [g.x, g.y, g.width, g.height], client: c ? [c.x, c.y, c.width, c.height] : null
     });
 }
@@ -51,7 +54,7 @@ for (var k = 0; k < plan.length; k++) {
     var w = byCap[plan[k].title];
     if (w) { workspace.raiseWindow(w); }
 }
-callDBus("%(service)s", "%(obj)s", "%(iface)s", "Report", JSON.stringify({director: true, missing: missing}));
+callDBus("%(service)s", "%(obj)s", "%(iface)s", "Report", JSON.stringify({nonce: "%(nonce)s", director: true, missing: missing}));
 """
 
 
@@ -66,9 +69,31 @@ class KWinScripts:
         self.owner = Gio.bus_own_name_on_connection(self.bus, SERVICE, Gio.BusNameOwnerFlags.NONE, None, None)
         self.n = 0
         self._pump(0.3)
+        # review 18 Dec #2 (the owner's own session): the reply name must really be ours, a Report must come from
+        # KWin's own connection and carry this run's nonce; anything else is dropped, so a forged cursor or window
+        # origin reads as «no reply» and the plan stops
+        if self._owner_of(SERVICE) != self.bus.get_unique_name():
+            raise RuntimeError(f"{SERVICE} is held by someone else on this bus")
+        self.kwin, self.nonce, self.dropped = None, None, 0
+
+    def _owner_of(self, name: str):
+        try:
+            return self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                      "GetNameOwner", GLib.Variant("(s)", (name,)), GLib.VariantType("(s)"),
+                                      Gio.DBusCallFlags.NONE, 2000, None).unpack()[0]
+        except GLib.Error:
+            return None
 
     def _on_call(self, conn, sender, path, iface, method, params, invocation):
-        self.inbox.append((time.monotonic(), params.unpack()[0]))
+        text = params.unpack()[0]
+        try:
+            nonce = json.loads(text).get("nonce")
+        except (ValueError, AttributeError):
+            nonce = None
+        if sender is None or sender != self.kwin or self.nonce is None or nonce != self.nonce:
+            self.dropped += 1
+        else:
+            self.inbox.append((time.monotonic(), text))
         invocation.return_value(None)
 
     def _pump(self, seconds: float) -> None:
@@ -87,7 +112,9 @@ class KWinScripts:
         self.n += 1
         name = f"n152_{os.getpid()}_{self.n}"
         f = self.workdir / f"{name}.js"
-        f.write_text(js)
+        self.kwin = self._owner_of("org.kde.KWin")
+        self.nonce = secrets.token_hex(16)
+        f.write_text(js.replace("%(nonce)s", self.nonce))
         self.inbox.clear()
         t0 = time.monotonic()
         sid = self._call("/Scripting", "org.kde.kwin.Scripting", "loadScript",
@@ -101,12 +128,13 @@ class KWinScripts:
             self._call("/Scripting", "org.kde.kwin.Scripting", "unloadScript", GLib.Variant("(s)", (name,)), "(b)")
         except GLib.Error:
             pass
+        self.nonce = None                               # a late reply of this run is not taken by the next
         if got is None:
             return None, None
         return json.loads(got[1]), got[0] - t0
 
     def read(self):
-        return self.run(READER_JS % {"service": SERVICE, "obj": OBJ, "iface": IFACE})
+        return self.run(READER_JS % {"service": SERVICE, "obj": OBJ, "iface": IFACE, "nonce": "%(nonce)s"})
 
     def direct(self, plan: list):
-        return self.run(DIRECTOR_JS % {"plan": json.dumps(plan), "service": SERVICE, "obj": OBJ, "iface": IFACE})
+        return self.run(DIRECTOR_JS % {"plan": json.dumps(plan), "service": SERVICE, "obj": OBJ, "iface": IFACE, "nonce": "%(nonce)s"})

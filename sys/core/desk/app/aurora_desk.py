@@ -402,7 +402,30 @@ def main() -> int:
         m.say(f"All'avvio ho rimesso l'accessibilità dopo una registrazione interrotta: {left}.")
     if not (hidden and m.tray.available):
         m.show()
+    m.downloads = _watch_downloads()
     return app.exec()
+
+
+def _watch_downloads() -> QTimer:
+    """N180: the Downloads folder Aurora asks to watch (desk/app/downloads.py), in a thread every TICK_S; idle when
+    no manifest names a folder of this person."""
+    import threading
+    from desk.app import downloads
+    busy = threading.Lock()
+
+    def look():
+        if not busy.acquire(blocking=False):
+            return
+        try:
+            downloads.tick(store.STATE / "downloads.json")
+        except Exception as e:                          # a look that failed never stops the app
+            print(f"downloads: {type(e).__name__}: {e}", file=sys.stderr)
+        finally:
+            busy.release()
+    t = QTimer()
+    t.timeout.connect(lambda: threading.Thread(target=look, daemon=True, name="downloads").start())
+    t.start(downloads.TICK_S * 1000)
+    return t
 
 
 if __name__ == "__main__":

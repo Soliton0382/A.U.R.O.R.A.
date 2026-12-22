@@ -9,7 +9,8 @@
 #   ... -Yes                    every default (the cloud key from AURORA_INSTALL_CLOUD_KEY, never on a command line)
 #   ... -Root D:\Aurora         where Aurora lives (default C:\Aurora)
 #   ... -NoOptionalModels       no optional feature    -NoServices   no scheduled tasks
-# Every answer can come from AURORA_INSTALL_<NAME> as in install.sh (NAME, PROVIDER, MODEL, REACH, HARVEST...).
+# Every answer can come from AURORA_INSTALL_<NAME> as in install.sh (NAME, PROVIDER, MODEL, REACH, HARVEST, OWNER_GENDER m/f,
+# LANG: any of the interface's, «de» or de_DE...).
 # Run again to update: the code is copied over the old one; .env, the vault, the models and the users' data stay.
 [CmdletBinding()]
 param([switch]$Yes, [string]$Root = "C:\Aurora", [switch]$NoOptionalModels, [switch]$NoServices)
@@ -75,6 +76,12 @@ $drive = Get-PSDrive ($Root.Substring(0, 1))
 $Free = [int][math]::Floor($drive.Free / 1GB)
 Ok "$(T 'spazio libero' 'free space'): $Free GB"
 if ($Free -lt 15) { Die (T "servono almeno 15 GB liberi su $($drive.Name):" "at least 15 GB free needed on $($drive.Name):") }
+# C1053: an Aurora already in $Root (its .env) is UPDATED, never installed anew: said here, before anything changes,
+# and asked unless -Yes (the clean install on the test machine updated an old C:\Aurora without a word)
+if (Test-Path (Join-Path $Root ".env")) {
+    Warn (T "In $Root c'è già un'installazione di Aurora (.env): questo è un AGGIORNAMENTO. Il codice viene sostituito; .env, vault, modelli e dati degli utenti restano. Per un'installazione nuova usa un'altra cartella con -Root." "An Aurora installation is already in $Root (.env): this is an UPDATE. The code is replaced; .env, the vault, the models and the users' data stay. For a new installation use another folder with -Root.")
+    if (-not (YesNo (T "Aggiornare l'installazione in $Root?" "Update the installation in ${Root}?") "y" "UPDATE")) { Die (T "nessuna modifica fatta" "nothing changed") }
+}
 
 # ---------------------------------------------------------------------------------------------------
 Step "2. $(T 'Programmi (winget)' 'Programs (winget)')"
@@ -138,7 +145,22 @@ else {
     $Persona = @{ "2" = "philosopher"; "3" = "empathic"; "4" = "practical" }[(Ask (T "Scegli 1-4" "Choose 1-4") "1" "PERSONALITY")]
     if (-not $Persona) { $Persona = "aurora" }
     $AGender = "female"; if ((Ask (T "Voce femminile o maschile (f/m)" "Female or male voice (f/m)") "f" "VOICE") -match '^[mM]') { $AGender = "male" }
-    $ULang = Ask (T "Lingua (it_IT / en_US)" "Language (it_IT / en_US)") $(if ($IT) { "it_IT" } else { "en_US" }) "LANG"
+    # C1060: how she addresses you, two answers; «unspecified» only when nobody is asked (-Yes without the variable)
+    $OGender = "unspecified"
+    while ($true) {
+        $g = Ask (T "Sei un uomo o una donna? (m/f)" "Are you a man or a woman? (m/f)") "" "OWNER_GENDER"
+        if ($g -match '^(m|male|uomo|man)$') { $OGender = "male"; break }
+        if ($g -match '^(f|female|donna|woman)$') { $OGender = "female"; break }
+        if ($env:AURORA_INSTALL_OWNER_GENDER) { Die "AURORA_INSTALL_OWNER_GENDER: m/f" }
+        if ($Yes) { break }
+    }
+    # C1060: every language of the interface (webui\i18n\languages.json): a number, «de» or de_DE
+    $LangPy = Join-Path $Repo "sys\core\script\sys_install_lang.py"
+    $LangDef = (& $SysPy -X utf8 -I $LangPy --default (Get-Culture).Name) | Select-Object -Last 1
+    Write-Host "  $(T 'Lingua:' 'Language:') $((& $SysPy -X utf8 -I $LangPy --list) -join '  ')"
+    $ULang = Ask (T "Scegli numero o codice" "Choose a number or a code") $LangDef "LANG"
+    $ULang = (& $SysPy -X utf8 -I $LangPy --pick $ULang) | Select-Object -Last 1
+    if ($LASTEXITCODE -ne 0 -or -not $ULang) { Die (T "lingua non valida" "invalid language") }
     # where Aurora is used from: the phone needs an address it can reach (this computer's on the home network)
     $LanIp = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } | Select-Object -First 1).IPv4Address.IPAddress
     Write-Host "  $(T 'Da dove userai Aurora?' 'Where will you use Aurora from?')"
@@ -278,7 +300,7 @@ if (-not $Fresh) {
 } else {
     $svcUser = ($env:USERNAME.ToLower() -replace '[^a-z0-9._-]', '-').Trim('.')        # a folder name: usr\<name>
     $sets = @("AURORA_ROOT=$($Root -replace '\\', '/')", "AURORA_OWNER_NAME=$OwnerName", "AURORA_ASSISTANT_NAME=$AName",
-              "AURORA_PERSONALITY=$Persona", "AURORA_ASSISTANT_GENDER=$AGender", "AURORA_LANG_DEFAULT=$ULang",
+              "AURORA_PERSONALITY=$Persona", "AURORA_ASSISTANT_GENDER=$AGender", "AURORA_OWNER_GENDER=$OGender", "AURORA_LANG_DEFAULT=$ULang",
               "AURORA_DOMAIN=$Domain", "AURORA_HTTPS_PORT=$Port", "AURORA_HTTP_PORT=$HPort", "AURORA_TLS_MODE=internal", "AURORA_UPDATE_MODE=notify",
               "AURORA_SERVICE_USER=$svcUser", "AURORA_USER_MODE=$UMode", "AURORA_DOMAIN_ALIASES=$Aliases",
               "AURORA_HARVEST_ENABLED=$Harvest", "AURORA_LLM_BACKEND=cloud", "AURORA_CLOUD_PROVIDER=$Provider",

@@ -45,6 +45,8 @@ function preview(a) {
     const min = Math.round((j.time_s || 0) / 60);
     box.append(el("div", "", `${t("appr.prt_printer")}: ${p.printer || "?"} · ${t("appr.prt_file")}: ${p.file || "?"}`),
       el("div", "", `${t("appr.prt_slots")}: ${(p.slot_map || []).map((s) => `T${s.t}→${s.tray_id + 1}`).join(", ") || "—"}`));
+    const yn = (v) => t(v ? "appr.yes" : "appr.no");        // the owner, 20 Dec: levelling chosen at every print
+    if (p.options) box.append(el("div", "", `📏 ${t("appr.prt_level")}: ${yn(p.options.level)} · 🎞️ ${t("appr.prt_timelapse")}: ${yn(p.options.timelapse)}`));
     if (p.job) {
       box.append(el("div", "", `${t("appr.prt_time")}: ${min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`}`
         + ` · ${t("appr.prt_grams")}: ${j.weight_g} g · ${j.nozzle} mm · ${j.process}`),
@@ -52,6 +54,7 @@ function preview(a) {
       const ul = el("ul");
       for (const q of j.parts || []) ul.append(el("li", "", `${q.name} — ${q.spool}, ${q.role}, ${q.weight_g ?? "?"} g`));
       box.append(el("div", "", `${t("appr.prt_parts")}:`), ul);
+      if (j.licence) box.append(el("div", "", `${t("appr.prt_licence")}: ${j.licence}`));   // N180 D3: a library model's
     }
   } else {
     box.append(el("div", "", `${p.plugin}.${p.tool}`), el("pre", "", JSON.stringify(p.arguments || {}, null, 1)));
@@ -80,7 +83,10 @@ export function approvalCard(a, refresh, small = false) {
   const out = el("span", "muted");
   const decide = async (d) => {
     yes.disabled = no.disabled = true;
-    try { await call(`/v1/aurora/approvals/${a.id}/${d}`, { method: "POST" }); out.textContent = t(`appr.done.${d}`); }
+    try {                                                   // C1026: behind a run, it says «in coda»
+      const r = await call(`/v1/aurora/approvals/${a.id}/${d}`, { method: "POST" });
+      out.textContent = t(d === "approve" && r.queued ? "appr.done.queued" : `appr.done.${d}`);
+    }
     catch (e) { out.textContent = t("ev.error", { m: e.message }); yes.disabled = no.disabled = false; }
     setTimeout(refresh, 1500);
   };
@@ -202,8 +208,9 @@ export default {
     if (!done.length) this.history.replaceChildren(el("p", "muted", t("appr.none")));
     else this.history.replaceChildren(...done.slice(0, 60).map((a) => {
       const row = el("div", `ev appr-${a.status}`);
-      row.append(el("span", "ic", { executed: "✅", failed: "⛔", rejected: "✖️", approved: "⏳" }[a.status] || "•"),
-        el("span", "", `${a.icon || ""} ${clock(a.created)} · ${a.title} · ${t(`appr.status.${a.status}`)}`));
+      const st = a.status === "approved" && a.queued ? "queued" : a.status;      // C1026: waiting behind a run
+      row.append(el("span", "ic", { executed: "✅", failed: "⛔", rejected: "✖️", approved: "⏳", queued: "🕒" }[st] || "•"),
+        el("span", "", `${a.icon || ""} ${clock(a.created)} · ${a.title} · ${t(`appr.status.${st}`)}`));
       if (a.result) {
         const d = el("details");
         d.append(el("summary", "", t("appr.result")), el("pre", "", JSON.stringify(a.result, null, 1).slice(0, 4000)));

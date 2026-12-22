@@ -26,6 +26,18 @@ def installed() -> list[str]:
     return [n for n in KNOWN if (ETC / f"{n}.env").is_file() and (ROOT / "sys" / n / "addon" / "__init__.py").is_file()]
 
 
+def plugin_missing(folder: str) -> str:
+    """C1049: the plugin of an add-on (Evidentia) runs the add-on's code from root's copy (/usr/local/lib/aurora, Linux
+    only): where the add-on is not installed — every Mac and Windows, a Linux without it — it is said, never started
+    (on Windows its path became C:\\usr\\local\\lib\\…). '' when the plugin may load."""
+    if folder not in KNOWN or folder in installed():
+        return ""
+    import sys
+    if os.name == "nt" or sys.platform == "darwin":
+        return f"the {folder} add-on is not available on this system yet (Linux only)"
+    return f"the {folder} add-on is not installed: sudo aurora-root install {folder}"
+
+
 _loaded: dict = {}
 
 

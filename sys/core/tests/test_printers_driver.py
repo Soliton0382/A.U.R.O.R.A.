@@ -181,6 +181,19 @@ def test_camera_on_then_a_frame(fake):
         d.close()
 
 
+def test_the_light_on_and_off_shows_in_the_state(fake):
+    """Owner, 20 Dec: the printer's light from Aurora — 1029 {"power"}, read back from led.status."""
+    d = drv(fake)
+    try:
+        assert d.light(True) == {"on": True}
+        assert fake.state["led"]["status"] == 1 and d.status()["light"] is True
+        assert d.light(False) == {"on": False}
+        assert fake.state["led"]["status"] == 0
+    finally:
+        d.close()
+    assert prt_lanmqtt.normalise({})["light"] is None             # a firmware that does not say: unknown, not «off»
+
+
 def test_nothing_listening_is_unreachable():
     import socket
     with socket.socket() as s:
@@ -224,3 +237,22 @@ def test_upload_wrong_code_and_wrong_names(fake, tmp_path):
     for bad in ("", "../x.gcode", ".hidden"):
         with pytest.raises(ValueError):
             drv(fake).upload(f, bad)
+
+
+def test_c1067_a_stop_answered_late_is_sent_not_an_error():
+    """The real printer answers stop after ANSWER_S (23 Dec): the print stops, Aurora must not say «no answer»."""
+    f = FakePrinter(code=CODE, stop_delay=prt_lanmqtt.ANSWER_S + 1.0).start()
+    d = drv(f)
+    try:
+        d.start("benchy.gcode")
+        assert wait(lambda: d.status()["state"] == "printing")
+        t0 = time.time()
+        out = d.stop()
+        assert out == {"accepted": True, "pending": True} and time.time() - t0 < prt_lanmqtt.ANSWER_S + 1.0
+        assert wait(lambda: d.status()["state"] != "printing", 5.0)          # stopped all the same
+        assert 1022 in f.methods
+        with pytest.raises(PrinterError) as e:                                  # a refusal with a code still raises
+            d.stop()
+        assert e.value.code == 1010
+    finally:
+        d.close(); f.stop()

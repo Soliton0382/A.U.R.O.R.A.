@@ -61,8 +61,22 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "social.auto": ("social", "social", {"it": "📣 Aurora ha pubblicato un post", "en": "📣 Aurora published a post"}),
     "approval.failed": ("approval", "approvals", {"it": "⚠️ Un'azione approvata non è riuscita",
                                                   "en": "⚠️ An approved action failed"}),
+    # N180 D3: a new model in the user's 3d_models folder; the proposal opens the printers page (the print itself
+    # still needs the Approvals card)
+    "printer.model": ("approval", "printers", {"it": "📥 Nuovo modello 3D: preparo e stampo?",
+                                               "en": "📥 New 3D model: shall I prepare and print it?"}),
+    # N194: the camera saw a print going wrong (told, and paused when that printer's mode says so)
+    "printer.problem": ("printer", "printers", {"it": "🍝 Stampa 3D: qualcosa non va", "en": "🍝 3D print: something is wrong"}),
     "update.available": ("update", "approvals", {"it": "⬆️ Aggiornamento di Aurora disponibile", "en": "⬆️ Aurora update available"}),
+    # N195: a pinned package with a known vulnerability; the text carries the one command (sys_venv_cve.py)
+    "update.cve": ("update", "status", {"it": "🛡️ Pacchetto con vulnerabilità: aggiornamento pronto da provare",
+                                        "en": "🛡️ Package with a vulnerability: update ready to try"}),
     "update.done": ("update", "status", {"it": "⬆️ Aggiornamento di Aurora", "en": "⬆️ Aurora update"}),
+    # N193: the reasoner's engine (llama.cpp) tried, switched, kept out or switched back by herself
+    "engine.updated": ("update", "status", {"it": "🦙 Motore del ragionatore aggiornato", "en": "🦙 Reasoner's engine updated"}),
+    "engine.kept": ("update", "status", {"it": "🦙 Versione nuova del motore scartata", "en": "🦙 New engine version kept out"}),
+    "engine.rolled_back": ("update", "status", {"it": "🦙 Motore nuovo tolto: tornata alla versione di prima",
+                                                "en": "🦙 New engine removed: back to the previous version"}),
     "harvest.batch_end": ("harvest", "harvester", {"it": "🌾 Batch di paper scaricato", "en": "🌾 Batch of papers downloaded"}),
     "harvest.end": ("harvest", "harvester", {"it": "🌾 Giro dell'harvester finito", "en": "🌾 Harvester round finished"}),
     "routine.done": ("routine", "routines", {"it": "🔁 Routine di Aurora", "en": "🔁 Aurora's routine"}),
@@ -145,18 +159,20 @@ KINDS = {   # what the owner chooses from, in the Notifications page
              "en": "Meals (the dish the diet plan proposes, when the reminders are on)"},
     "calendar": {"it": "Calendario (appuntamenti e promemoria di Aurora)", "en": "Calendar (Aurora's appointments and reminders)"},
     "home": {"it": "Casa (dispositivi nuovi e i loro eventi)", "en": "Home (new devices and their events)"},
+    "printer": {"it": "Stampa 3D (un problema visto dalla telecamera)", "en": "3D printing (a problem seen by the camera)"},
 }
 # the machine's: only the admin chooses them (a user is not told of the backup or the firewall)
 MACHINE = {"incident", "update", "self_review", "harvest", "plugin", "backup", "backup_ok", "cloud", "health"}
 PRESETS = {"suggested": ["incident", "approval", "update", "dream", "review", "self_review", "routine", "weather", "plugin", "creation", "backup",
-                         "cloud", "health", "access", "social", "project", "diet", "calendar", "home", "my_cloud"],
+                         "cloud", "health", "access", "social", "project", "diet", "calendar", "home", "my_cloud", "printer"],
            "all": list(KINDS), "none": []}
 KNOWN_BEFORE = ["incident", "approval", "update", "dream", "self_review", "thought", "harvest"]   # prefs saved without "known"
 CHANNELS = ("push", "webui", "chat")
 # 💬 said in the chat as Aurora's own message (owner, 9 Nov: «messaggi proattivi»): findings, incidents, finished work.
 # The events whose page is the chat already (dreams, good morning, second thoughts, meals, reminders) have their own
 # bubble there and are never said twice.
-CHAT_SUGGESTED = ["incident", "approval", "self_review", "plugin", "project", "creation", "backup", "health", "cloud", "my_cloud"]
+CHAT_SUGGESTED = ["incident", "approval", "self_review", "plugin", "project", "creation", "backup", "health", "cloud", "my_cloud",
+                  "printer"]
 
 
 def prefs(cfg: sys_config.Config) -> dict:

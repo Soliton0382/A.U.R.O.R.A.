@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import sys
 import time
@@ -77,7 +78,8 @@ def codes(root: Path = I18N) -> list[str]:
 
 def same_shape(en: str, out: str) -> bool:
     """The translation keeps the English's placeholders and tags (as multisets) — else English is shown."""
-    return (isinstance(out, str) and out.strip() != "" and sorted(PH.findall(en)) == sorted(PH.findall(out))
+    return (isinstance(out, str) and (out.strip() != "" or en.strip() == "")    # an empty English stays empty (C1047)
+            and sorted(PH.findall(en)) == sorted(PH.findall(out))
             and sorted(TAG.findall(en)) == sorted(TAG.findall(out)))
 
 
@@ -151,6 +153,9 @@ def align(code: str, ask, en: dict, root: Path = I18N, limit: int = 0, log=print
     if named:
         have[NAME_KEY] = NATIVE.get(code, have.get(NAME_KEY) or code)
     todo = pending(en, have, src)
+    for k in [k for k in todo if not en[k].strip()]:    # C1047: an empty English (a placeholder left blank on purpose,
+        have[k], src[k] = en[k], digest(en[k])          # ppl.f.birth_ph) has nothing to translate: kept as it is
+    todo = [k for k in todo if en[k].strip()]
     if limit:
         todo = todo[:limit]
     done = rejected = 0
@@ -182,17 +187,35 @@ def _ordered(have: dict, en: dict) -> dict:
 
 def index(root: Path = I18N) -> list[dict]:
     """languages.json: [{code, name, share}] from the files present — what the picker and the installer offer."""
+    rows = shares(root)
+    write(root / "languages.json", rows)
+    return rows
+
+
+def listed(root: Path = I18N) -> list:
+    """languages.json as written (a list; read() takes objects only)."""
+    try:
+        return json.loads((root / "languages.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def shares(root: Path = I18N) -> list[dict]:
+    """The rows of languages.json as the files are now, nothing written. C1047: the file was written only by a full
+    run, so keys added to English since (137 in v0.3.97) left every language at «share 1.0»; --check and the tests
+    compare it with this."""
     en = read(root / "en_US.json")
     rows = []
     for c in codes(root):
         t = read(root / f"{c}.json")
-        if c in HAND:
-            share = 1.0
+        keys = [k for k in en if k != NAME_KEY]
+        if c in HAND:                                  # by hand: no hashes, the English keys it holds (C1047)
+            share = 1.0 if c == "en_US" else sum(k in t for k in keys) / max(1, len(keys))
         else:
             src = read(root / "_src" / f"{c}.json")
-            share = round(1 - len(pending(en, t, src)) / max(1, len([k for k in en if k != NAME_KEY])), 3)
+            share = 1 - len(pending(en, t, src)) / max(1, len(keys))
+        share = math.floor(share * 1000) / 1000           # C1047: one key in English is 0.999, never a rounded 1.0
         rows.append({"code": c, "name": t.get(NAME_KEY) or NATIVE.get(c, c), "share": share})
-    write(root / "languages.json", rows)
     return rows
 
 
@@ -214,6 +237,8 @@ def main(argv: list[str]) -> int:
         only = new
     targets = [c for c in codes(root) if c not in HAND and (not only or c == only)]
     if "--check" in argv:
+        if listed(root) != shares(root):
+            print("i18n: languages.json is behind the files (a full run rewrites it)")
         for c in targets:
             n = len(pending(en, read(root / f"{c}.json"), read(root / "_src" / f"{c}.json")))
             print(f"i18n: {c} {n} keys in English for now")

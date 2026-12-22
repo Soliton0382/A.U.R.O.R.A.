@@ -64,9 +64,11 @@ def private_topic(text: str) -> str:
     return "health" if HEALTH.search(t) else "home" if HOME.search(t) else ""
 
 
-def platforms(host: PluginHost) -> list[dict]:
+def platforms(host: PluginHost, with_tools: bool = True) -> list[dict]:
     out = []
-    for p in host.plugins():
+    # with_tools=False: only the manifests are read, no plugin is started to list its tools (the REM state is polled
+    # every minute with a 30 s timeout and must not wait for a cold start of every plugin)
+    for p in (host.plugins() if with_tools else host.plugins(with_tools=False)):
         social = p.manifest.get("social")
         if social and p.enabled:                       # a platform switched off is not offered anywhere
             out.append({"plugin": p.name, "label": social.get("label", p.name), "available": p.available,

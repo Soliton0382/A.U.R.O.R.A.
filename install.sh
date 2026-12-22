@@ -7,7 +7,8 @@
 #   ./install.sh                     # asks a few questions (defaults in brackets)
 #   ./install.sh --yes               # takes every default
 #   options: --no-services (stop before systemd/HTTPS: for a second copy on a machine that already runs Aurora)
-#   unattended: each answer from AURORA_INSTALL_<NAME> (NAME, ASSISTANT, PERSONALITY 1-4, VOICE f/m, LANG, DOMAIN, PORT,
+#   unattended: each answer from AURORA_INSTALL_<NAME> (NAME, ASSISTANT, PERSONALITY 1-4, VOICE f/m, OWNER_GENDER m/f, LANG (any
+#            of the interface's: it, en, de, es, fr, ja, pt, ru, zh or the full code), DOMAIN, PORT,
 #            REACH 1-3 (this computer, also the home network, a name of yours), EXEMPT y/n, MODE single/multi,
 #            REASONER 1-2 or BACKEND local/cloud, CLOUD y/n, PROVIDER 1-8, CLOUD_URL (provider 8), MODEL), e.g.
 #            AURORA_INSTALL_MODE=multi ./install.sh --yes; the cloud key from AURORA_INSTALL_CLOUD_KEY (never asked twice)
@@ -43,7 +44,7 @@ for a in "$@"; do
     --with-blender) B3D=1 ;;
     --reset-venv) RESET_VENV=1 ;;
     --skip-build) BUILD=0 ;;
-    -h|--help) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '4,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option $a"; exit 2 ;;
   esac
 done
@@ -55,10 +56,28 @@ ok() { echo -e "  \e[32m✓\e[0m $*"; }
 warn() { echo -e "  \e[33m!\e[0m $*"; }
 die() { echo -e "\n\e[31m✗ $*\e[0m"; echo "$(t 'Dettagli in' 'Details in') $ROOT/install.log"; exit 1; }
 # C579: once aurora-root is installed, this folder's code (tests, setup scripts) runs only as the owner signed it —
-# an update is read and signed first (root's copy shows the list), then installed
-if [ -x /usr/local/sbin/aurora-root ] && ! /usr/local/sbin/aurora-root verify >/dev/null 2>&1; then
-  echo "$(t 'Il codice non è come firmato: guarda la lista e firma con sudo aurora-root sign, poi rilancia ./install.sh' 'The code is not as signed: read the list and sign with sudo aurora-root sign, then run ./install.sh again')"
-  exit 1
+# an update is read and signed first (root's copy shows the list), then installed.
+# C1046: aurora-root checks the folder written in root's /etc/aurora/root.conf, not necessarily this one: a launcher of
+# another installation, or one whose root copy is gone (an old uninstall), is said as such with the step that brings
+# it here; a launcher older than `verify` (it answers «con sudo…») is told to update. The check is never skipped.
+if [ -x /usr/local/sbin/aurora-root ]; then
+  AR_REPO=$(cat /etc/aurora/root.conf 2>/dev/null || true)
+  AR_HERE=$(cd "$ROOT" && pwd -P)
+  if [ ! -f /usr/local/lib/aurora/sys/core/script/sys_root.py ] \
+     || { [ -n "$AR_REPO" ] && [ "$(realpath -m -- "$AR_REPO" 2>/dev/null || echo "$AR_REPO")" != "$AR_HERE" ]; }; then
+    echo "$(t "aurora-root su questo computer è di un'altra installazione (${AR_REPO:-?}) o la sua copia di root non c'è più: controllerebbe quella, non questa ($AR_HERE)." "aurora-root on this computer belongs to another installation (${AR_REPO:-?}) or its root copy is gone: it would check that one, not this one ($AR_HERE).")"
+    echo "$(t "Se quella installazione è ancora in uso, aggiornala dalla sua cartella o disinstallala (il suo uninstall.sh). Se non c'è più, togli il vecchio comando e rilancia: al passo 11 questa copia viene firmata e aurora-root punta qui:" "If that installation is still in use, update it from its own folder or uninstall it (its uninstall.sh). If it is gone, remove the old command and run again: step 11 signs this copy and points aurora-root here:")"
+    echo "    sudo mv /usr/local/sbin/aurora-root /usr/local/sbin/aurora-root.old && ./install.sh"
+    exit 1
+  fi
+  if ! AR_SAID=$(/usr/local/sbin/aurora-root verify 2>&1); then
+    echo "$AR_SAID" | tail -20
+    case "$AR_SAID" in
+      *"con sudo"*) echo "$(t "aurora-root è più vecchio di questo installatore (non conosce «verify»): aggiornalo con sudo aurora-root sign (mostra la lista di $AR_HERE prima di firmare), poi rilancia ./install.sh" "aurora-root is older than this installer (it does not know «verify»): update it with sudo aurora-root sign (it shows the list of $AR_HERE before signing), then run ./install.sh again")" ;;
+      *) echo "$(t "Il codice di $AR_HERE non è come firmato: guarda la lista e firma con sudo aurora-root sign, poi rilancia ./install.sh" "The code of $AR_HERE is not as signed: read the list and sign with sudo aurora-root sign, then run ./install.sh again")" ;;
+    esac
+    exit 1
+  fi
 fi
 ask() {  # ask "question" default [NAME] -> echo answer; AURORA_INSTALL_<NAME> answers without asking
   local q="$1" d="$2" a v="AURORA_INSTALL_${3:-}"
@@ -195,13 +214,24 @@ esac
 case "$(ask "$(t 'Voce femminile o maschile (f/m)' 'Female or male voice (f/m)')" "f" VOICE)" in
   m|M) AGENDER=male ;; *) AGENDER=female ;;
 esac
-LANGDEF=$([ "$IT" = 1 ] && echo it_IT || echo en_US)
-ULANG=$(ask "$(t 'Lingua (it_IT / en_US)' 'Language (it_IT / en_US)')" "$LANGDEF" LANG)
-case "$ULANG" in                     # «it» typed is it_IT: never found wrong only at step 7 (C411, the VM, 28 Oct)
-  it|IT|it_IT|it-IT|italiano) ULANG=it_IT ;;
-  en|EN|en_US|en-US|english) ULANG=en_US ;;
-  *) die "$(t 'lingua: it_IT o en_US' 'language: it_IT or en_US') ($ULANG)" ;;
-esac
+# C1060: how she addresses you (sys_persona) — your name is masked towards a cloud model, so it cannot guess. Asked as
+# the owner wants it, two answers; «unspecified» only when nobody is asked (--yes without AURORA_INSTALL_OWNER_GENDER)
+OGENDER=unspecified
+while :; do
+  case "$(ask "$(t 'Sei un uomo o una donna? (m/f)' 'Are you a man or a woman? (m/f)')" "" OWNER_GENDER)" in
+    m|M|male|uomo|man) OGENDER=male; break ;;
+    f|F|female|donna|woman) OGENDER=female; break ;;
+    *) [ "$YES" = 1 ] && [ -z "${AURORA_INSTALL_OWNER_GENDER:-}" ] && break
+       [ -n "${AURORA_INSTALL_OWNER_GENDER:-}" ] && die "AURORA_INSTALL_OWNER_GENDER: m/f" ;;
+  esac
+done
+# C1060: every language of the interface (webui/i18n/languages.json), not only it_IT/en_US; «de», a number or de_DE
+# (C411: «it» typed is it_IT — never found wrong only at step 7)
+LPY=(python3 -I sys/core/script/sys_install_lang.py)
+LANGDEF=$("${LPY[@]}" --default "${LANG:-en_US}")
+echo "  $(t 'Lingua:' 'Language:') $("${LPY[@]}" --list | tr '\n' ' ')"
+ULANG=$(ask "$(t 'Scegli numero o codice' 'Choose a number or a code')" "$LANGDEF" LANG)
+ULANG=$("${LPY[@]}" --pick "$ULANG") || die "$(t 'lingua' 'language') ($ULANG)"
 # where Aurora is used from: the phone needs an address it can reach (this computer's on the home network)
 LANIP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}')
 ALIASES=""; REACH=1
@@ -365,7 +395,7 @@ if [ -f .env ]; then
 else
   FRESH_ENV=1
   SETS=(--set "AURORA_OWNER_NAME=$OWNER" --set "AURORA_ASSISTANT_NAME=$ANAME" --set "AURORA_PERSONALITY=$PERSONA"
-        --set "AURORA_ASSISTANT_GENDER=$AGENDER" --set "AURORA_LANG_DEFAULT=$ULANG" --set "AURORA_DOMAIN=$DOMAIN"
+        --set "AURORA_ASSISTANT_GENDER=$AGENDER" --set "AURORA_OWNER_GENDER=$OGENDER" --set "AURORA_LANG_DEFAULT=$ULANG" --set "AURORA_DOMAIN=$DOMAIN"
         --set "AURORA_HTTPS_PORT=$PORT" --set "AURORA_HTTP_PORT=$HPORT" --set "AURORA_TLS_MODE=$TLS" --set "AURORA_UPDATE_MODE=notify"
         --set "AURORA_SERVICE_USER=$USER" --set "AURORA_USER_MODE=$UMODE" --set "AURORA_DOMAIN_ALIASES=$ALIASES" --set "AURORA_HARVEST_ENABLED=$HARVEST")
   [ -n "$BROWSER" ] && SETS+=(--set "AURORA_CHROME_BIN=$BROWSER")
@@ -514,7 +544,18 @@ else sudo /usr/bin/python3 -I sys/core/script/sys_service_account.py || die "$(t
 # from here the data are the account's, and you join its group only at your next login: read them as the account (C447)
 AS_SVC=(sudo -u aurora -g aurora)
 # C591: the plugins' fetched files (step 9) sealed with Aurora's key, which only the account holds: checked at each start
-if "${AS_SVC[@]}" .venv/bin/python sys/core/script/plg_install_all.py --seal; then ok "$(t 'file dei plugin sigillati' 'the plugins'"'"' files sealed')"
+# C1058: the units' installer has just sealed Aurora's key for the services (systemd's credential): `sudo -u aurora`
+# alone has no key and every plugin stayed unsealed (the clean install on the test machine, 22 Dec) — the seal runs
+# as one of them, the credential given to this one run, as uninstall.sh's unsealing; only the credential's own name
+CRED=$(sudo head -c 512 sys/status/keys/aurora.sealed 2>/dev/null | head -1 || true)
+case "$CRED" in
+  /etc/credstore.encrypted/aurora-*) case "${CRED#/etc/credstore.encrypted/}" in *[!A-Za-z0-9._-]*|*..*) CRED="" ;; esac ;;
+  *) CRED="" ;;
+esac
+SEAL=("${AS_SVC[@]}")
+[ -n "$CRED" ] && SEAL=(sudo systemd-run --wait --pipe --quiet -p User=aurora -p Group=aurora -p "WorkingDirectory=$ROOT"
+  -p Environment=PYTHONDONTWRITEBYTECODE=1 -p "LoadCredentialEncrypted=aurora-key:$CRED")
+if "${SEAL[@]}" "$ROOT/.venv/bin/python" sys/core/script/plg_install_all.py --seal; then ok "$(t 'file dei plugin sigillati' 'the plugins'"'"' files sealed')"
 else warn "$(t 'alcuni plugin non sigillati: reinstallali dalla loro pagina (Installa)' 'some plugins not sealed: install them again from their page (Install)')"; fi
 if [ "$TLS" = internal ] || [ "$TRUST" = internal ]; then
   ADMIN=$("${AS_SVC[@]}" .venv/bin/python -c 'import sys; sys.path.insert(0, "sys/core"); from aurora import sys_config, net_https; print(net_https.admin_address(sys_config.get()))')

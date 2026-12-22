@@ -23,6 +23,8 @@ Accept=no
 [Install]
 WantedBy=sockets.target
 """
+# C1018: CAP_SYS_PTRACE — root reads /proc/<pid>/exe of the owner's app for a free plan's table (F5, by executable);
+# without it ProtectProc=invisible hid the owner's processes and readlink needs ptrace-read: «no such process»
 VERIFIER_SERVICE = f"""[Unit]
 Description=Aurora's desktop verifier (N157): a procedure as the owner signed it, values in their limits, the phone's yes
 Requires=aurora-desk-verifier.socket
@@ -34,7 +36,7 @@ StartLimitBurst=5
 ExecStart={PY} {LIB}/sys/core/desk/verifier_service.py
 Sockets=aurora-desk-verifier.socket aurora-desk-runner.socket aurora-desk-brake.socket
 User=root
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict

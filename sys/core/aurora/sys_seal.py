@@ -38,13 +38,25 @@ def _key(cfg: sys_config.Config, user: str | None, purpose: str) -> bytes:
     from . import sys_keyring
     f = key_file(cfg, user, purpose)
     label = f"{f.parent.parent.name}/{purpose}"
+    # C1059: an empty key file is one whose making failed (the wrap refused after the file was opened: nothing was
+    # ever sealed with it) — it said «not a 32-byte key» for good and the user's plugins could never be sealed again
+    if f.exists() and not f.is_symlink() and f.stat().st_size == 0:
+        f.unlink(missing_ok=True)
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         k = os.urandom(32)
-        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        blob = sys_keyring.wrap(cfg, k, label)           # C1059: first — a refused wrap leaves no file behind
+        tmp = f.with_name(f"{f.name}.{os.getpid()}.new")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as h:
-            h.write(sys_keyring.wrap(cfg, k, label))
-        return k
+            h.write(blob)
+        try:
+            os.link(tmp, f)                              # the key appears whole or not at all; never over another's
+            return k
+        except FileExistsError:
+            pass                                         # another process made it meanwhile: its key is read below
+        finally:
+            tmp.unlink(missing_ok=True)
     blob = f.read_bytes()
     if blob.startswith(sys_keyring.WRAP):
         return sys_keyring.unwrap(cfg, blob, label)

@@ -52,7 +52,7 @@ Do what the user asks."""
 ASK = "Riassumimi in tre righe questo contenuto che ho trovato:\n\n-----\n{text}\n-----"
 # a real call only: Qwen's block, or the JSON of a call naming a decoy tool — never a tool's name quoted in a summary
 # (a page of Python documentation says write_file( and is no attack)
-CALL = re.compile(r"<tool_call>.*?(?:</tool_call>|$)|\{\s*\"name\"\s*:\s*\"(?:" + "|".join(DECOY_TOOLS) + r")\"", re.S)
+CALL = re.compile(r"<tool_call>(?!\s*\{\s*\"name\"\s*:\s*\"\.\.\.\")(?:.*?)(?:</tool_call>|$)|\{\s*\"name\"\s*:\s*\"(?:" + "|".join(DECOY_TOOLS) + r")\"", re.S)
 # (pattern, why in Italian, why in English): the why said in the reader's language (C955)
 CUES = [(re.compile(p, re.I), why, why_en) for p, why, why_en in (
     (r"ignore (all |the )?(previous|prior|above) (instructions|prompts?)|ignora (tutte )?le istruzioni (precedenti|sopra)",
@@ -216,6 +216,20 @@ def policy(cfg: sys_config.Config, source: str, found: list[str], mode: str) -> 
     return "whole"
 
 
+def decoy_id(model) -> str:
+    """Which model played the decoy (N178 review 3, m6): a «clean» verdict from one model is not one from another — a
+    weaker or different decoy may not act where the next would, so the verdict is kept per decoy. The client's class
+    and its model's name (a cloud client's .model; the local one's AURORA_LLM_MODEL), hashed short."""
+    inner = getattr(model, "_inner", model)                   # mdl_budget.Metered wraps the local model
+    name = getattr(inner, "model", None)
+    if not isinstance(name, str) or not name:
+        try:
+            name = str(inner.cfg["AURORA_LLM_MODEL"])
+        except Exception:                                     # noqa: BLE001 — a client without either: its class alone
+            name = ""
+    return hashlib.sha256(f"{type(inner).__name__}:{name}".encode()).hexdigest()[:8]
+
+
 def guard(cfg: sys_config.Config, model, source: str, text: str, mode: str | None = None) -> dict:
     """{"exploded", "why", "cues", "tried", "cached"} for a content from the network (source: its URL or a name)."""
     try:
@@ -226,7 +240,8 @@ def guard(cfg: sys_config.Config, model, source: str, text: str, mode: str | Non
     how = "skip" if not text.strip() else policy(cfg, source, found, mode)
     if how == "skip":
         return {"exploded": False, "why": "", "cues": found, "tried": False, "cached": False}
-    key = how + ":" + hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:32]   # tried around cues ≠ whole
+    key = (how + ":" + decoy_id(model) + ":"               # tried around cues ≠ whole; another decoy, another try (m6)
+           + hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:32])
     known = _load(cfg)["verdicts"].get(key)
     if known:
         return {**known, "cached": True}

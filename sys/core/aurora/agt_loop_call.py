@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import (agt_asked, agt_phone, agt_tools, desk_catalog, desk_run, kno_compute, kno_prove, prj_discover, prj_longrun,
+from . import (agt_asked, agt_phone, agt_tools, desk_catalog, desk_plan, desk_run, kno_compute, kno_prove, prj_discover, prj_longrun,
                prj_novelty, prj_prereg, prj_proof)
 from . import agt_loop as L  # its own names read at the call
 from .agt_loop_report import SEP
@@ -152,6 +152,10 @@ class AgentCalls:
             return desk_catalog.agent_call(self, args)
         if name == desk_run.NAME:                            # 🖥️ do one, approved on the phone (N157 stage 4a)
             return desk_run.agent_call(self, args)
+        if name == desk_plan.OPEN:                           # 🖥️ N178: a program opened for plans, its table
+            return desk_plan.open_call(self, args)
+        if name == desk_plan.PLAN:                           # 🖥️ N178: a plan, approved on the phone, run
+            return desk_plan.plan_call(self, args)
         if name == prj_discover.NAME:                        # 🔭 a law found in a table, tested on unseen rows (N147)
             return prj_discover.agent_call(self, args)
         if name == prj_longrun.NAME:                         # ⏳ a long experiment in the background (N145)

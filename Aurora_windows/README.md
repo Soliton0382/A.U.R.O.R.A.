@@ -1,6 +1,12 @@
-# Aurora for Windows — experimental, not ready to install
+# Aurora for Windows — experimental: installer in phase 3, the reasoner in the cloud
 
-In the repository since 8 October 2026: phases 1 and 2 of 5 done (PORTING.md), no installer yet (phase 3).
+In the repository since 8 October 2026: phases 1 and 2 of 5 done, phase 3 under way (PORTING.md): `install.ps1`
+installs it — the reasoner in the cloud for now (the local llama.cpp comes later); what is not there yet on
+this system is listed in PORTING.md and docs/COMPATIBILITY.md (C1053: this page said «no installer yet»).
+
+    powershell -ExecutionPolicy Bypass -File Aurora_windows\install.ps1   # as administrator
+    powershell -ExecutionPolicy Bypass -File C:\Aurora\uninstall.ps1      # to remove it (keep the data, or everything)
+
 Every publication builds this port from the Linux code and runs its platform tests (dev_publish.sh); on GitHub
 the **Ports** workflow (Actions → Ports → Run workflow, and every release tag) builds it on a real Windows,
 installs the requirements from PyPI, runs the platform tests and `probe.py` — the backend called for real on

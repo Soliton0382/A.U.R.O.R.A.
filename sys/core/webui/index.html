@@ -53,17 +53,20 @@
     <div id="slot-topbar" class="slot-topbar"></div>
   </header>
   <aside id="drawer" class="drawer">
-    <input id="nav-find" class="nav-find" type="search" name="aurora-menu-search" autocomplete="off" readonly data-i18n-placeholder="nav.find" data-i18n-aria="nav.find" aria-label="search the menu">
-    <div id="nav-found" class="nav-found hidden"></div>
-    <nav id="nav"></nav>
-    <div id="who" class="who hidden"></div>
-    <div class="drawer-foot">
+    <!-- language, look and 📌 on top, above the search (owner, 20 Dec: the language chosen was not visible below) -->
+    <div class="drawer-head">
       <select id="lang" data-i18n-aria="ui.lang" aria-label="language">
         <option value="it_IT">Italiano</option>
         <option value="en_US">English</option>
       </select>
       <button id="theme" type="button" class="icon" data-i18n-title="theme.title">🎨</button>
       <button id="nav-pin" type="button" class="icon" data-i18n-title="nav.pin" aria-pressed="false">📌</button>
+    </div>
+    <input id="nav-find" class="nav-find" type="search" name="aurora-menu-search" autocomplete="off" readonly data-i18n-placeholder="nav.find" data-i18n-aria="nav.find" aria-label="search the menu">
+    <div id="nav-found" class="nav-found hidden"></div>
+    <nav id="nav"></nav>
+    <div class="drawer-foot">
+      <div id="who" class="who hidden"></div>
       <button id="logout" type="button" class="logout" data-i18n="nav.logout"></button>
     </div>
   </aside>

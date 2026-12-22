@@ -112,6 +112,7 @@ CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; 
 # Spotify's Web Playback SDK (a Premium account's player in the DJ page): its script and frame, its sign-in and API —
 # only while AURORA_SPOTIFY_CLIENT_ID is set; empty, the policy stays as above (owner, 28 Oct: «lasciamolo come plugin
 # interno alla pagina che uso se lo attiva se ha premium»)
+ORIGIN = __import__("re").compile(r"https://([A-Za-z0-9.-]{1,253})(:\d{1,5})?(?:[/?#][^\s'\";]*)?")
 SPOTIFY = {"script-src": "https://sdk.scdn.co", "frame-src": "https://sdk.scdn.co",
            "connect-src": "https://accounts.spotify.com https://api.spotify.com", "img-src": "https://i.scdn.co"}
 
@@ -132,14 +133,23 @@ def admin_address(cfg: sys_config.Config) -> str:
     return v
 
 
+def frame_origin(cfg: sys_config.Config) -> str:
+    """The community models site's origin and its other hosts' (sign-in, file storage: _SIGNIN_URL, space separated), or ""."""
+    ms = [ORIGIN.fullmatch(u) for k in ("AURORA_PRINT_LIBRARY_URL", "AURORA_PRINT_LIBRARY_SIGNIN_URL") for u in (str(cfg.values.get(k) or "").split() or [""])]
+    return " ".join(f"https://{m.group(1).lower()}{m.group(2) or ''}" for m in ms if m) if ms[0] else ""
+
+
 def csp(cfg: sys_config.Config) -> str:
-    """The WebUI's security policy, opened to Spotify's player only when its Client ID is set."""
-    if not str(cfg.values.get("AURORA_SPOTIFY_CLIENT_ID") or "").strip():
+    """The WebUI's policy, opened to Spotify's player and to the community models site's frame only when set."""
+    extra = dict(SPOTIFY) if str(cfg.values.get("AURORA_SPOTIFY_CLIENT_ID") or "").strip() else {}
+    if frame_origin(cfg):
+        extra["frame-src"] = " ".join(x for x in (extra.get("frame-src"), frame_origin(cfg)) if x)
+    if not extra:
         return CSP
     parts = [p.strip() for p in CSP.split(";") if p.strip()]
     have = {p.split()[0]: p for p in parts}
-    for k, extra in SPOTIFY.items():
-        have[k] = (have[k] + " " + extra) if k in have else f"{k} 'self' {extra}"
+    for k, more in extra.items():
+        have[k] = (have[k] + " " + more) if k in have else f"{k} 'self' {more}"
     return "; ".join(have.values())
 
 

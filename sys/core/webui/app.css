@@ -94,12 +94,21 @@ body.drawer-open .scrim { opacity: 1; pointer-events: auto; }
 .nav-found-none { padding: .5rem .7rem; margin: 0; }
 .drawer-foot { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
 .drawer-foot .logout { font-size: .85rem; white-space: nowrap; flex: 0 0 auto; }
-.drawer-foot select { min-width: 0; flex: 1 1 auto; }   /* N165: with 📌 the four fit, «Esci» on one line */
-.who { display: flex; gap: .45rem; align-items: baseline; padding: .55rem .2rem .2rem; border-top: 1px solid var(--line);
-  font-size: .9rem; overflow: hidden; white-space: nowrap; }
-.who strong { overflow: hidden; text-overflow: ellipsis; }
-.who .muted { font-size: .78rem; overflow: hidden; text-overflow: ellipsis; }
-.who + .drawer-foot { border-top: 0; }
+/* the name, login · role and «Esci» on one row at the foot (owner, 20 Dec: «Esci… sembra appiccicato lì») */
+.drawer-foot { justify-content: space-between; flex-shrink: 0; }
+.drawer-foot .who { flex: 1 1 auto; min-width: 0; border-top: 0; padding: 0; }
+html.android-app .topbar { padding-top: .5rem; }
+html.android-app .drawer { padding-top: .8rem; padding-bottom: .8rem; }
+html.android-app .viewer { padding-top: .6rem; padding-bottom: .6rem; }
+/* language, look, 📌 on top (owner, 20 Dec): the language box wide enough to read the one chosen */
+.drawer-head { display: flex; gap: .5rem; align-items: center; flex-shrink: 0; margin-bottom: .45rem; }
+.drawer-head select { flex: 1 1 auto; min-width: 7.5rem; }
+/* the name on one line, login · role on the next, never cut (owner, 20 Dec: «un paio di righe così si leggono bene») */
+.who { display: grid; grid-template-columns: auto 1fr; column-gap: .55rem; row-gap: .1rem; align-items: center;
+  padding: .55rem .2rem .2rem; border-top: 1px solid var(--line); font-size: .95rem; }
+.who .who-icon { grid-row: span 2; font-size: 1.2rem; }
+.who strong { overflow-wrap: anywhere; }
+.who .muted { font-size: .82rem; overflow-wrap: anywhere; }
 
 #views { flex: 1; min-height: 0; position: relative; }
 .view { position: absolute; inset: 0; overflow: auto; }

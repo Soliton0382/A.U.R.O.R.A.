@@ -26,6 +26,7 @@
     <string name="desk_expires">剩余 %1$d 秒 · %2$s · 编号 %3$d</string>
     <string name="desk_which_program">请点击上方您看到的程序以进行审批：</string>
     <string name="desk_wrong_program">程序错误：请求被拒，未发送任何数据。</string>
+    <string name="desk_plan_title">Aurora 的计划</string>
     <string name="desk_refuse">拒绝</string>
     <string name="desk_close">关闭</string>
     <string name="desk_where_virtual">位置：虚拟桌面，即电脑上的一个窗口</string>
@@ -71,4 +72,14 @@
     <string name="shortcut_talk">与 Aurora 对话</string>
     <string name="contacts_ok">已允许访问联系人：请再次询问 Aurora。</string>
     <string name="contacts_denied">未授予联系人权限时，Aurora 只能拨打或发送短信至你指定的号码。</string>
+    <string name="model_sending">正在发送给 Aurora：%1$s</string>
+    <string name="model_sent">模型已发送给 Aurora：%1$s</string>
+    <string name="model_failed">模型未能送达 Aurora：%1$s（%2$s）</string>
+    <string name="model_too_big">文件过大，无法发送给 Aurora（最大 300 MB）：%1$s</string>
+    <string name="model_none">没有可发送给 Aurora 的 3D 模型（支持 .stl、.3mf、.obj、.step 或 .zip 格式）。</string>
+    <string name="model_login">请先在应用中登录 Aurora，然后重试。</string>
+    <string name="share_label">Aurora 的 3D 模型</string>
+    <string name="share_ask">是否将以下内容发送给 Aurora 的 3D 模型文件夹？\n\n%1$s</string>
+    <string name="share_send">发送</string>
+    <string name="share_cancel">取消</string>
 </resources>

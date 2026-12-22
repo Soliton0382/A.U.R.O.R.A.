@@ -12,6 +12,7 @@ names come from the provider's own list (GET /models), never typed from memory; 
 """
 from __future__ import annotations
 
+import atexit
 import os
 import re
 import sys
@@ -29,12 +30,22 @@ PREFER = {"anthropic": r"sonnet", "claude_code": r"^sonnet$", "openai": r"^gpt-[
           "mistral": r"^mistral-large-latest$", "xai": r"^grok-[\d.]+$", "openrouter": r"^anthropic/claude.*sonnet"}
 
 
+def _drop(root: Path) -> None:
+    """The throw-away root gone at exit (C1057: every run left one, its .env holding the cloud key in clear — on
+    Windows %TEMP% is never emptied); the log's files closed first, Windows refuses to delete an open file."""
+    import logging
+    import shutil
+    logging.shutdown()
+    shutil.rmtree(root, ignore_errors=True)
+
+
 def _cfg(provider: str, key: str):
     """A throw-away configuration (the schema's values, a temporary root) holding only this key."""
     import secrets
     from aurora import mdl_router, sys_config
     spec = mdl_router.PROVIDERS[provider]
     root = Path(tempfile.mkdtemp(prefix="aurora-cloud-setup-"))
+    atexit.register(_drop, root)                         # C1057: its .env holds the key — never left behind
     values = {s["key"]: s["recommended"] for s in sys_config.load_schema()["settings"]}
     values.update({s["key"]: secrets.token_urlsafe(16) for s in sys_config.load_schema()["settings"]
                    if s.get("generate") == "token"})

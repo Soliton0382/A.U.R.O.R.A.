@@ -103,7 +103,21 @@ else
     2) PERSONA=philosopher ;; 3) PERSONA=empathic ;; 4) PERSONA=practical ;; *) PERSONA=aurora ;;
   esac
   case "$(ask "$(t 'Voce femminile o maschile (f/m)' 'Female or male voice (f/m)')" "f" VOICE)" in m|M) AGENDER=male ;; *) AGENDER=female ;; esac
-  ULANG=$(ask "$(t 'Lingua (it_IT / en_US)' 'Language (it_IT / en_US)')" "$([ "$IT" = 1 ] && echo it_IT || echo en_US)" LANG)
+  # C1060: how she addresses you, two answers; «unspecified» only when nobody is asked (--yes without the variable)
+  OGENDER=unspecified
+  while :; do
+    case "$(ask "$(t 'Sei un uomo o una donna? (m/f)' 'Are you a man or a woman? (m/f)')" "" OWNER_GENDER)" in
+      m|M|male|uomo|man) OGENDER=male; break ;;
+      f|F|female|donna|woman) OGENDER=female; break ;;
+      *) [ "$YES" = 1 ] && [ -z "${AURORA_INSTALL_OWNER_GENDER:-}" ] && break
+         [ -n "${AURORA_INSTALL_OWNER_GENDER:-}" ] && die "AURORA_INSTALL_OWNER_GENDER: m/f" ;;
+    esac
+  done
+  # C1060: every language of the interface (webui/i18n/languages.json): a number, «de» or de_DE
+  LANGDEF=$("$PY314" -I "$REPO/sys/core/script/sys_install_lang.py" --default "${LANG:-en_US}")
+  echo "  $(t 'Lingua:' 'Language:') $("$PY314" -I "$REPO/sys/core/script/sys_install_lang.py" --list | tr '\n' ' ')"
+  ULANG=$(ask "$(t 'Scegli numero o codice' 'Choose a number or a code')" "$LANGDEF" LANG)
+  ULANG=$("$PY314" -I "$REPO/sys/core/script/sys_install_lang.py" --pick "$ULANG") || die "$(t 'lingua' 'language') ($ULANG)"
   LANIP=$(ipconfig getifaddr "$(route -n get default 2>/dev/null | awk '/interface:/ {print $2}')" 2>/dev/null || true)
   echo "  $(t 'Da dove userai Aurora?' 'Where will you use Aurora from?')"
   echo "    1) $(t 'solo da questo computer' 'this computer only') (https://localhost)"
@@ -228,7 +242,7 @@ if [ "$FRESH" = 0 ]; then
   .venv/bin/python sys/core/script/sys_env_sync.py >/dev/null && mv .env.proposed .env
 else
   SETS=(--set "AURORA_ROOT=$ROOT" --set "AURORA_OWNER_NAME=$OWNER" --set "AURORA_ASSISTANT_NAME=$ANAME"
-        --set "AURORA_PERSONALITY=$PERSONA" --set "AURORA_ASSISTANT_GENDER=$AGENDER" --set "AURORA_LANG_DEFAULT=$ULANG"
+        --set "AURORA_PERSONALITY=$PERSONA" --set "AURORA_ASSISTANT_GENDER=$AGENDER" --set "AURORA_OWNER_GENDER=$OGENDER" --set "AURORA_LANG_DEFAULT=$ULANG"
         --set "AURORA_DOMAIN=$DOMAIN" --set "AURORA_HTTPS_PORT=$PORT" --set "AURORA_HTTP_PORT=$HPORT"
         --set "AURORA_TLS_MODE=$TLS" --set "AURORA_UPDATE_MODE=notify" --set "AURORA_SERVICE_USER=$USER"
         --set "AURORA_USER_MODE=$UMODE" --set "AURORA_DOMAIN_ALIASES=$ALIASES" --set "AURORA_HARVEST_ENABLED=$HARVEST"

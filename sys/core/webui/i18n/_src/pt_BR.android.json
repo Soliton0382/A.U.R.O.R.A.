@@ -68,5 +68,16 @@
  "download": "e6b5c1db112d8833",
  "shortcut_talk": "fa5e0360411710e7",
  "contacts_ok": "795cbd51e609b429",
- "contacts_denied": "2192cf00c3e2272f"
+ "contacts_denied": "2192cf00c3e2272f",
+ "desk_plan_title": "f2ff60112bfb3ceb",
+ "model_sending": "9c797b88f1f08c28",
+ "model_sent": "b251b8b91758571d",
+ "model_failed": "1841b3eb30eb30e0",
+ "model_too_big": "bb4a3fb34f331bbd",
+ "model_none": "5e4680610400c78d",
+ "model_login": "3cdf349d157b0a7a",
+ "share_label": "f111a74640925b04",
+ "share_ask": "01bf3df8dfd31a35",
+ "share_send": "f6f4688ff23d50c6",
+ "share_cancel": "19766ed6ccb2f4a3"
 }

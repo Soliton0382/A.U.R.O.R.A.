@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -77,6 +78,8 @@ def http_server(fake) -> ThreadingHTTPServer:
             u = urlparse(self.path)
             if u.path == "/download":
                 name = (parse_qs(u.query).get("file_name") or [""])[0]
+                if (parse_qs(u.query).get("X-Token") or [""])[0] != fake.password:
+                    return self._json(401, {"error_code": 1000})
                 if name not in fake.stored:
                     return self._json(404, {"error_code": 1002})
                 data = fake.stored[name]
@@ -107,10 +110,18 @@ def cam_server(fake) -> ThreadingHTTPServer:
             self.send_response(200)
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
             self.end_headers()
-            for _ in range(2):
-                self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(JPEG)
-                                 + JPEG + b"\r\n")
-            self.wfile.flush()
+            # a live stream when a test asks one (cam_frames, cam_gap): the connections counted, as the printer's few
+            fake.cam_connections = getattr(fake, "cam_connections", 0) + 1
+            try:
+                for _ in range(getattr(fake, "cam_frames", 2)):
+                    self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(JPEG)
+                                     + JPEG + b"\r\n")
+                    self.wfile.flush()
+                    time.sleep(getattr(fake, "cam_gap", 0.0))
+            except OSError:                              # the viewer went away
+                pass
+            finally:
+                fake.cam_connections -= 1
 
     srv = ThreadingHTTPServer((HOST, 0), C)
     srv.daemon_threads = True

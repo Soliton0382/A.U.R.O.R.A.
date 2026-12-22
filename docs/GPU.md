@@ -96,6 +96,13 @@ Poi `bash install.sh`: trova la GPU e `nvcc`, propone il ragionatore locale e co
 Una regola che Aurora rispetta da sola: **una GPU, un lavoro alla volta** — un sogno dipinto, un video o un cambio di
 modello aspettano che la GPU sia libera.
 
+**llama.cpp si aggiorna da solo, una volta a settimana** (N193, `AURORA_LLAMA_UPDATE`): Aurora scarica la versione
+nuova e la compila a parte (`sys/runtime/llama.cpp-trial`, a bassa priorità); in un momento tranquillo — nessun lavoro
+sulla GPU, nessuna domanda negli ultimi 10 minuti — dorme qualche minuto, misura la versione attuale e la nuova allo
+stesso modo e passa alla nuova solo se parte, risponde giusto e non è più lenta di `AURORA_LLAMA_UPDATE_TOLERANCE_PCT`
+(3 %). La versione di prima resta in `sys/runtime/llama.cpp/bin.<data>` (le ultime due); se dopo il passaggio non
+risponde, torna da sola alla precedente. Ti avvisa in ogni caso. Serve una macchina che compila llama.cpp (punto 4).
+
 ## 5. Verifiche
 
 ```bash

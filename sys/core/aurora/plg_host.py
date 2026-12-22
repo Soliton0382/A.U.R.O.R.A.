@@ -29,7 +29,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import plg_rootvenv, sys_config, sys_log
+from . import plg_rootvenv, sys_addons, sys_config, sys_log
 
 EFFECTS = ("read", "write_local", "external", "code_change")
 # the sealed stores a caged plugin may open with its own key (N64): its manifest asks for them in «seal_keys»
@@ -207,7 +207,8 @@ class PluginHost:
             p = Plugin(manifest.get("name", mf.parent.name), mf.parent, manifest,
                        missing=[k for k in manifest.get("requires", []) if not str(self.cfg.values.get(k, "") or "").strip()],
                        enabled=st.get(manifest.get("name", mf.parent.name), {}).get("enabled", True),
-                       away=st.get(manifest.get("name", mf.parent.name), {}).get("away", {}))
+                       away=st.get(manifest.get("name", mf.parent.name), {}).get("away", {}),
+                       error=sys_addons.plugin_missing(mf.parent.name))   # C1049: an add-on not here: never started
             from . import sys_ethics
             if (bad := sys_ethics.forbidden_capabilities(manifest)):      # ethics code, level A: never loaded
                 p.error = f"refused by the ethics code (level A): {', '.join(bad)}"
@@ -246,7 +247,7 @@ class PluginHost:
                 continue
             _REFUSED.difference_update({(p.name, why) for why in ("ethics", "outside", "unsigned", "uncaged", "contract",
                                                                   "pin")})   # loaded again
-            if with_tools and p.enabled and not p.missing:
+            if with_tools and p.enabled and not p.missing and not p.error:
                 try:
                     p.tools = self._tools(p, mf.stat().st_mtime)
                 except Exception as e:                       # a broken plugin must not break the others

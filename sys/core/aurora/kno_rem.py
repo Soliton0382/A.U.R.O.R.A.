@@ -98,11 +98,43 @@ class Rem:
         refl = self.p.reader.recent(20, domain="reflection") if self._has("reflection") else []
         last = {k: next((s.created_at for s in reversed(refl) if s.extra.get("type") == k), None)
                 for k in ("session_memory", "thought", "dream", "self_review", "repair", "social_report")}
+        last["dream_tried"] = self._dream_tried()          # C1052: a night with nothing to dream of counts as done
         review = next((s for s in reversed(refl) if s.extra.get("type") == "self_review"), None)
         review_problems = len((review.extra.get("problems") or {})) if review else 0
         return {"idle_min": round(idle, 1) if idle is not None else None, "sessions_to_consolidate": len(self._sessions(True)),
                 "review_problems": review_problems,
                 "last": last, "weather": sns_weather.read(self.cfg), "now": sns_clock.now(self.cfg).isoformat()}
+
+    def _tried_file(self) -> Path:
+        return self.cfg.path("AURORA_STATUS_DIR") / "rem_dream_tried.json"
+
+    def _who(self) -> str:
+        return str(getattr(getattr(self.p, "writer", None), "user", None) or "")
+
+    def _dream_tried(self) -> str | None:
+        """When this user's last dream found nothing to dream of (C1052), or None."""
+        try:
+            return json.loads(self._tried_file().read_text(encoding="utf-8")).get(self._who())
+        except (OSError, ValueError, AttributeError):
+            return None
+
+    def _mark_dream_tried(self) -> None:
+        """C1052: a new installation has no memories: the dream was skipped, nothing written, and aurora-rem started it
+        again at every tick (7 times in 8 minutes). The attempt is kept per user, so tonight's window is spent."""
+        f = self._tried_file()
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            data = data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            data = {}
+        data[self._who()] = datetime.now(timezone.utc).isoformat()
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f.name + ".tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            tmp.replace(f)
+        except OSError as e:
+            self.log.warning("dream attempt not kept: %s", e)
 
     def _has(self, domain: str) -> bool:
         return bool(self.p.reader.layout.shards("memory", domain))
@@ -251,6 +283,7 @@ class Rem:
         for attempt in range(2):                         # a dream that copies a fragment is dreamt once more
             frags = self._fragments()
             if not frags:
+                self._mark_dream_tried()
                 return {"skipped": "nothing to dream of"}
             user = "\n\n".join(f"FRAMMENTO {i} ({s.kind}, {s.title or s.domain}):\n{s.text[:1200]}"
                                for i, s in enumerate(frags, 1))

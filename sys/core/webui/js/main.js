@@ -22,6 +22,9 @@ let isAdmin = true;                // multi-user: a user does not see the machin
 if (/AuroraApp\//.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches) {
   document.documentElement.classList.add("phone-app");
 }
+// the Android app pads its window by the system bars already: a WebView that still reports the safe-area insets
+// doubled the empty space over and under the menu (owner, 20 Dec) — app.css drops them there
+if (/AuroraApp\//.test(navigator.userAgent)) document.documentElement.classList.add("android-app");
 
 // ---- login: this browser becomes a registered device ------------------------------------
 function deviceName() {

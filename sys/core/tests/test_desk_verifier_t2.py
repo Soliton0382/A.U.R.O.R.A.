@@ -388,6 +388,8 @@ def test_r4_pair_makes_the_socket_listen(tmp_path, monkeypatch):
 
 def test_r5_the_service_is_bounded():
     R = _root_desk()
+    caps = R.VERIFIER_SERVICE.split("CapabilityBoundingSet=")[1].split("\n")[0].split()
+    assert caps == ["CAP_DAC_READ_SEARCH", "CAP_SYS_PTRACE"]          # C1018: the owner's app seen, nothing more
     for line in ("MemoryMax=", "TasksMax=", "ProtectProc=invisible", "StartLimitBurst="):
         assert line in R.VERIFIER_SERVICE
 

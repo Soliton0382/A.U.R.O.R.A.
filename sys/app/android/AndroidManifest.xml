@@ -105,6 +105,30 @@
             android:turnScreenOn="true"
             android:screenOrientation="portrait" />
 
+        <!-- N180 §14: «Condividi → Aurora» for a 3D model (.stl, .3mf, .obj, .step, a .zip of them), sent to the user's
+             models folder on Aurora only after a «yes» on the phone; content: addresses only -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="@string/share_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity="org.aurora.app.share">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="model/*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/sla" />
+                <data android:mimeType="application/vnd.ms-pki.stl" />
+                <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+                <data android:mimeType="application/step" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+        </activity>
+
         <receiver android:name=".CallDecline" android:exported="false" />
 
         <service android:name=".LineService" android:exported="false"

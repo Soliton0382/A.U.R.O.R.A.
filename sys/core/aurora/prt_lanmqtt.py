@@ -10,6 +10,8 @@ answered on `.../api_response` with the same id; the state is pushed on `<root>/
 here into the full state (1002) kept in memory; after 5 gaps in their `sequence` the full state is asked again.
 Discovery: `{"id": 0, "method": 7000}` by UDP to 52700, answered with the serial and whether LAN-only and the access
 code are on. The camera (MJPEG on 8080) after method 1042. The upload (HTTP PUT on 80, phase B) is in prt_upload.
+The timelapses (D4): the print history 1036 names each print's video, `GET /download` on 80 gives it, 1051 renders
+one left as raw frames (measured by an independent client: N180_ricerca.md §8). The unit's slots: 2005 (slots_of).
 
 One connection per printer (the family accepts about 4 clients in all), opened on first use and closed after
 IDLE_S without a call. The access code never goes into a log, an exception or a returned value.
@@ -27,6 +29,7 @@ import time
 
 from . import prt_driver, prt_mqtt
 from .prt_driver import PrinterError, Unreachable
+from .prt_lanmqtt_slots import NO_UNIT_S, SLOTS_ANSWER_S, SLOTS_S, slots_of
 
 ROOT, USER, DEFAULT_CODE = "elegoo", "elegoo", "123456"
 PORTS = {"mqtt": 1883, "discovery": 52700, "http": 80, "camera": 8080}
@@ -41,6 +44,9 @@ ERRORS = {1000: "the access code was refused", 1001: "unknown command", 1002: "n
 # serial (it goes into the MQTT topics) of the store's letters, the merged state at most STATE_CAP bytes as JSON
 SERIAL = re.compile(r"[A-Za-z0-9_-]{1,40}")
 STATE_CAP = 256 * 1024
+# N180 D4: the timelapse of a print, as the print history (1036) names it — raw frames, or the MP4 once rendered
+FRAMES, VIDEO = re.compile(r"picture/[^/\\\x00-\x1f]{1,200}"), re.compile(r"video/[^/\\\x00-\x1f]{1,200}\.mp4")
+VIDEO_CAP = 1024 * 1024 * 1024                             # a timelapse downloaded (measured by others: tens of MB)
 
 
 def _too_big(d: dict) -> bool:
@@ -86,10 +92,12 @@ def normalise(full: dict, lan_only: bool | None = None) -> dict:
     ex, bed = full.get("extruder") or {}, full.get("heater_bed") or {}
     return {"state": _state(ms), "progress": ms.get("progress"), "file": ps.get("filename") or None,
             "layer": ps.get("current_layer"), "layers": ps.get("total_layer"), "remaining_s": ps.get("remaining_time_sec"),
+            "elapsed_s": ps.get("print_duration"),
             "temps": {"nozzle": ex.get("temperature"), "nozzle_target": ex.get("target"), "bed": bed.get("temperature"),
                       "bed_target": bed.get("target"),
                       "chamber": (full.get("ztemperature_sensor") or {}).get("temperature")},
             "camera": (full.get("external_device") or {}).get("camera"), "exceptions": ms.get("exception_status") or [],
+            "light": _flag((full.get("led") or {}).get("status")),           # led.status 0/1 (or 0–255): owner, 20 Dec
             "lan_only": lan_only}
 
 
@@ -114,6 +122,7 @@ class LanMqtt(prt_driver.Driver):
         self._used = self._pong = 0.0
         self.lan_only: bool | None = None
         self.sent: list[int] = []                                      # the methods sent (the tests read it)
+        self._slots: tuple = (None, 0.0, 0.0)                          # (slots, when read, how long they stand)
 
     # ---- discovery and reachability ---------------------------------------------------------------------------------
     def discover(self, timeout: float = 1.5) -> dict | None:
@@ -202,6 +211,9 @@ class LanMqtt(prt_driver.Driver):
             except prt_mqtt.Refused as e:
                 c.close()
                 raise PrinterError("the access code was refused" if e.code in (4, 5) else str(e), 1000) from None
+            except OSError as e:                                       # C1025: dropped mid-handshake, not a 500
+                c.close()
+                raise Unreachable(f"the printer closed the connection ({type(e).__name__})") from None
             except BaseException:
                 c.close()
                 raise
@@ -301,6 +313,8 @@ class LanMqtt(prt_driver.Driver):
                 return {"error_code": 0, "pending": True}
             if not w["event"].wait(timeout) or w["answer"] is None:
                 raise PrinterError(f"no answer to command {method}")
+        except OSError as e:                                           # C1025: the session closed under the call
+            raise Unreachable(f"the printer closed the connection ({type(e).__name__})") from None
         finally:
             self._waiting.pop(rid, None)
         ans = w["answer"]
@@ -321,7 +335,34 @@ class LanMqtt(prt_driver.Driver):
             with self._cond:
                 self._full = {k: v for k, v in got.items() if k != "error_code"}
                 full = json.loads(json.dumps(self._full))
-        return normalise(full, self.lan_only)
+        out = normalise(full, self.lan_only)
+        if isinstance(full.get("canvas_info"), dict):                  # if a push ever carries them: no question
+            out["slots"] = slots_of(full["canvas_info"])
+        else:
+            try:
+                out["slots"] = self.slots()
+            except PrinterError:
+                out["slots"] = None                                    # the state never fails for the slots
+        return out
+
+    def slots(self, fresh: bool = False) -> list[dict] | None:
+        """The multi-material unit's slots (2005, a read), kept SLOTS_S; `fresh` asks now. None: no unit, or it did
+        not say; a failure is remembered SLOTS_S too (the state is not slowed by it at every call)."""
+        got, at, ttl = self._slots
+        if not fresh and at and time.monotonic() - at < ttl:
+            return got
+        try:
+            ans = self._request(2005, timeout=SLOTS_ANSWER_S)
+        except Unreachable:
+            raise
+        except PrinterError as e:
+            self._slots = (None, time.monotonic(), NO_UNIT_S if e.code == 1001 else SLOTS_S)
+            if e.code == 1001:
+                return None
+            raise
+        got = slots_of(ans.get("canvas_info"))
+        self._slots = (got, time.monotonic(), SLOTS_S)
+        return got
 
     def files(self) -> list[dict]:
         got = self._request(1044, {"storage_media": "local", "path": "/"})
@@ -338,7 +379,7 @@ class LanMqtt(prt_driver.Driver):
         o = options or {}
         slots = [{"t": int(s["t"]), "canvas_id": int(s.get("canvas_id", 0)), "tray_id": int(s["tray_id"])}
                  for s in slot_map or []]
-        cfg = {"delay_video": bool(o.get("timelapse", False)), "printer_check": bool(o.get("level", True)),
+        cfg = {"delay_video": bool(o.get("timelapse", False)), "printer_check": bool(o.get("level", False)),
                "print_layout": "B" if o.get("plate") == "B" else "A", "bedlevel_force": False, "slot_map": slots}
         self._request(1020, {"storage_media": "local", "filename": name, "config": cfg})
         return {"started": name, "slot_map": slots}
@@ -347,9 +388,8 @@ class LanMqtt(prt_driver.Driver):
         self._request(1021)
         return {"accepted": True}
 
-    def stop(self) -> dict:
-        self._request(1022)
-        return {"accepted": True}
+    def stop(self) -> dict:                             # C1067: the real printer answers after ANSWER_S
+        return prt_driver.sent_or_pending(lambda: self._request(1022))
 
     def resume(self) -> dict:
         """Its answer comes only when the printer has resumed (122 s measured on the real family): not waited for."""
@@ -360,8 +400,23 @@ class LanMqtt(prt_driver.Driver):
         self._request(1042, {"enable": 1 if on else 0})
         return {"on": on, "url": f"http://{self.ip}:{self.ports['camera']}/?action=stream" if on else None}
 
+    def light(self, on: bool = True) -> dict:                          # 1029: "power" (web UI), "brightness" (other fw)
+        self._request(1029, {"power": 1 if on else 0, "brightness": 255 if on else 0})
+        return {"on": on}
+
     def snapshot(self, timeout: float = 5.0, limit: int = 4 * 1024 * 1024) -> bytes:
         """One JPEG frame of the MJPEG stream, read by the server (phase B shows it to the user, never the URL)."""
+        g = self.frames(timeout, limit)
+        try:
+            return next(g)
+        except StopIteration:
+            raise PrinterError("camera: no frame") from None
+        finally:
+            g.close()
+
+    def frames(self, timeout: float = 5.0, limit: int = 4 * 1024 * 1024):
+        """The MJPEG stream's JPEG frames one after the other, on one connection (prt_stream: the live view); ends when
+        the printer ends the stream; the caller closes it."""
         conn = http.client.HTTPConnection(self.ip, self.ports["camera"], timeout=timeout)
         try:
             conn.request("GET", "/?action=stream")
@@ -369,21 +424,76 @@ class LanMqtt(prt_driver.Driver):
             if r.status != 200:
                 raise PrinterError(f"camera: HTTP {r.status}")
             buf = b""
-            while len(buf) < limit:
+            while True:
                 chunk = r.read1(65536) if hasattr(r, "read1") else r.read(65536)
                 if not chunk:
-                    break
+                    return
                 buf += chunk
-                a = buf.find(b"\xff\xd8")
-                b = buf.find(b"\xff\xd9", a + 2) if a >= 0 else -1
-                if b > 0:
-                    return buf[a:b + 2]
-            raise PrinterError("camera: no frame")
+                while (a := buf.find(b"\xff\xd8")) >= 0 and (b := buf.find(b"\xff\xd9", a + 2)) > 0:
+                    yield buf[a:b + 2]
+                    buf = buf[b + 2:]
+                if len(buf) > limit:                       # no end of frame within the cap: not a camera's stream
+                    raise PrinterError("camera: no frame")
         except OSError as e:
             raise Unreachable(f"camera: {type(e).__name__}") from None
         finally:
             conn.close()
 
+    # ---- N180 D4: the printer's own timelapses (facts measured by others on this family: docs/local/N180_ricerca.md) --
+    def history(self) -> list[dict]:
+        """The print history (1036, the whole list in one answer) with each print's timelapse: `video` an MP4 ready to
+        download, `frames` raw frames not yet made into one (status 1), neither when nothing was recorded. The history
+        is a database: a video deleted at the display stays listed, only the download tells."""
+        got = self._request(1036, {})
+        out = []
+        for t in (got.get("history_task_list") or [])[:500]:
+            if not isinstance(t, dict):
+                continue
+            url = str(t.get("time_lapse_video_url") or "")
+            num = lambda k: t.get(k) if isinstance(t.get(k), (int, float)) else None   # noqa: E731
+            out.append({"task": str(t.get("task_id") or "")[:64], "name": str(t.get("task_name") or "")[:200],
+                        "begin": num("begin_time"), "end": num("end_time"), "result": num("task_status"),
+                        "video_status": num("time_lapse_video_status"), "video": url if VIDEO.fullmatch(url) else "",
+                        "frames": url if FRAMES.fullmatch(url) else "", "bytes": num("time_lapse_video_size"),
+                        "duration_s": num("time_lapse_video_duration")})
+        return out
+
+    def download(self, name: str, dest, limit: int = VIDEO_CAP, head_s: float = 3.0) -> int:
+        """A file of the printer into the open binary `dest` (GET /download on the HTTP port, the access code as its
+        token): a G-code by its name, a timelapse by its `video/….mp4`. A missing file is silence, not a 404, and while
+        printing nothing is served: the answer's head must come within `head_s`. Returns the bytes written."""
+        from urllib.parse import quote
+        conn = http.client.HTTPConnection(self.ip, self.ports["http"], timeout=head_s)
+        try:
+            conn.request("GET", f"/download?X-Token={quote(self.code or DEFAULT_CODE, safe='')}"
+                                f"&file_name={quote(name, safe='')}")
+            r = conn.getresponse()                     # chunked framing wins over Content-Length (both are sent)
+            if r.status != 200:
+                raise PrinterError(f"download: HTTP {r.status}")
+            if conn.sock is not None:
+                conn.sock.settimeout(30.0)
+            n = 0
+            while chunk := r.read(1024 * 1024):
+                n += len(chunk)
+                if n > limit:
+                    raise PrinterError("download: the file is larger than allowed")
+                dest.write(chunk)
+            return n
+        except TimeoutError:
+            raise PrinterError("download: no answer (the file is not there, or the printer is printing)") from None
+        except (OSError, http.client.HTTPException) as e:
+            raise Unreachable(f"download: {type(e).__name__}") from None
+        finally:
+            conn.close()
+
+    def render(self, frames: str) -> dict:
+        """Make the MP4 of a print whose raw frames are still on the printer (1051, only the `picture/…` form): the
+        answer is an acknowledgement, the video appears in the history later (state 12 meanwhile)."""
+        if not FRAMES.fullmatch(frames or ""):
+            raise PrinterError("not the raw frames of a timelapse")
+        self._request(1051, {"url": frames})
+        return {"accepted": True, "pending": True}
+
     def upload(self, path, name: str) -> dict:
-        from . import prt_upload                                       # phase B: prt_actions.upload
+        from . import prt_upload                                      # phase B: prt_actions.upload
         return prt_upload.send(self.ip, self.ports["http"], self.code or DEFAULT_CODE, path, name)

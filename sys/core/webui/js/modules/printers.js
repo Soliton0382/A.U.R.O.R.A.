@@ -4,11 +4,16 @@
 // state, the files, start (an approval card), pause, resume, stop — and their filament spools (printers_spools.js).
 // The admin sees, below, who has which printer (never a code) and how many spools. Hook for phase B/C: `hasPrinter()`
 // tells the chat whether to show the camera button beside the brain.
+// D4-lite (20 Dec): one tab at a time — printers, live print (printers_live.js: camera, ring, numbers, spools,
+// pause/resume/stop), 3D models, timelapses, spools — long lists scrolling inside, never an endless page.
 import { call } from "../api.js";
-import { el } from "../dom.js";
+import { el, useCss } from "../dom.js";
 import { t } from "../i18n.js";
 import { bus } from "../bus.js";
 import { renderSpools } from "./printers_spools.js";
+import { renderLibrary } from "./printers_library.js";
+import { renderCommunity } from "./printers_community.js";
+import { printingNow, renderLive, renderTimelapses, startLive, stopLive } from "./printers_live.js";
 
 let count = null;
 // the chat's camera button (phase B/C) asks here: shown only when the user has a printer
@@ -17,6 +22,14 @@ export async function hasPrinter() {
     try { count = (await call("/v1/aurora/printers")).printers.length; } catch { count = 0; }
   }
   return count > 0;
+}
+
+// 🎞️ the printer records its own timelapse of the print (the start's `timelapse` option, N180 D4)
+export function timelapseToggle() {
+  const box = el("input"); box.type = "checkbox";
+  const label = el("label", "prt-tl-toggle");
+  label.append(box, document.createTextNode(` 🎞️ ${t("tl.toggle")}`));
+  return { box, label };
 }
 
 function field(label, input) {
@@ -39,6 +52,9 @@ export default {
 
   mount(root) {
     root.classList.add("page");
+    useCss("/static/css/projects.css");                 // its tab chips and its cards (the models' tiles)
+    useCss("/static/css/models_mode.css");
+    useCss("/static/css/printers.css");
     this.root = root;
   },
 
@@ -48,16 +64,59 @@ export default {
       [r, me] = await Promise.all([call("/v1/aurora/printers"), call("/v1/aurora/me")]);
     } catch (e) { this.root.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))); return; }
     count = r.printers.length;
-    const list = el("div", "prt-list");
+    const list = el("div", "prt-list prt-scroll");
     for (const p of r.printers) list.append(this.card(p));
     if (!r.printers.length) list.append(el("p", "muted", t("prt.none")));
     const spools = el("div", "prt-spools");
+    const library = el("div", "prt-library"), community = el("div", "prt-community-tab");
+    const liveBox = el("div", "prt-live"), tlBox = el("div", "prt-timelapses");
     const slicer = el("p", "muted prt-slicer", `⏳ ${t("prt.slicer.wait")}`);
-    this.root.replaceChildren(el("h2", "", t("prt.title")), el("p", "muted", t("prt.hint")),
-      el("p", "muted", `🔓 ${t("prt.plain")}`), slicer, list, this.form(r.drivers), spools);
+    const printersTab = el("div", "prt-printers");
+    printersTab.append(el("p", "muted", t("prt.hint")), el("p", "muted", `🔓 ${t("prt.plain")}`), slicer, list,
+      this.form(r.drivers));
+    this.panes = { printers: printersTab, live: liveBox, library, community, timelapses: tlBox, spools };
+    this.root.replaceChildren(el("h2", "", t("prt.title")), this.tabBar(), ...Object.values(this.panes));
+    let tlShown = null, models = null, comShown = false;
+    const showCommunity = () => { if (models && !comShown && this.tab === "community") { comShown = true; renderCommunity(community, models); } };
+    this.onTab = (id, which) => {                       // the camera only while its tab is on screen
+      if (id === "live") startLive(); else stopLive();
+      if (id === "community") showCommunity();          // the site's frame only once its tab is opened
+      if (id === "timelapses" && (tlShown === null || (which && which !== tlShown))) {
+        tlShown = which || "";
+        renderTimelapses(tlBox, r.printers, which).catch((e) => tlBox.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))));
+      }
+    };
+    const toTimelapses = (pid) => { this.tab = "timelapses"; this.showTab("timelapses", pid); };
+    const reachable = r.printers.filter((p) => p.reach?.ok);
+    this.showTab(this.tab || "printers");
+    renderLive(liveBox, reachable, null, toTimelapses);
+    if (this.tab !== "live") stopLive();
     this.slicerLine(slicer).catch(() => slicer.replaceChildren());
+    renderLibrary(library, (o) => { models = o; showCommunity(); }).catch((e) => library.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))));
     renderSpools(spools, r.printers).catch((e) => spools.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))));
-    if (me.admin) this.everyone();
+    if (me.admin) this.everyone(printersTab);
+    if (!this.tab) {                                    // a print running: the page opens on it (until a tab is chosen)
+      const busy = await printingNow(r.printers);
+      if (busy && !this.tab) { this.tab = "live"; renderLive(liveBox, reachable, busy, toTimelapses); this.showTab("live"); }
+    }
+  },
+
+  // owner, 20 Dec: «non voglio scrolling infinito» — one section at a time; long lists scroll inside (.prt-scroll)
+  tabBar() {
+    const bar = el("div", "prj-tabs prt-tabs");
+    for (const id of ["printers", "live", "library", "community", "timelapses", "spools"]) {
+      const b = el("button", "cat-chip", t(`prt.tab.${id}`)); b.type = "button"; b.dataset.tab = id;
+      b.addEventListener("click", () => { this.tab = id; this.showTab(id); });
+      bar.append(b);
+    }
+    this.bar = bar;
+    return bar;
+  },
+
+  showTab(id, which) {
+    for (const [k, pane] of Object.entries(this.panes)) pane.hidden = k !== id;
+    this.bar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === id));
+    this.onTab?.(id, which);
   },
 
   // N180 C: which slicer version prints for the services' account, or the command to install it; the admin also sees
@@ -121,20 +180,21 @@ export default {
       state.textContent = t("prt.state", { st: t(`prt.st.${s.state}`), pr: s.progress ?? "—", file: s.file || "—",
         noz: tp.nozzle ?? "—", bed: tp.bed ?? "—" });
     };
-    const files = el("div", "prt-files");
+    const files = el("div", "prt-files prt-scroll");
     const listFiles = async () => {
       const fs = (await call(`${base}/files`)).files;
-      files.replaceChildren(...(fs.length ? fs.map((f) => {
+      const tl = timelapseToggle();
+      files.replaceChildren(...(fs.length ? [tl.label] : []), ...(fs.length ? fs.map((f) => {
         const row = el("div", "keys-btns");
         row.append(el("span", "", `📄 ${f.name}`), btn(`▶️ ${t("prt.start")}`, async () => {
-          const r = await call(`${base}/start`, { method: "POST", body: JSON.stringify({ file: f.name }) });
+          const r = await call(`${base}/start`, { method: "POST", body: JSON.stringify({ file: f.name, options: { timelapse: tl.box.checked } }) });
           say(`📬 ${t("prt.start.asked", { id: r.approval })}`);
           bus.emit("approvals-changed");
         }, "approve"));
         return row;
       }) : [el("p", "muted", t("prt.files.none"))]));
     };
-    const cmd = (what) => async () => { await call(`${base}/${what}`, { method: "POST", body: "{}" }); say(`✅ ${t(`prt.${what}`)}`); await showState(); };
+    const cmd = (what) => async () => { const r = await call(`${base}/${what}`, { method: "POST", body: "{}" }); say(r && r.pending && what === "stop" ? `⏳ ${t("prt.stop_pending")}` : `✅ ${t(`prt.${what}`)}`); await showState(); };  // C1067
     const actions = el("div", "keys-btns");
     actions.append(
       btn(`📡 ${t("prt.check")}`, async () => { p.reach = (await call(`${base}/check`, { method: "POST", body: "{}" })).reach; reach.textContent = this.reachLine(p); }),
@@ -184,9 +244,9 @@ export default {
     return f;
   },
 
-  async everyone() {
+  async everyone(into) {
     const box = el("div", "prt-all");
-    this.root.append(box);
+    into.append(box);
     let r;
     try { r = await call("/v1/aurora/printers/all"); } catch (e) { box.append(el("p", "error", t("ev.error", { m: e.message }))); return; }
     box.append(el("h3", "setting-cat", `🗝️ ${t("prt.all")}`), el("p", "muted", t("prt.all.hint")));

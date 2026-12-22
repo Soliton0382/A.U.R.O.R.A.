@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 
 from . import sys_config
@@ -107,6 +108,8 @@ LLM_FILES = {"AURORA_LLM_MODEL": "llm", "AURORA_LLM_MMPROJ": "llm"}   # where a 
 SCRIPTS = {"tts": "bash sys/core/script/sys_tts_install.sh", "AURORA_TTS_BIN": "bash sys/core/script/sys_tts_install.sh",
            "tts_qwen": "bash sys/core/script/sys_tts_qwen_install.sh",
            "music": "bash sys/core/script/sys_song_install.sh", "AURORA_SONG_DIR": "bash sys/core/script/sys_song_install.sh"}
+if sys.platform in ("win32", "darwin"):        # C1053: these installers are bash scripts of Linux's (the ports' phase 3)
+    SCRIPTS = {k: "not installed by this system's installer yet (Linux only for now)" for k in SCRIPTS}
 
 
 class Missing(RuntimeError):

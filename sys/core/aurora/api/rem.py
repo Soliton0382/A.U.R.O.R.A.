@@ -84,7 +84,7 @@ def rem_state(user: str | None = None) -> dict:
     rem_running = any(r["origin"] == "rem" and not r["done"] for r in list(_runs.values()))
     who = _rem_user(user)                             # asked as the caller (the admin), before acting as the user
     with sys_context.acting_as(who):
-        social = sum(1 for t in platforms(plugin_host()) if t["available"] and t["stats"])
+        social = sum(1 for t in platforms(plugin_host(), with_tools=False) if t["available"] and t["stats"])
         from datetime import datetime
         from aurora import kno_morning, kno_review, kno_study
         p = pipeline()

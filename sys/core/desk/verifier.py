@@ -32,6 +32,11 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from desk import verifier_plan
+from desk.verifier_plan import (  # noqa: F401  (re-exported)
+    PLAN_MAX_BYTES, PLAN_PAUSE_S, PLAN_PER_HOUR, PLAN_RUN_S, PLAN_TARGETS, TABLE_MAX_BYTES, TABLE_TTL_S,
+    TABLES_KEPT)
+
 ALLOWED = ("legge", "scrive in locale")            # first version: nothing that leaves or cannot be undone (bozza 2 §2)
 EXPIRY_S = 120
 TARGETS = ("virtual", "desktop")                         # N157 4a: the virtual desktop first (owner, 2 Dec), then his
@@ -48,8 +53,7 @@ LOG_MAX_BYTES = 20 * 1024 * 1024
 NEVER_UNDER = (".config", ".local/share/applications", ".config/autostart", ".ssh", ".gnupg")
 
 
-class Refused(Exception):
-    pass
+Refused = verifier_plan.Refused                         # one class, defined with the plans (split)
 
 
 def _script(ch: str) -> str:
@@ -134,12 +138,13 @@ def summary_ok(verifier_public: ec.EllipticCurvePublicKey, r: bytes, sig: bytes,
     return d
 
 
-class Verifier:
+class Verifier(verifier_plan.PlanMixin):
     def __init__(self, *, library: Path, signed: dict, key: ec.EllipticCurvePrivateKey, aurora_uid: int,
                  home: Path, allowed: list[Path], log_path: Path, app_key: ec.EllipticCurvePublicKey | None = None,
                  trust: dict | None = None, owner_public_hex: str = "", clock=time.time,
                  counts_path: Path | None = None, target: str = "virtual", personal: Path | None = None,
-                 targets: list | None = None, allowed_by: dict | None = None, gate=None):
+                 targets: list | None = None, allowed_by: dict | None = None, gate=None,
+                 runner_uid: int | None = None, plan_apps: list | None = None, machine: str = "", proc_info=None):
         import threading
         self.library, self.signed, self.key, self.uid = Path(library), signed, key, aurora_uid
         self.personal = Path(personal) if personal else None        # root's folder of the owner's approved ones
@@ -162,6 +167,18 @@ class Verifier:
         self._log_minute, self._log_n, self._log_dropped = 0, 0, 0
         self.runs_today: dict[tuple[str, str], int] = self._load_counts()
         self.number = int(clock() * 1000)
+        # N178 step 5: free plans (F1, F4, F5, F9). The runner's uid (the owner's) is the only one giving tables; the
+        # apps allowed are executables (verifier.json «plan_apps», empty: no free plan on this computer)
+        self.runner_uid = runner_uid
+        self.plan_apps = [str(a) for a in (plan_apps or [])]
+        self.machine = machine or verifier_plan._machine_id()
+        self.proc_info = proc_info or verifier_plan._proc_info
+        self.tables: dict[str, dict] = {}
+        self.plan_open: dict | None = None
+        self.plan_pointer = False                       # the open session's mouse (review 18 Dec #6)
+        self.plan_target = "virtual"                    # and where it reads and acts
+        self.plan_times: list[float] = []
+        self.plan_pause_until = 0.0
 
     # ---- the root log ------------------------------------------------------------------------------------------------
     def _log(self, what: str, **kw) -> None:

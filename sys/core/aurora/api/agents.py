@@ -284,6 +284,9 @@ def approvals_stats() -> dict:
 
 
 MACHINE_KINDS = ("code_change", "plugin_install", "plugin_update", "forge_cloud", "update", "slicer_switch")   # what changes the machine for everyone
+# C1026: an approved action with no model behind it runs at once, beside the run lock (a print waited ~1.5 min behind
+# a self-repair): still a run, with the same events and notes
+AT_ONCE = ("printer_start", "slicer_switch")
 
 
 def _reviewed(item: dict, what: str) -> None:
@@ -324,11 +327,15 @@ def decide(approval_id: str, decision: str) -> dict:
         _reviewed(item, "rejected")
         note("owner", "approval.rejected", {"id": approval_id, "title": item["title"]})
         return {"id": approval_id, "status": "rejected"}
-    if store.claim(approval_id, status="approved", decided=now) is None:         # C736: one tap runs it, not two
+    from .core import _run_lock
+    queued = item["kind"] not in AT_ONCE and _run_lock.locked()      # C1026: the card says «in coda» meanwhile
+    if store.claim(approval_id, status="approved", decided=now, queued=queued) is None:   # C736: one tap, not two
         raise HTTPException(status_code=409, detail="already decided")
     _reviewed(item, "approved")
 
     def job(q, emit, run_id):
+        if queued:
+            store.update(approval_id, queued=False)
         emit("approval.execute", {"id": approval_id, "kind": item["kind"], "title": item["title"]})
         try:
             if item["kind"] == "code_change":
@@ -402,8 +409,9 @@ def decide(approval_id: str, decision: str) -> dict:
         from aurora.kno_answer import Answer
         return Answer(run_id, q, (_t("Fatto: ", "Done: ") if ok else _t("Non riuscito: ", "Failed: ")) + json.dumps(out, ensure_ascii=False)[:1500],
                       False, mode="agent")
-    return {"id": approval_id, "status": "approved", "run_id": start_run(f"[approval] {item['title']}",
-                                                                          origin="approval", job=job)["id"]}
+    return {"id": approval_id, "status": "approved", "queued": queued,
+            "run_id": start_run(f"[approval] {item['title']}", origin="approval", job=job,
+                                lock=item["kind"] not in AT_ONCE)["id"]}
 
 
 def react(origin: str, title: str, error: str, run_id: str) -> str | None:

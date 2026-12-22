@@ -6,7 +6,7 @@ Measured on 2026-09-30 (not assumed). What is protected, how, and what is not ye
 
 | path | protection | measured |
 |---|---|---|
-| browser / PWA / Chatbox → Aurora | Caddy, TLS 1.3 only (TLS 1.1 refused), owner's certificate, HSTS 1 year, CSP (self only, no inline script, no framing), X-Frame-Options DENY, nosniff, Referrer-Policy | `openssl s_client`, response headers; the WebUI runs under the CSP with 0 violations |
+| browser / PWA / Chatbox → Aurora | Caddy, TLS 1.3 only (TLS 1.1 refused), owner's certificate, HSTS 1 year, CSP (self only, no inline script, no framing of Aurora; frames: self, plus the community models site's origin only when set), X-Frame-Options DENY, nosniff, Referrer-Policy | `openssl s_client`, response headers; the WebUI runs under the CSP with 0 violations |
 | WebUI authentication | registered device: random token in an HttpOnly, Secure, SameSite=Strict cookie; only its SHA-256 is stored (0600); the API key is used once and never kept by the browser | tests, headless Chrome |
 | internal services (api 9700, models 9710, llm 9711, Caddy admin 2019) | bound to 127.0.0.1 only | `ss -ltn` |
 | plugins | child processes on pipes (MCP over stdio), never a network port | code |
@@ -758,6 +758,29 @@ same invented models are sliced by both and compared within tolerances frozen be
 the admin gets an Approvals card, and his yes gives a command card: the switch is root's step with the version.
 Aurora never switches by herself, and what prints is always what root installed. Not measured: the real root step,
 the system Flatpak inside aurora-api's confinement, the trial copy's install as the services' account.
+
+**The «Community» tab and the Downloads watcher (20 Dec).** The WebUI's policy (net_https.csp, the same from the API
+and from Caddy) gains `frame-src 'self' <origin>` only while AURORA_PRINT_LIBRARY_URL is set, and only that site's
+origin (https, a plain host and an optional port; anything else — http, a user and password, quotes, spaces — leaves
+the policy as it was); nothing else changes: `script-src` and `connect-src` stay `'self'`, `frame-ancestors 'none'`
+and X-Frame-Options DENY still keep Aurora itself out of any frame. The site runs in the frame under its own origin,
+sandboxed (`allow-scripts allow-same-origin allow-forms allow-popups allow-downloads`): it cannot reach Aurora's page,
+and Aurora's page cannot read it. Aurora never fetches, lists or downloads from the site (its terms forbid automated
+access): the person browses and downloads, and «Apri in una scheda nuova» opens it in their own browser. The desktop
+app (desk/app/web.py) still blocks every host but Aurora's, so there the frame stays empty and the new-tab button is
+the way. The downloaded file lands in the device's Downloads; on the PC where Aurora runs, **Aurora Desktop** (running
+as the person, member of the services' group) moves it into `usr/<user>/3d_models/`: only the folder named in the
+manifest the API writes from that user's own settings, only when it is inside the person's home, only model files
+(.stl/.3mf/.obj/.step, or a zip of them whose members are taken by their own names, never a path or a link, at most 50
+and under the size cap), copied, checked (SHA-256, or the zip's CRC), then the original removed (kept if asked).
+Aurora's folder is read from root's own /etc/aurora/root.conf (root's, not writable by others). The services'
+account gets no access to the person's home; no new system account, no network for the desk.
+
+**Live view (20 Dec).** GET /v1/aurora/printers/{pid}/stream relays the printer's MJPEG: the same checks as /frame
+(the user's own printer, its pinned private address; another user's id is «not found»), one connection to the printer
+per printer whatever the number of viewers (at most 6, then 429; at most 15 frames a second), closed 5 s after the last
+viewer, the frames stopped when the caller's right ends (core_guard.live). The page gets frames, never the printer's
+address or its stream's URL.
 
 ## The security audit of 4 Dec, phase 2: the fixes (N176, M425, C875–C887)
 

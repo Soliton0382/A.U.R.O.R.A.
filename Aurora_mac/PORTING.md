@@ -16,6 +16,7 @@ The Linux code stays the only truth: `build.py` applies the 77 rewrites to a cop
 | 2 ✅ | REWRITES: each Linux call site below goes through `sys_platform.current()`, one area at a time | The Linux suite unchanged on the built tree; the Mac tests |
 | 2b ✅ | On a real Mac (8 Oct): the Ports workflow (macos-latest, Apple Silicon) — build, requirements from PyPI, platform tests, `probe.py` (37 checks: each read of the backend called; a socket of ours listening, a lock stopping another process, a system folder the administrators', a file replaced while read, accents through run()), the Linux suite for information | Linux reference: 37 checks, 27 ok, 0 failed, 10 info; on Mac: the workflow's first run |
 | 3 | Installer (bash + Homebrew): Python, venv, llama.cpp Metal build, Caddy, ffmpeg, the launchd agents, the key | A macOS runner on GitHub Actions (macos-latest, Apple Silicon): install, start, health, tests |
+| 3b | `uninstall.sh` (C1061, 22 Dec): uninstall.sh's two choices the Mac's way — the launchd agents of that folder (launchctl bootout, their plists), Caddy's root by its file (`caddy untrust --cert`), the documents' sealed files opened before usr/ moves to the home, /Library/Application Support/Aurora when no other agent remains; build.py puts it at the top of the built tree | `bash -n` and the ports' build here; never run on a real Mac yet |
 | 4 | Cage for plugins and projects (sandbox-exec profile); the host firewall (pf anchor) | Until then neither runs |
 | 5 | The owner's real machine (if one appears) or the runner only | — |
 
@@ -126,6 +127,7 @@ was on (GUARDS). **Done 8 Oct (the owner's «A»):** sandbox-exec, a profile fro
 | github | its own program, sys/runtime/github-mcp-server (Go) — **no script installs it, not even on Linux** (found 8 Oct) | 🔨 phase 3: the installer downloads the release asset of the system (github-mcp-server_Darwin_arm64.tar.gz) — on Linux too |
 | dropbox, tiktok | authorize.py, told as `.venv/bin/python …` | 🔨 phase 3: the command written per system (.venv/bin/python, as today) |
 | fem (N155) | FEniCSx's own Python, sys/runtime/fenicsx (micromamba, sys_fem_install.sh on Linux) | 🔨 phase 3: it is not in the Mac installer yet (phase 3): the plugin says «not installed» |
+| evidentia (add-on) | root's copy of the add-on, /usr/local/lib/aurora/sys/evidentia (`sudo aurora-root install evidentia`, Linux only) | ⏸️ not on the Mac: the host lists it «not available on this system yet» and never starts it (C1049, sys_addons.plugin_missing); its path became C:\usr\local\lib\… on Windows |
 | security (host firewall part) | nftables | ⏸️ phase 4 (pf, or the Mac's application firewall: to decide); the firewall's API part (Sophos) is portable |
 
 ## OpenMP: one runtime per process (found 8 Oct on a real Mac)

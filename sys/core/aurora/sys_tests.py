@@ -66,7 +66,10 @@ def run_suite(base: Path, select: str = "", timeout: int = 1800, caged: bool = F
             env.pop(k, None)                          # a plugin: run from the self plugin's cage they failed 5 (C144)
         r = subprocess.run(cmd, cwd=base, env=env, capture_output=True, text=True, timeout=timeout)
     out = r.stdout + r.stderr
-    last = out.strip().splitlines()[-1] if out.strip() else ""
+    lines = out.strip().splitlines()
+    # C1022: pytest's own count line, not the last line — the cage's C702 note came after it and the run read «0 passed»
+    count = re.compile(r"\d+ (passed|failed|errors?|deselected)\b")
+    last = next((x for x in reversed(lines) if count.search(x)), lines[-1] if lines else "")
     num = lambda word: int(m.group(1)) if (m := re.search(rf"(\d+) {word}", last)) else 0
     return {"ok": r.returncode == 0, "passed": num("passed"), "failed": num("failed") + num("error"),
             "summary": last, "seconds": round(time.time() - t0, 1), "output": out[-6000:]}

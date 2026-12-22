@@ -8127,3 +8127,222 @@ passages, in pure Python.
 Synthetic cost of one signature: 0.60 ms a document (1,200 words), so ~126 s for 208k — now read only for a
 document with the same title as a new one. Not measured: the remaining 27 s split between reading the vault and
 the identities; the ingest's own time per document before and after.
+
+
+## M469 — N178: the pointer, bench and the owner's own desktop (18 December 2026)
+
+libei absolute pointer (desk/bench/ei_input.Pointer) through the RemoteDesktop portal; lib_plan --pointer: glide
+(0.6 s, 30 eased steps) to the element's centre — AT-SPI box in WINDOW coordinates + the app window's client origin
+from KWin's reader (C1014) — the brake every 5 steps (KWin's cursor on a point of the path, ± 2 px), the cursor on
+the target (± 2 px) before the click. Plans from a local Verifier with throwaway keys; Kate, Italian locale.
+
+| Where | Runs | Plan 1: press «Nuovo file» | Plan 2: click the editor + type | Table 0 | Brake |
+|---|---:|---|---|---:|---|
+| bench, before C1014 | 1 | «done» but the click landed elsewhere | — | 53 | not yet |
+| bench, after C1014 | 4 | done, editor in table 1 | done, text read back | 53 | no false stop (1 run with it) |
+| owner's desktop (consent given by him) | 1 | done at 9.2 s | done at 13.2 s | 64 | not triggered (nobody moved) |
+
+The owner saw the cursor move. A video of the bench (ScreenCast of the bench portal, frames timed by write time)
+needed the recorder started after the pointer's session and no videorate; the capture carries no cursor, so the
+arrow was drawn from the 60 positions sent (said in the video). Not measured: the brake with a real hand; more
+screens or a scale ≠ 1; how many runs out of N succeed.
+
+## M470 — C1020: the exact search of many queries in one pass (19 December 2026)
+
+`IndexSet._exact` before (one pass over the rows per query) and after (one pass for all the queries), on synthetic
+unit vectors: float16 rows, dim 1024, k = 30, start 0, 4 BLAS threads, nice 10, while a CPU physics job ran.
+Script in the session's scratch folder (not kept), same rows checked query by query.
+
+| Rows | Queries | Before | After | Ratio | Same rows |
+|---:|---:|---:|---:|---:|---|
+| 400,000 | 30 | 16.46 s | 0.75 s | ×22 | yes |
+| 400,000 | 1 | 0.56 s | 0.57 s | ×1.0 | yes |
+
+The live knowledge has 1,604,706 exactly searched rows (C1020); scaled by rows only, a growth of 30 passages would
+go from ~66 s to ~3 s of CPU (scaling not measured). Not measured: the live index (sealed, read by the service), the
+growth's real number of passages per question, the API's responsiveness with the fix.
+
+## M471 — N180, 20 Dec: the model's picture, Aurora's timelapse, the live view (20 December 2026)
+
+On this host, nothing sent to the real printer (it was printing): the owner's own models read only, the G-code of job
+892d720c copied into the session's scratch folder before the picture was put in; the rest against the fake printer.
+
+| What | Measured |
+|---|---|
+| picture of a 2,588-triangle STL (C1028), read + 512 px + 144 px | 0.06 s; PNG 28,212 B (512) and 7,650 B (144) |
+| the same G-code (51 layers) with the block | 10,200 base64 characters in lines of 78 after `; HEADER_BLOCK_END`, read back as a PNG; a second pass adds nothing |
+| Aurora's timelapse fps (C1027) | 51 frames → 10.2 fps, 5.0 s; 150 → 30 fps, 5 s; frames held 2 s on the first after the end; ffprobe of a made video 5–32 s (test) |
+| live view (fake printer sending ~100 frames/s) | 16 frames in 1.035 s (cap 15 fps); 2 viewers + /frame on 1 connection to the printer; closed 1.1 s after the last viewer with LINGER 1 s (5 s in use) |
+| C1026 | the approved print reached the fake printer while the run lock was held by the test |
+
+Not measured: how many video connections the real printer keeps with its own app open; the fps its camera gives; the
+frame right after the end on the real printer (is the part visible before the bed goes down?); the picture on the
+printer's screen; the time to draw a 55 MB 3MF; ffmpeg's time on a long print's frames.
+
+## M472 — C1036/C1034: a slicer project read in place and drawn in the spools' colours (20 December 2026)
+
+On this host (16 threads, load average ~5, another GPU job running: CPU only), one process, the owner's two community
+projects read only (nothing written beside them), the drawings in the session's scratch folder.
+
+| What | 3-colour project (66,730 triangles, 1.0 MB) | articulated scan (6,799,050 triangles, 93 MB .3mf, 583 MB model file) |
+|---|---:|---:|
+| read (prt_3mf: stream, transforms, extruders, painting) | 0.18 s | 6.08 s (old reader: 19.8 s for the first 3 M triangles only) |
+| drawn, 1024 px points z-buffer (prt_paint.raster) | 0.83 s | 5.36 s |
+| recoloured to 512 px PNG (each change of spool) | 0.094 s | 0.057 s |
+| G-code picture 144 px, read + draw (at every slice) | 0.23 s | 7.76 s |
+| filaments printed by some triangle | T0, T1, T2 | T0 only (T1–T3 declared, unused) |
+| peak memory of the process | 453 MB | 1,796 MB |
+
+Compared by eye with the plate pictures the projects carry (Metadata/plate_1.png): the parts in the same places and pose,
+the painted eye and pupil of the first on the right triangles with smooth edges (the split pieces' geometry is written
+from the format's description, not from the slicer's source: a wrong order would show as noise on those edges).
+
+Not measured: the time on the phone; the endpoints in the live API (not restarted); a PrusaSlicer project (its
+volumes by triangle range are not read); a painting with deep splits on a large model (at most 400,000 painted
+triangles are split into pieces; past that, a split triangle takes its part's filament); the memory peak inside aurora-api.
+
+## M473 — llama.cpp of 21 Dec, and a Qwen4-35B-A3B of our own against Qwen3.6 (N182)
+
+Same `llama-server` flags for every row (Aurora asleep, the GPUs empty): `-c 32768 -fa on --parallel 1 --fit on
+--fit-target 1024 -ctk q8_0 -ctv q8_0 --jinja`, temperature 0, thinking off; «short» = a 33–44-token question,
+«long» = 1,690 tokens of docs/MODULE_MAP.md plus a request, 400 tokens generated.
+
+| model · engine | load | prompt, long | generation, short / long | VRAM (two GPUs) |
+|---|---|---|---|---|
+| Qwen3.6 UD-Q4_K_M (22.1 GB) · llama.cpp of 23 Nov | 6.1 s | 3,803 t/s | 110.8 / 110.8 t/s | 11.3 + 10.8 GiB |
+| Qwen3.6 UD-Q4_K_M · llama.cpp 20dfac565 (21 Dec) | 4.1 s | 4,093 t/s | 119.0 / 117.1 t/s | 11.3 + 10.8 GiB |
+| Qwen4 Q4_K_M, ours (36.1 GB file) · 20dfac565, cold disk | 44.4 s | 1,420 t/s | 99.8 / 101.0 t/s | 11.1 + 10.6 GiB |
+| Qwen4 Q4_K_M, ours · 20dfac565 `--moe-cache-fit`, warm | 4.1 s | 2,866 t/s | 111.9 / 108.5 t/s | 11.1 + 10.6 GiB |
+
+The Qwen4 file is 36.1 GB but only ~21 GiB is loaded: the multi-token-prediction (`nextn`) and indexer tensors are
+«unused» in this build, so the model fits the GPUs whole («no experts are kept in the CPU», `--moe-cache-fit`).
+Conversion: safetensors (106 GB) → Q8_0 60.0 GB in ~11 min (CPU), → Q4_K_M in 315 s (`--allow-requantize`: from
+Q8_0, not from BF16, which at 112.8 GB fitted no disk). No importance matrix: `llama-imatrix` stops on this
+architecture («collect_imatrix: inconsistent size for CUDA0 (524288 vs 131072)», also with one sequence per batch).
+Six quick questions (arithmetic, a labels puzzle, code, JSON extraction, one physics sentence, an Italian correction):
+both right on 4; Qwen3.6 wrong on the Italian participle («tocato»), Qwen4 wrong on the labels puzzle.
+The new engine went into production (old build kept in `sys/runtime/llama.cpp/bin.2026-11-23`); Aurora answered after
+waking (7.0 s). Qwen4 is not switched on.
+
+Multi-token prediction, measured after (`--spec-type draft-mtp`, same flags): Qwen4 draft acceptance 0.47 (234/493,
+mean length 2.42), generation 83.2 t/s short and 102.5 t/s long, cold disk — no gain; our Qwen3.6 file has no MTP layers
+(«model doesn't contain MTP layers»: an MTP-converted Qwen3.6 GGUF would be another download).
+
+Not measured: the M412/M414 hard set with every role local; thinking on; vision with Qwen4 (no mmproj made);
+MTP with a warm disk and longer answers; Strata; the quality cost of Q8_0 → Q4_K_M.
+
+## M474 — N193: how much one engine's speed varies between identical requests (21 December 2026)
+
+Why: the weekly llama.cpp update (N193, sys_llama_update) promotes a new build only when it is «not slower» than the
+current one; the tolerance must sit above the noise of the measure (law 2). Measured on the reasoner in production
+(llama.cpp 20dfac565, Qwen3.6 UD-Q4_K_M, the production flags: `-c 65536 --parallel 2 -ngl 999 -ctk q8_0 -ctv q8_0
+-fa on --jinja`), Aurora idle (no GPU job, 0 open runs, slots idle), the same request 11 times on slot 0: an invented
+3,137-token text (sys_llama_trial.text), 128 tokens written with `ignore_eos`, temperature 0, `cache_prompt` off.
+
+| | first request | the 10 after it: median | min – max | spread (max − min) / median | sd / median |
+|---|---|---|---|---|---|
+| reading (prompt) | 4,151.6 t/s | 5,086.4 t/s | 5,051.9 – 5,128.6 | 1.51 % | 0.46 % |
+| writing (generation) | 115.0 t/s | 115.75 t/s | 115.26 – 115.87 | 0.53 % | 0.22 % |
+
+The first request of a series reads ~18 % slower (a warm-up): the trial throws it away. Tolerance chosen from this:
+3 % (AURORA_LLAMA_UPDATE_TOLERANCE_PCT) = twice the largest spread seen, and under half of what one month of
+llama.cpp brought (M473: +7.4 % writing, +7.6 % reading). A trial whose own repeats spread more than the tolerance
+decides nothing.
+
+Not measured: the spread between two starts of the same engine (load to load: memory placement may differ), which is
+what the trial actually compares — the trial measures the current engine freshly started too, in the same window, so
+that difference is inside its comparison but its size is unknown; a full trial (build time, sleep length) on this
+machine; the noise with a busier CPU (a build running).
+
+## M475 — C1047: the interface languages brought back to English by the local model (21 December 2026)
+
+Why: languages.json said «share 1.0» for the 7 translated languages while each lacked 137 of en_US.json's 4,440 keys
+(the user's gender choices among them). `sys/core/script/i18n_align.py` run once, Aurora idle (GPUs at 0 %, 0 open
+runs), on the reasoner in production through aurora-llm.
+
+| what | each of de_DE, es_ES, fr_FR, ja_JP, pt_BR, ru_RU, zh_CN |
+|---|---|
+| web keys pending before | 139 (137 missing, 2 whose English changed) |
+| translated and kept (same placeholders and tags) | 138 |
+| refused | 1: `ppl.f.birth_ph`, empty in English on purpose (nothing to translate): kept empty since the fix, share then 1.0 |
+| the Android app's strings | 11 translated, 0 refused |
+| wall time, the whole run | 184 s |
+
+The gender's words read by hand in every language: `choice.AURORA_OWNER_GENDER.*` = Nicht angegeben / Männlich /
+Weiblich; No especificado / Masculino / Femenino; Non spécifié / Masculin / Féminin; 未指定 / 男性 / 女性 (ja and zh);
+Não especificado / Masculino / Feminino; Не указан / Мужской / Женский — the same words as each language's
+`AURORA_ASSISTANT_GENDER` (consistent). The line the reasoner receives (sys_persona.OWNER_LINE) is Italian with Italian
+examples: it now says the rule holds in whatever language she answers.
+
+Not measured: the quality of the other 131 new translations per language beyond placeholders and tags (read only for
+the gender's words, `com.back`/`com.forward` and three `appr.prt_*`); whether the reasoner, given the Italian line,
+writes the right gendered forms in German, French, Russian… (no conversation tried).
+
+## M476 — uninstall, then a clean install of v0.3.98's code, on the two test machines (22 December 2026)
+
+Why: before v0.3.98, each test machine's Aurora removed by Aurora's own uninstaller and installed again from the code
+to publish (the files .gitignore lets through, copied as a folder; the cloud reasoner through the Claude Code
+stand-in). Unattended: `install.sh --yes --no-optional-models --skip-build` (cloud, provider 7) on Ubuntu 26.04
+(6 vCPU, no GPU, no TPM); `install.ps1 -Yes -NoOptionalModels -Root C:\Aurora\fresh-0398` on Windows 11 (10 cores,
+the winget programs already there from an earlier test).
+
+| step | Linux | Windows |
+|---|---|---|
+| the installed copy removed (choice 2) | the October copy's own uninstall.sh: rc 0, 5 s; left: root's launcher, the polkit rule, aurora-certs.path, two sealed keys, Caddy's root still trusted (`caddy untrust` failed and said ✓), the unsealing «Failed to find executable» (C1055) | no uninstaller existed (C1056): the new uninstall.ps1 removed the 21 Dec copy — 6 tasks, the task folder, Caddy's root, %ProgramData%\Aurora |
+| fresh install, first | stopped by the launcher left behind, with C1046's message (right); after setting it aside: rc 0, **459 s**, 3954 passed, 77 skipped; plugins patent and qr NOT sealed, an empty plugins.key (C1058, C1059) | rc 0, **472 s**; no new `aurora-cloud-setup-*` folder (C1057, the 20 old ones from 21 Dec) |
+| health · languages · a cloud answer | ok · 9 · 12.4 s | ok · 9 · 23.2 s |
+| errors in the logs | none | the stand-in's own UnicodeEncodeError (its stdin read as cp1252: not Aurora's); Caddy's own trust attempt refused under its task account (the installer had imported the root itself) |
+| fixed uninstaller (choice 2) | rc 0, 8 s: launcher, root's copy and venv, Caddy's root gone; «opened 0 sealed files»; polkit rule and the sealed key still left (fixed after: root's folders read with sudo) | the fresh install removed by its own copy, rc 0, **16 s**: no task, certificate, firewall rule, key folder, process or folder left |
+| fresh install, second (all fixes) | rc 0, **487 s**, 3964 passed, 77 skipped; patent and qr sealed; ok · 9 · 13.3 s; one ERROR: the morning note started at the first start while the installer restarted the encoder (connection refused, once) | — |
+| choice 1, then install again in the same folder | uninstall rc 0, 8 s (polkit rule and launcher gone, data kept); reinstall rc 0, **470 s**, 3964 passed; ok · 9 · 10.3 s | not run |
+| everything removed again, with the last fixes | rc 0, 9 s: polkit rule, launcher, root's copy, Caddy's root and Aurora's sealed key gone («Aurora key destroyed»), the account and group gone | the second fresh install removed by the uninstall.ps1 build.py put in its folder: rc 0, 16 s, nothing left of it |
+| fresh install with the language and sex questions (C1060) | AURORA_INSTALL_LANG=de, OWNER_GENDER=m: AURORA_LANG_DEFAULT=de_DE in .env, AURORA_OWNER_GENDER=male in the user's .env; the first run stopped at the tests (604 s): test_call_map (the copy was taken before MODULE_MAP named the new script) and test_c643 of test_projects_review3 (passes alone: not reproduced); run again in the same folder: rc 0, 350 s, 3982 passed, 77 skipped, plugins sealed; ok · 9 · 10.8 s; the morning note's ERROR again (C1062, open); then removed with choice 2: rc 0, 8 s, nothing of it left | LANG=fr, OWNER_GENDER=f: fr_FR and female written; the nine languages listed; Windows restarted by itself for its updates during the first try (step 4); the second: rc 0, **529 s** (the .venv of the first try reused); ok · 9 · 35.5 s; uninstall.ps1 in the folder |
+
+Left on purpose: the apt/winget programs; /var/aurora-bk (the October backup); the aurora account, /etc/aurora and the
+sealed key with choice 1; on Windows %APPDATA%\Caddy and the documents moved to the profile. The ngspice of the
+circuits plugin does not start on a server Ubuntu (libXaw.so.7 missing): a warning of the installer, as before.
+
+Both machines ran the two last rows at the same time (the times are not comparable with the rows above). Not measured: Windows choice 1 and a reinstall; the Mac's install.sh and uninstall.sh on a real Mac (C1060, C1061: built and platform-tested here only);
+an install on a Windows without the winget programs; a real provider instead of the stand-in; the Linux machine's
+old 2 sealed keys of earlier installs; whether the morning note's failed run is tried again later.
+
+## M477 — C1065: the dependencies brought past their known vulnerabilities (22 December 2026)
+
+Why: publish.sh stopped v0.3.98 on two CVEs in requirements.lock. pip-audit (`--disable-pip --require-hashes`) on each lock:
+
+| lock | known vulnerabilities |
+|---|---|
+| before (transformers 5.17.0, sentence-transformers 6.1.0, diffusers 0.40.0, peft 0.21.1, accelerate 1.15.0) | 2: transformers CVE-2026-145808 (fixed in 5.25.0), pillow CVE-2026-137940 (no fix) |
+| after (transformers 5.27.1, sentence-transformers 6.3.0, diffusers 0.43.0, peft 0.22.0, accelerate 1.16.0, huggingface-hub 2.8.0) | 1: pillow CVE-2026-137940 (every release up to 13.0.0 affected; the fix merged upstream, not released) |
+
+transformers ≥ 5.25 needs huggingface-hub ≥ 2.4, which sentence-transformers 6.1.0 and diffusers 0.40.0 refuse (< 2.0):
+uv found the newest set that resolves. After the services' restart the embedder (Qwen3-Embedding-0.6B) and the reranker
+loaded on cuda:1 in 1.6 s and 2.0 s, as before. Not measured: the image models (diffusers 0.43.0) and the GPU tests
+(test_models_gpu.py); the private voice runtime's own transformers 4.57.3 (sys/runtime/qwen-tts, outside the lock).
+
+## M478 — C1068 and N194: one spool for every colour, and the camera watch on real frames (23 December 2026)
+
+**C1068.** A 3MF painted in 3 colours (12,779 painted triangles), every colour given the same spool, sliced by the real
+slicer with the same presets (0.4 mm nozzle, 0.20 mm standard): as painted, 7,046 s, 38.79 g, 54 filament changes
+(model 6.96 g: the rest purge tower and flushes); flattened by prt_onecolour, **1,768 s, 7.24 g, 0 changes**, 124
+layers both. **N194.** The local vision model (`LLM.see`, prt_watch.QUESTION) on 34 frames of the owner's printer:
+11 frames of a failed print's timelapse (1 in 6) and its last capture, 22 captures of a print going well. Verdicts:
+the last 4 frames of the failed print and its last capture «problem» (all said «spaghetti»: the part had come off and
+lay tangled on the bed), its first 7 «ok»; **22 of 22 «ok» on the good print**; 0.4–1.1 s a frame. Not measured:
+the true start of the failure (the first 7 frames are not labelled by a person), false alarms over many prints (34
+frames of two prints of one model, one camera, one light), any frame in the dark; so «warn» stays the default mode.
+**Supports and temperature per job** (owner, same day: the articulated model's jaw printed in the air and moved):
+a library job may ask `overrides.supports` (off / plate / everywhere: tree supports) and `nozzle_temp` (180–260 °C,
+written on the filament preset's copy only). Same flattened model, «Strength» process, 210 °C: without supports 2,101 s,
+9.68 g, 0 support sections; with supports from the plate 2,297 s, 10.22 g, support from Z 0.2 to 17.6 mm (model ~25 mm);
+the G-code heats to 210 °C (M109 S210). Not measured: whether the supports leave the joints free (the printed part).
+
+## M479 — Purge into infill and supports on the 3-colour dolphin (23 December 2026)
+
+Owner's question: change colour without the tower and the waste. Real slicer, «Strength», 210 °C, tree supports from
+the plate, Galaxy + white + black. `purge: tower` 8,248 s, 41.54 g, 54 changes; `purge: hidden` (flush_into_infill = 1,
+flush_into_support = 1, both read back in the G-code) 8,249 s, 41.54 g, 54 changes: **no gain on this model**. Per
+feature in the G-code: 24.0 g printed, of which prime tower 3.92 g, sparse infill 0.14 g, supports 1.33 g — too little
+hidden volume to take ~54 purges; the other ~17.5 g of the estimate is the purge at each change, outside the printed
+features. `flush_multiplier` is refused in the process preset: its effect not measured. The `purge` option stays for
+models with real infill.

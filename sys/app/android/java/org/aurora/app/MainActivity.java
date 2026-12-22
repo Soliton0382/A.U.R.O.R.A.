@@ -293,8 +293,18 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String url = r.getUrl().toString();
                 if (Address.inside(base, url)) return false;
-                outside(r.getUrl());
+                // N180 §14: a model file opened as a page (a popup, a link to the signed file) goes to Aurora
+                // (a tap only: a model's preview frame navigating by itself sends nothing)
+                if (!r.hasGesture() || !ModelUpload.download(MainActivity.this, url, v.getSettings().getUserAgentString(), null))
+                    outside(r.getUrl());
                 return true;
+            }
+
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String url = r.getUrl().toString();                  // N180 §14: only noted, never answered here
+                if (!Address.inside(base, url)) ModelUpload.saw(url);
+                return null;
             }
 
             @Override
@@ -489,7 +499,10 @@ public class MainActivity extends Activity {
 
     // a file from Aurora: fetched by the system's downloader with the device's login, saved in Downloads
     private void download(String url, String agent, String disposition, String mime) {
-        if (!Address.inside(base, url)) { outside(Uri.parse(url)); return; }
+        if (!Address.inside(base, url)) {                        // N180 §14: a 3D model from a frame goes to Aurora
+            if (!ModelUpload.download(this, url, agent, disposition)) outside(Uri.parse(url));
+            return;
+        }
         String name = URLUtil.guessFileName(url, disposition, mime);
         DownloadManager.Request q = new DownloadManager.Request(Uri.parse(url));
         q.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));

@@ -25,6 +25,15 @@ def test_saved_sealed_and_the_code_never_public(cfg):
     assert prt_store.get(cfg, None, rec["id"])["code"] == "s3cr3t-code"
 
 
+def test_light_auto_is_kept_and_public(cfg):
+    """Owner, 20 Dec: the light on only while it prints — a choice per printer, off unless asked."""
+    rec = _add(cfg, None)
+    assert prt_store.mine(cfg, None)[0]["light_auto"] is False
+    prt_store.save(cfg, None, {"light_auto": True}, rec["id"])
+    assert prt_store.get(cfg, None, rec["id"])["light_auto"] is True and prt_store.mine(cfg, None)[0]["light_auto"]
+    assert prt_store.get(cfg, None, rec["id"])["code"] == "s3cr3t-code"           # the code kept
+
+
 def test_default_and_empty_codes_are_flagged(cfg):
     a = _add(cfg, None, name="A", code="123456")
     b = _add(cfg, None, name="B", code="")

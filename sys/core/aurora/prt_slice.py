@@ -38,7 +38,11 @@ PATTERNS = ("rectilinear", "grid", "gyroid", "honeycomb", "cubic", "adaptivecubi
             "lightning", "crosshatch", "zig-zag", "concentric")      # names the slicer 2.5.3 knows (its binary)
 OVERRIDES = {"pattern": "sparse_infill_pattern", "density": "sparse_infill_density", "walls": "wall_loops",
              "top": "top_shell_layers", "bottom": "bottom_shell_layers"}
-MODELS = (".stl", ".3mf")
+SUPPORTS = ("off", "plate", "everywhere")
+# Owner, 23 Dec: where a colour change's purge goes — the tower, or hidden in the infill and supports first
+PURGES = ("tower", "hidden")
+NOZZLE_C = (180, 260)                                # a nozzle temperature asked for a job (PLA to PETG-ish)
+MODELS = (".stl", ".3mf", ".obj", ".step", ".stp")   # OBJ/STEP: read by the slicer's loader (not measured here)
 MOST_FILAMENTS = 16
 _checked: dict[str, tuple[float, dict]] = {}
 CHECK_FOR_S = 600.0
@@ -152,10 +156,22 @@ def available(cfg: sys_config.Config, refresh: bool = False) -> dict:
 
 
 def values(o: dict | None) -> dict:
-    """Overrides {pattern, density, walls, top, bottom} checked → the slicer's own keys and strings."""
+    """Overrides {pattern, density, walls, top, bottom, supports, purge} checked → the slicer's own keys and strings."""
     out = {}
     for k, v in (o or {}).items():
         if v in (None, ""):
+            continue
+        if k == "supports":                              # owner, 23 Dec: an overhang that needs holding (tree)
+            if v not in SUPPORTS:
+                raise Refused(f"supports: one of {', '.join(SUPPORTS)}")
+            out.update({"enable_support": "0" if v == "off" else "1", "support_type": "tree(auto)",
+                        "support_on_build_plate_only": "1" if v == "plate" else "0"})
+            continue
+        if k == "purge":
+            if v not in PURGES:
+                raise Refused(f"purge: one of {', '.join(PURGES)}")
+            on = "1" if v == "hidden" else "0"
+            out.update({"flush_into_infill": on, "flush_into_support": on})
             continue
         if k not in OVERRIDES:
             raise Refused(f"unknown setting {k!r}")
@@ -257,7 +273,7 @@ def _stats(f: Path) -> dict:
 
 def slice_models(cfg: sys_config.Config, models: list, nozzle: str, process: str, filaments: list[str], *, out: Path,
           ids: list[int] | None = None, overrides: dict | None = None, objects: list[dict] | None = None,
-          change: dict | None = None, timeout: float | None = None) -> dict:
+          change: dict | None = None, timeout: float | None = None, nozzle_temp: int | None = None) -> dict:
     """Slice `models` (STL or 3MF files) into `out`: {"plates": [{"gcode", "stats"}], "warnings", "seconds"}."""
     models = [Path(m) for m in models]
     if not models or any(m.suffix.lower() not in MODELS or not m.is_file() for m in models):
@@ -275,6 +291,8 @@ def slice_models(cfg: sys_config.Config, models: list, nozzle: str, process: str
             raise Refused("a change at a height needs every part on one filament (the slicer ignores it otherwise)")
         if not 1 <= int(change.get("filament", 0)) <= len(filaments) or not float(change.get("z", 0)) > 0:
             raise Refused("change: a height above 0 and a filament among those given")
+    if nozzle_temp is not None and not (isinstance(nozzle_temp, int) and NOZZLE_C[0] <= nozzle_temp <= NOZZLE_C[1]):
+        raise Refused(f"nozzle temperature: {NOZZLE_C[0]} to {NOZZLE_C[1]} °C")
     machine = root(cfg) / nozzle / "machine.json"
     proc_file = _preset(cfg, nozzle, "process", process)
     fil_files = [_preset(cfg, nozzle, "filament", f) for f in filaments]
@@ -300,6 +318,10 @@ def slice_models(cfg: sys_config.Config, models: list, nozzle: str, process: str
         for f in fil_files:
             fil_local.append(work / "presets" / "filament" / f.name)
             shutil.copyfile(f, fil_local[-1])
+            if nozzle_temp is not None:                  # the job's own temperature, on the copy only
+                d = json.loads(fil_local[-1].read_text(encoding="utf-8"))
+                d["nozzle_temperature"] = d["nozzle_temperature_initial_layer"] = [str(int(nozzle_temp))]
+                fil_local[-1].write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
         base = argv(cfg, work) + ["--datadir", str(work / "data"),
                                   "--load-settings", f"{work / 'presets' / 'machine.json'};{work / 'process.json'}",
                                   "--load-filaments", ";".join(str(f) for f in fil_local)]
@@ -330,6 +352,8 @@ def slice_models(cfg: sys_config.Config, models: list, nozzle: str, process: str
             plates.append({"gcode": out / g.name, "stats": _stats(st) if st.is_file() else {}})
             if st.is_file():                               # kept beside the G-code: every print becomes knowledge (§6)
                 shutil.move(str(st), str(out / st.name))
+        from . import prt_thumb                           # C1028: the slicer without a window draws no thumbnail
+        prt_thumb.for_slice([p["gcode"] for p in plates], models)
         return {"plates": plates, "warnings": result, "seconds": round(time.monotonic() - t0, 2)}
     finally:
         shutil.rmtree(work, ignore_errors=True)

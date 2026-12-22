@@ -141,15 +141,19 @@ class Portal:
             raise RuntimeError(f"{method}: response {got['code']}")
         return got["results"]
 
-    def connect(self, on_wait=None, timeout: float = 30.0) -> int:
+    def connect(self, on_wait=None, timeout: float = 30.0, devices: int = OEFFIS_KEYBOARD | OEFFIS_POINTER) -> int:
+        """devices: the least the caller needs (the pointer asks OEFFIS_POINTER only, review 18 Dec #7)."""
         import secrets
         GLib = self.GLib
         self.timeout = timeout
         r = self._request("CreateSession", [], {"session_handle_token": GLib.Variant("s", "n152s" + secrets.token_hex(4))})
         self.session = r["session_handle"]
         self._request("SelectDevices", [("o", self.session)],
-                      {"types": GLib.Variant("u", OEFFIS_KEYBOARD | OEFFIS_POINTER), "persist_mode": GLib.Variant("u", 0)})
+                      {"types": GLib.Variant("u", devices), "persist_mode": GLib.Variant("u", 0)})
         r = self._request("Start", [("o", self.session), ("s", "")], {}, on_wait)
+        if r.get("restore_token"):                     # persist_mode 0 must leave nothing to restore a grant with
+            self.close()
+            raise RuntimeError("the portal handed a restore token although none was asked: refused")
         self.events.append(f"devices {r.get('devices')}")
         out = self.bus.call_with_unix_fd_list_sync(self.BUS, self.PATH, self.RD, "ConnectToEIS",
                                                    GLib.Variant("(oa{sv})", (self.session, {})),
@@ -252,6 +256,116 @@ class Keyboard:
     def close(self) -> None:
         if self.kbd is not None:
             _ei.ei_device_stop_emulating(self.kbd)
+        _ei.ei_disconnect(self.ei)
+        _ei.ei_unref(self.ei)
+        self.ei = None
+
+
+for name, res, args in (
+        ("ei_device_pointer_motion_absolute", None, [ctypes.c_void_p, ctypes.c_double, ctypes.c_double]),
+        ("ei_device_button_button", None, [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_bool]),
+        ("ei_device_get_region", ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_size_t]),
+        ("ei_region_get_x", ctypes.c_uint32, [ctypes.c_void_p]),
+        ("ei_region_get_y", ctypes.c_uint32, [ctypes.c_void_p]),
+        ("ei_region_get_width", ctypes.c_uint32, [ctypes.c_void_p]),
+        ("ei_region_get_height", ctypes.c_uint32, [ctypes.c_void_p])):
+    f = getattr(_ei, name)
+    f.restype, f.argtypes = res, args
+BTN_LEFT = 0x110                                                   # linux/input-event-codes.h
+
+
+class Pointer(Keyboard):
+    """N178 (owner, 18 Dec: «vedere il mouse muoversi»): an ei sender bound to the seat's absolute pointer and buttons.
+    glide() moves in small steps so the cursor is seen travelling; click() presses and releases the left button.
+    Every point must lie inside one of the device's regions (the outputs), else ValueError before anything moves."""
+
+    def __init__(self, eis_fd: int, name: str = "aurora-desk-banco"):
+        super().__init__(eis_fd, name)
+        self.ptr, self.regions, self.at = None, [], None
+
+    def _pump(self, until, timeout: float):
+        fd = _ei.ei_get_fd(self.ei)
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            r, _, _ = select.select([fd], [], [], 0.05)
+            if r:
+                _ei.ei_dispatch(self.ei)
+            e = _ei.ei_get_event(self.ei)
+            while e:
+                t = _ei.ei_event_type_to_string(_ei.ei_event_get_type(e)).decode()
+                self.log.append(t)
+                if t.endswith("SEAT_ADDED"):
+                    seat = _ei.ei_event_get_seat(e)
+                    _ei.ei_seat_bind_capabilities(seat, ctypes.c_int(CAPS["POINTER_ABSOLUTE"]),
+                                                  ctypes.c_int(CAPS["BUTTON"]), ctypes.c_int(0))
+                elif t.endswith("DEVICE_ADDED"):
+                    dev = _ei.ei_event_get_device(e)
+                    if _ei.ei_device_has_capability(dev, CAPS["POINTER_ABSOLUTE"]):
+                        self.ptr = dev
+                        self.regions = []
+                        i = 0
+                        while (rg := _ei.ei_device_get_region(dev, i)):
+                            self.regions.append((_ei.ei_region_get_x(rg), _ei.ei_region_get_y(rg),
+                                                 _ei.ei_region_get_width(rg), _ei.ei_region_get_height(rg)))
+                            i += 1
+                        self.log.append(f"pointer {_ei.ei_device_get_name(dev)} regions {self.regions}")
+                elif t.endswith("DEVICE_RESUMED") and self.ptr is not None:
+                    self.seq += 1
+                    _ei.ei_device_start_emulating(self.ptr, self.seq)
+                    self.resumed = True
+                elif t.endswith("DISCONNECT"):
+                    _ei.ei_event_unref(e)
+                    raise RuntimeError("ei disconnected")
+                _ei.ei_event_unref(e)
+                e = _ei.ei_get_event(self.ei)
+            if until():
+                return True
+        return False
+
+    def ready(self, timeout: float = 10.0) -> bool:
+        self.resumed = False
+        return self._pump(lambda: self.ptr is not None and self.resumed, timeout)
+
+    def inside(self, x: float, y: float) -> bool:
+        return any(rx <= x < rx + rw and ry <= y < ry + rh for rx, ry, rw, rh in self.regions)
+
+    def move(self, x: float, y: float) -> None:
+        if not self.inside(x, y):
+            raise ValueError(f"({x:.0f}, {y:.0f}) is on no output of the pointer ({self.regions})")
+        _ei.ei_device_pointer_motion_absolute(self.ptr, float(x), float(y))
+        _ei.ei_device_frame(self.ptr, _ei.ei_now(self.ei))
+        _ei.ei_dispatch(self.ei)
+        self.at = (float(x), float(y))
+
+    def glide(self, x: float, y: float, seconds: float = 0.6, steps: int = 30, watch=None, every: int = 5) -> None:
+        """From where it is (or the target's own row, first time) to (x, y), eased, so it is seen moving.
+        watch(sent): called every `every` steps (and at the end) with the points sent so far in this glide; it reads
+        where the cursor really is and raises if it is on none of them — the brake: someone moved the mouse."""
+        if not self.inside(x, y):
+            raise ValueError(f"({x:.0f}, {y:.0f}) is on no output of the pointer ({self.regions})")
+        x0, y0 = self.at if self.at is not None else (self.regions[0][0] + 5.0, self.regions[0][1] + 5.0)
+        sent = [(x0, y0)] if self.at is not None else []
+        for i in range(1, steps + 1):
+            u = i / steps
+            u = u * u * (3 - 2 * u)                                   # smoothstep: starts and ends slowly
+            self.move(x0 + (x - x0) * u, y0 + (y - y0) * u)
+            sent.append(self.at)
+            time.sleep(seconds / steps)
+            if watch is not None and (i % every == 0 or i == steps):
+                watch(sent)
+        self._pump(lambda: False, 0.01)
+
+    def click(self, gap: float = 0.06) -> None:
+        for down in (True, False):
+            _ei.ei_device_button_button(self.ptr, BTN_LEFT, down)
+            _ei.ei_device_frame(self.ptr, _ei.ei_now(self.ei))
+            _ei.ei_dispatch(self.ei)
+            time.sleep(gap)
+        self._pump(lambda: False, 0.01)
+
+    def close(self) -> None:
+        if self.ptr is not None:
+            _ei.ei_device_stop_emulating(self.ptr)
         _ei.ei_disconnect(self.ei)
         _ei.ei_unref(self.ei)
         self.ei = None

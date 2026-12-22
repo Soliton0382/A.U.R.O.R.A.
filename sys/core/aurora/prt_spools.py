@@ -11,6 +11,12 @@ how many each user has.
 Hook for phase B (the print's assignment UI): `resolve(cfg, user, assignment)` takes {"<part or layer range>":
 spool_id} and gives back the user's own spools for each, refusing an id that is not theirs — the print's approval
 card will show them and the driver's slot_map will come from their slots.
+
+`sync(cfg, user, printer, slots)` (owner, 20 Dec): the slots read from the printer (prt_lanmqtt_slots) update the
+user's spools by themselves — a loaded slot takes the spool already there when it is still the same material and
+about the same colour, else the user's closest spool of that material (CIE Lab distance, MATCH_DE), else a new one
+«read from the printer» with the default grams; an empty slot frees its spool; a slot whose material the printer does
+not know is left as it is.
 """
 from __future__ import annotations
 
@@ -18,6 +24,7 @@ import json
 import re
 import secrets
 import threading
+import time
 from pathlib import Path
 
 from . import sys_config, sys_seal, sys_users_layout as L
@@ -97,6 +104,10 @@ def _checked(body: dict, old: dict) -> dict:
     if out["remaining_g"] > out["initial_g"]:
         raise Invalid("remaining_g: not more than initial_g")
     out["rfid"] = bool(b.get("rfid"))
+    # what set the grams left last (owner, 20 Dec): a print (prt_usage), the printer, or the user by hand
+    changed = old and out["remaining_g"] != old.get("remaining_g")
+    out["updated"] = {"kind": "hand", "at": int(time.time())} if changed else old.get("updated") \
+        if isinstance(old.get("updated"), dict) else None
     slot = b.get("slot")
     if slot in (None, "", 0, "0"):
         out["slot"], out["printer"] = None, ""
@@ -143,6 +154,119 @@ def delete(cfg: sys_config.Config, user: str | None, sid: str) -> bool:
             return False
         _save(cfg, user, kept)
         return True
+
+
+# CIE76 distances (Lab): RFID colours and the hex written by hand are both approximate. Chosen, not measured: about
+# «the same named colour» for a spool found anew, looser for the spool already in that slot (it stays unless clearly
+# another colour).
+MATCH_DE, KEEP_DE = 25.0, 50.0
+
+
+def _lab(hexv: str) -> tuple[float, float, float] | None:
+    if not HEX.fullmatch(str(hexv or "")):
+        return None
+    h = str(hexv).lstrip("#")
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (int(h[i:i + 2], 16) / 255
+                                                                                for i in (0, 2, 4))]
+    r, g, b = lin
+    xyz = ((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b,
+           (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
+    fx, fy, fz = (t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116 for t in xyz)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def delta_e(a: str, b: str) -> float | None:
+    """The CIE76 distance between two hex colours; None when either is missing."""
+    la, lb = _lab(a), _lab(b)
+    return None if la is None or lb is None else sum((x - y) ** 2 for x, y in zip(la, lb)) ** 0.5
+
+
+def _kind(material) -> str:
+    """PLA, PETG, PLA-CF…: the material's first word, case aside (a «PLA Silk» spool is PLA)."""
+    return (str(material or "").strip().upper().split() or [""])[0]
+
+
+def sync(cfg: sys_config.Config, user: str | None, printer: str, slots: list[dict] | None) -> dict:
+    """The printer's slots into the user's spools; what changed by spool id. Saved only when something changed."""
+    out = {"kept": [], "assigned": [], "created": [], "freed": [], "unknown": []}
+    printer = str(printer or "")[:16]
+    if not printer or not isinstance(slots, list):
+        return out
+    from .sys_lang import say
+    with _lock:
+        items = _load(cfg, user)
+        changed, placed = False, set()
+        for s in slots:
+            n = s.get("slot") if isinstance(s, dict) else None
+            if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 4:
+                continue
+            here = [x for x in items if x.get("slot") == n and x.get("printer") == printer]
+            if not s.get("loaded"):
+                for x in here:
+                    x["slot"], x["printer"] = None, ""
+                    out["freed"].append(x["id"])
+                    changed = True
+                continue
+            kind, hexv = _kind(s.get("material")), str(s.get("hex") or "")
+            if not kind:
+                out["unknown"].append(n)
+                continue
+            pick = next((x for x in here if x["id"] not in placed and _kind(x.get("material")) == kind
+                         and (delta_e(x.get("hex"), hexv) or 0.0) <= KEEP_DE), None)
+            if pick is not None:
+                out["kept"].append(pick["id"])
+            else:
+                near = sorted(((bool(x.get("slot")), d, x["id"]) for x in items
+                               if x["id"] not in placed and x not in here and _kind(x.get("material")) == kind
+                               and (d := delta_e(x.get("hex"), hexv)) is not None and d <= MATCH_DE))
+                if near:
+                    pick = next(x for x in items if x["id"] == near[0][2])
+                    pick["slot"], pick["printer"] = n, printer
+                    out["assigned"].append(pick["id"])
+                elif len(items) < MOST:
+                    try:
+                        pick = _checked({"material": str(s.get("material") or ""), "hex": hexv,
+                                         "profile": " ".join(v for v in (s.get("brand"), s.get("name")) if v),
+                                         "notes": say("letta dalla stampante", "read from the printer"),
+                                         "slot": n, "printer": printer}, {})
+                    except Invalid:
+                        out["unknown"].append(n)
+                        continue
+                    pick["id"] = secrets.token_hex(4)
+                    pick["updated"] = {"kind": "printer", "at": int(time.time())}
+                    items.append(pick)
+                    out["created"].append(pick["id"])
+                else:
+                    out["unknown"].append(n)
+                    continue
+                changed = True
+            if not pick.get("hex") and hexv:                     # a colour the user had not written: the printer's
+                pick["hex"], changed = hexv, True
+            placed.add(pick["id"])
+            for x in here:
+                if x is not pick:
+                    x["slot"], x["printer"] = None, ""
+                    out["freed"].append(x["id"])
+                    changed = True
+        if changed:
+            _save(cfg, user, items)
+    return out
+
+
+def use(cfg: sys_config.Config, user: str | None, grams: dict, source: dict) -> dict:
+    """prt_usage: grams taken off spools' `remaining_g` (never below 0), `updated` = the print; {spool id: grams}."""
+    took = {}
+    with _lock:
+        items = _load(cfg, user)
+        for x in items:
+            g = grams.get(x["id"])
+            if isinstance(g, (int, float)) and g > 0:
+                x["remaining_g"] = round(max(0.0, float(x.get("remaining_g") or 0) - g), 1)
+                x["updated"] = {k: source.get(k) for k in ("kind", "name", "at")}
+                took[x["id"]] = round(g, 1)
+        if took:
+            _save(cfg, user, items)
+    return took
 
 
 def counts(cfg: sys_config.Config, users: list) -> dict:

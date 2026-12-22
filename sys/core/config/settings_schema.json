@@ -1685,17 +1685,42 @@
    ]
   },
   {
+   "key": "AURORA_OWNER_GENDER",
+   "type": "enum",
+   "choices": [
+    "unspecified",
+    "male",
+    "female"
+   ],
+   "category": "interface",
+   "recommended": "unspecified",
+   "evidence": "owner",
+   "scope": "user",
+   "en": "How the assistant addresses you: masculine, feminine, or unspecified (neutral forms). Your name is masked on the way to a cloud model, so without this the model guesses.",
+   "it": "Come ti si rivolge l'assistente: al maschile, al femminile o non specificato (forme neutre). Il tuo nome è mascherato verso i modelli cloud: senza questa scelta il modello tira a indovinare.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
    "key": "AURORA_LANG_DEFAULT",
    "type": "enum",
    "choices": [
     "it_IT",
-    "en_US"
+    "en_US",
+    "de_DE",
+    "es_ES",
+    "fr_FR",
+    "ja_JP",
+    "pt_BR",
+    "ru_RU",
+    "zh_CN"
    ],
    "category": "interface",
    "recommended": "it_IT",
    "evidence": "owner",
-   "en": "Default interface language.",
-   "it": "Lingua predefinita dell'interfaccia.",
+   "en": "Default interface language: one of the WebUI's (C1060); Aurora's own server messages are in Italian or English (any other language reads English there).",
+   "it": "Lingua predefinita dell'interfaccia: una di quelle della WebUI (C1060); i messaggi del server di Aurora sono in italiano o in inglese (le altre lingue li leggono in inglese).",
    "services": [
     "aurora-api"
    ]
@@ -4930,6 +4955,60 @@
    ]
   },
   {
+   "key": "AURORA_PRINT_LIBRARY_URL",
+   "type": "str",
+   "category": "projects",
+   "recommended": "",
+   "optional": true,
+   "evidence": "owner",
+   "en": "The https address of a community 3D models site, shown in the printers page's «Community» tab (inside the page, and in a new tab of the user's own browser: the user browses, signs in and downloads there; Aurora never browses or downloads from it). Only its origin is allowed as a frame by the page's security policy. Empty: no tab content.",
+   "it": "L'indirizzo https di un sito di modelli 3D della community, mostrato nella scheda «Community» della pagina delle stampanti (dentro la pagina, e in una scheda nuova del browser dell'utente: l'utente sfoglia, accede e scarica lì; Aurora non lo sfoglia e non scarica da lì). Solo la sua origine è ammessa come riquadro dalla politica di sicurezza della pagina. Vuoto: scheda vuota.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_PRINT_LIBRARY_SIGNIN_URL",
+   "type": "str",
+   "category": "projects",
+   "recommended": "",
+   "optional": true,
+   "evidence": "owner",
+   "en": "The https addresses (space separated) of the other hosts the community models site sends you to inside the «Community» tab — its sign-in page, the storage its downloads come from (C1030): their origins are allowed as a frame too. Used only with AURORA_PRINT_LIBRARY_URL. Empty: only the site itself.",
+   "it": "Gli indirizzi https (separati da spazi) degli altri host a cui il sito dei modelli della community ti manda dentro la scheda «Community» — la pagina di accesso, lo spazio da cui arrivano i download (C1030): anche le loro origini sono ammesse come riquadro. Usato solo con AURORA_PRINT_LIBRARY_URL. Vuoto: solo il sito.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_PRINT_DOWNLOADS_DIR",
+   "type": "str",
+   "category": "projects",
+   "recommended": "",
+   "optional": true,
+   "evidence": "owner",
+   "en": "The Downloads folder of your PC that Aurora Desktop watches for 3D models you downloaded by hand (.stl, .3mf, .obj, .step, or a .zip with them): each new one is moved into your 3D models folder and proposed for printing. An absolute path inside your home on the PC where Aurora runs (for example /home/<you>/Downloads). Empty: not watched.",
+   "it": "La cartella Download del tuo PC che Aurora Desktop osserva per i modelli 3D scaricati a mano (.stl, .3mf, .obj, .step o uno .zip che li contiene): ognuno nuovo viene spostato nella tua cartella dei modelli 3D e proposto per la stampa. Un percorso assoluto dentro la tua home sul PC dove gira Aurora (per esempio /home/<tu>/Scaricati). Vuoto: non osservata.",
+   "services": [
+    "aurora-api"
+   ],
+   "scope": "user"
+  },
+  {
+   "key": "AURORA_PRINT_DOWNLOADS_KEEP",
+   "type": "bool",
+   "category": "projects",
+   "recommended": "false",
+   "optional": true,
+   "evidence": "owner",
+   "en": "When Aurora Desktop takes a 3D model from your Downloads folder, leave the original there too (false: it is moved, removed from Downloads only after the copy is checked).",
+   "it": "Quando Aurora Desktop prende un modello 3D dalla tua cartella Download, lascia lì anche l'originale (false: viene spostato, tolto da Download solo dopo aver verificato la copia).",
+   "services": [
+    "aurora-api"
+   ],
+   "scope": "user"
+  },
+  {
    "key": "AURORA_MASTODON_URL",
    "type": "str",
    "category": "plugins",
@@ -5560,6 +5639,34 @@
    ],
    "min": 1,
    "max": 720
+  },
+  {
+   "key": "AURORA_LLAMA_UPDATE",
+   "type": "bool",
+   "category": "llm",
+   "recommended": "1",
+   "optional": true,
+   "evidence": "owner, 2026-12-21 (N193): «llama.cpp lo teniamo aggiornato con la sicurezza di non rompere niente»",
+   "en": "Once a week the reasoner's engine (llama.cpp) is fetched and built apart; at a quiet moment Aurora sleeps for a few minutes, the new build and the current one are measured the same way, and the new one is switched to only if it starts, answers right and is not slower (else it is kept out, and after a switch that does not answer she goes back by herself). Needs the source checkout and CUDA's compiler (sys_nvidia.sh).",
+   "it": "Una volta a settimana il motore del ragionatore (llama.cpp) viene scaricato e compilato a parte; in un momento tranquillo Aurora dorme qualche minuto, la versione nuova e quella attuale vengono misurate allo stesso modo, e si passa alla nuova solo se parte, risponde giusto e non è più lenta (altrimenti viene scartata; e se dopo il passaggio non risponde, torna da sola alla precedente). Servono i sorgenti e il compilatore CUDA (sys_nvidia.sh).",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
+   "key": "AURORA_LLAMA_UPDATE_TOLERANCE_PCT",
+   "type": "float",
+   "category": "llm",
+   "recommended": "3",
+   "optional": true,
+   "evidence": "M474: within one server the repeats spread 0.5 % (writing) and 1.5 % (reading); M473: one month of llama.cpp brought +7.4 % writing — 3 % is twice the noise and under half a month's gain",
+   "en": "How much slower (percent) the new engine may measure than the current one, on reading or writing, and still be switched to; a trial whose repeats spread more than this decides nothing and is tried again.",
+   "it": "Di quanto (in percento) il motore nuovo può risultare più lento di quello attuale, in lettura o in scrittura, ed essere comunque messo in uso; una prova le cui ripetizioni variano più di così non decide nulla e viene rifatta.",
+   "services": [
+    "aurora-api"
+   ],
+   "min": 1,
+   "max": 20
   },
   {
    "key": "AURORA_UPDATE_REMOTE",

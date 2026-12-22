@@ -11,6 +11,7 @@ The overall level is the worst one; each problem has a sentence that says what i
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import time
@@ -194,7 +195,7 @@ def venv_line(venv: Path, now: float | None = None) -> tuple[str, str, str]:
         ex = ", ".join(first[:3])
         out = ("down", _t(f".venv: {n} file scrivibili dal gruppo o da tutti (es. {ex}): i servizi potrebbero cambiare il "
                           "codice che il proprietario esegue", f".venv: {n} files writable by the group or by all (e.g. {ex}): "
-                          "the services could change the code the owner runs"), f"{sys_venv_modes.FIX} (C876)")
+                          "the services could change the code the owner runs"), f"{sys_venv_modes.hint(os.path.dirname(os.path.abspath(venv)))} (C876, C1064)")
     _venv_seen[str(venv)] = (now, out)
     return out
 

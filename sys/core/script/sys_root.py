@@ -662,11 +662,11 @@ def main(argv: list[str]) -> int:
             sys_root_desk.record_signer(_write, seen, "--new-signer" in args)
         return rc
     if action == "desk":                                # N157: `desk pair` (the verifier's key), `desk phone` (its key)
-        if args[1:2] in DESK_WINDOW:                     # N157: the window, pkexec (C883: all pkexec may ask)
+        if args[1:2] in DESK_WINDOW or args[1:2] == ["apps"]:   # N157: the window (pkexec); N178 apps: sudo only
             import sys_root_desk_trust
             return sys_root_desk_trust.main(args[1:], _write, REPO, LIB)
         if args[1:2] not in (["pair"], ["phone"]):
-            die("desk: pair [--allow DIR] | phone | approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID | rearm | target desktop on|off")
+            die("desk: pair [--allow DIR] | phone | approve OS/PROGRAM/NAME [--replace] | trust ID --per-day N | untrust ID | rearm | target desktop on|off | apps list|add PATH|remove PATH")
         import sys_root_desk
         if args[1] == "phone":
             return sys_root_desk.main("phone", _write, yes, [str(REPO)])

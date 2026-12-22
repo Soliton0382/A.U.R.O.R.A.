@@ -20,8 +20,14 @@ def test_the_reference_sees_the_services_as_systemd_does():
     p = sys_platform.current()
     assert p.name == "linux"
     for unit in ("aurora-api", "aurora-llm"):
+        # C1051: a unit not installed here (a test machine without aurora-llm) is «inactive» to is-active and
+        # «missing» to Aurora: what systemd says of its LoadState decides which one is the truth
+        load = subprocess.run(["systemctl", "show", "-p", "LoadState", "--value", unit],
+                              capture_output=True, text=True).stdout.strip()
         truth = subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True).stdout.strip()
-        if truth in ("active", "inactive", "failed"):
+        if load and load != "loaded":
+            assert p.service_state(unit) == "missing"
+        elif truth in ("active", "inactive", "failed"):
             assert p.service_state(unit) == truth
     assert p.service_state("aurora-no-such-unit") == "missing"
 

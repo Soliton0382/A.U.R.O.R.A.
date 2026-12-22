@@ -103,6 +103,9 @@ def write_never(nets: list[str]) -> None:
 
 
 def main() -> int:
+    if not hasattr(os, "geteuid"):         # C1045: Windows (after a signature there): no root, no firewall helper
+        print("  nothing for root to keep on this system (the root firewall helper is Linux's)")
+        return 0
     if os.geteuid() != 0:
         print("run with sudo")
         return 1

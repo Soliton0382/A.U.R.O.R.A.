@@ -401,8 +401,8 @@ def give_way() -> None:
         _run_lock.acquire()
 
 
-def start_run(question: str, origin: str, job=None) -> dict:
-    """Run `job(question, emit, run_id)` (default: the answer pipeline) in the background, one at a time."""
+def start_run(question: str, origin: str, job=None, lock: bool = True) -> dict:
+    """Run `job(question, emit, run_id)` (default: the answer pipeline) in the background, one at a time (C1026: lock=False, at once)."""
     run = {"id": uuid.uuid4().hex[:12], "question": question, "origin": origin, "started": time.time(),
            "events": [], "done": False, "answer": None, "cond": threading.Condition(),
            "user": sys_context.user() or _admin()}                   # whose run: only they follow it
@@ -425,8 +425,8 @@ def start_run(question: str, origin: str, job=None) -> dict:
     guard = sec_chat.Guard(question, emit) if origin in sec_chat.ORIGINS else None
 
     def work() -> None:
-        sys_busy.teller(cfg, origin in sec_chat.ORIGINS, lambda: _run_lock.locked() and not run["done"], question, emit)
-        with _run_lock:
+        sys_busy.teller(cfg, origin in sec_chat.ORIGINS, lambda: lock and _run_lock.locked() and not run["done"], question, emit)
+        with _run_lock if lock else threading.Lock():     # a fresh lock: nothing to wait for (C1026)
             try:
                 work_fn = job or (lambda q, emit, run_id: pipeline().run(q, emit=emit, run_id=run_id))
                 if guard and sec_chat.intent(question):  # a clear request for harm: no model is asked

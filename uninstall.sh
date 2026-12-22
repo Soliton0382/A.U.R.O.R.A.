@@ -75,7 +75,8 @@ if [ -n "$UNITS" ]; then
   run sudo systemctl daemon-reload
   ok "$(t 'servizi fermati e tolti' 'services stopped and removed')"
 fi
-if [ -f /etc/polkit-1/rules.d/50-aurora.rules ]; then run sudo rm -f /etc/polkit-1/rules.d/50-aurora.rules; ok "polkit"; fi
+# C1055: root's folders (rules.d, credstore.encrypted) are not the owner's to look into — asked with sudo, else never seen
+if sudo test -f /etc/polkit-1/rules.d/50-aurora.rules; then run sudo rm -f /etc/polkit-1/rules.d/50-aurora.rules; ok "polkit"; fi
 # N152: Aurora Desktop (launcher, login unit, menu entry, icon) before root's copy goes, accessibility put back first;
 # the owner's personal library (~/.local/state/aurora-desk) is his and stays
 if [ -e /usr/local/bin/aurora-desk ] && [ -x /usr/local/sbin/aurora-root ]; then
@@ -99,11 +100,23 @@ fi
 if [ -d /var/lib/aurora-restore ]; then run sudo rm -rf /var/lib/aurora-restore; ok "/var/lib/aurora-restore"; fi
 # root's own copy of the code its units ran (sys_root.sync_lib): nothing runs it any more
 if [ -d /usr/local/lib/aurora ]; then run sudo rm -rf /usr/local/lib/aurora; ok "/usr/local/lib/aurora"; fi
+# C1055: its launcher with it — left behind it ran nothing and the next install.sh stopped on it («its root copy is
+# gone»), choice 1's «a reinstall here starts where you were» too; only the launcher sys_root.py writes (it names root's copy)
+if [ -f /usr/local/sbin/aurora-root ] && [ ! -L /usr/local/sbin/aurora-root ] && [ ! -e /usr/local/lib/aurora ] \
+   && grep -qxF 'exec /usr/bin/python3 -I /usr/local/lib/aurora/sys/core/script/sys_root.py "$@"' /usr/local/sbin/aurora-root; then
+  run sudo rm -f /usr/local/sbin/aurora-root; ok "/usr/local/sbin/aurora-root"
+fi
 # the signed plugins' venv root built at every signature (C849)
 if [ -d /usr/local/lib/aurora-venv ]; then run sudo rm -rf /usr/local/lib/aurora-venv; ok "/usr/local/lib/aurora-venv"; fi
-if command -v caddy >/dev/null && [ -d "$HOME/.local/share/caddy/pki" ]; then
-  run caddy untrust; ok "$(t 'certificato locale di Caddy non più fidato' 'Caddy local certificate no longer trusted')"
-fi
+# C1055: the root install.sh trusted is the authority of the Caddy the services' account runs (its home), not the
+# owner's; the services are stopped above, so it is named by its file — `caddy untrust` alone asks the admin API,
+# which is gone (it failed and said ✓). The owner's own (installations before U6) as before, by its file too.
+SVC_HOME=$(getent passwd aurora | cut -d: -f6)
+for CA in ${SVC_HOME:+"$SVC_HOME/.local/share/caddy/pki/authorities/local/root.crt"} "$HOME/.local/share/caddy/pki/authorities/local/root.crt"; do
+  command -v caddy >/dev/null && sudo test -f "$CA" || continue
+  if run sudo caddy untrust --cert "$CA" 2>/dev/null; then ok "$(t 'certificato locale di Caddy non più fidato' 'Caddy local certificate no longer trusted')"
+  else warn "$(t 'certificato di Caddy ancora fidato' 'Caddy certificate still trusted'): sudo caddy untrust --cert $CA"; fi
+done
 
 step "$(t 'Programmi' 'Programs')"
 # formal proofs (N143/N144): sys/runtime/lean goes with sys/runtime below; a folder set elsewhere in AURORA_LEAN_HOME
@@ -126,7 +139,12 @@ esac
 [ -d sys/runtime/lean ] && ok "$(t 'Lean + Mathlib (sys/runtime/lean) va con sys/runtime' 'Lean + Mathlib (sys/runtime/lean) goes with sys/runtime')"
 [ -d sys/runtime/fenicsx ] && ok "$(t 'FEniCSx (sys/runtime/fenicsx) va con sys/runtime' 'FEniCSx (sys/runtime/fenicsx) goes with sys/runtime')"
 # sudo: since U6 the runtime is the services' account's (sys_service_account), not the owner's to delete alone
-for d in .venv sys/runtime; do if [ -e "$d" ]; then run sudo rm -rf "$ROOT/$d"; ok "$d"; fi; done
+# C1055: with choice 2 the .venv stays until the folder goes — the documents' unsealing below runs with its Python
+# (removed here first, it failed with «Failed to find executable» and the sealed files stayed sealed for good)
+for d in .venv sys/runtime; do
+  [ "$CHOICE" = 2 ] && [ "$d" = .venv ] && continue
+  if [ -e "$d" ]; then run sudo rm -rf "$ROOT/$d"; ok "$d"; fi
+done
 if [ -d sys/models ]; then
   SIZE=$(du -sh sys/models 2>/dev/null | cut -f1)
   DROP=n
@@ -145,7 +163,7 @@ if [ "$CHOICE" = 1 ]; then
   echo "  $(t 'Per tornare: bash install.sh in questa cartella — è un aggiornamento: nessuna domanda, le scelte del .env restano.' 'To come back: bash install.sh in this folder — an update: no question asked, the choices in .env stay.')"
 else
   step "$(t 'Dati e chiavi' 'Data and keys')"
-  CRED=$(head -c 512 sys/status/keys/aurora.sealed 2>/dev/null | head -1)   # Aurora's own key, sealed by systemd (N64)
+  CRED=$(sudo head -c 512 sys/status/keys/aurora.sealed 2>/dev/null | head -1)   # Aurora's own key, sealed by systemd (N64)
   # C592 (audit F10): the marker is a file the services' account writes, and what it names is deleted with sudo and
   # handed to systemd — only a sealed credential's own name in root's folder, no «/» or «..» after it, never a link
   case "$CRED" in
@@ -179,7 +197,7 @@ else
   fi
   cd /
   run sudo rm -rf "$ROOT"; ok "$ROOT"
-  if [ -n "$CRED" ] && [ -e "$CRED" ]; then run sudo rm -f "$CRED"; ok "$(t 'chiave di Aurora distrutta' 'Aurora key destroyed')"; fi
+  if [ -n "$CRED" ] && sudo test -e "$CRED"; then run sudo rm -f "$CRED"; ok "$(t 'chiave di Aurora distrutta' 'Aurora key destroyed')"; fi
   # the services' own account (U6): its group, the owner's membership, its ACL on the folders above
   if getent passwd aurora >/dev/null; then
     for p in $(dirname "$ROOT") $(dirname "$(dirname "$ROOT")") "$HOME"; do

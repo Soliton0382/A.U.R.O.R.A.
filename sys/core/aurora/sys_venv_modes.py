@@ -18,6 +18,13 @@ import stat
 from pathlib import Path
 
 FIX = "chmod -R g-w,o-w .venv"
+# C1064: the one command for a pip run on the .venv (install the lock with umask 022, then the modes, then the check)
+SYNC = f"{os.path.join('.venv', 'Scripts' if os.name == 'nt' else 'bin', 'python')} sys/core/script/sys_venv_sync.py"
+
+
+def hint(repo: Path) -> str:
+    """The command shown where the problem is (health page, aurora-root verify): ready to paste, folder included."""
+    return f"cd {repo} && {FIX}   (after a pip install: cd {repo} && {SYNC})"
 WRITABLE = stat.S_IWGRP | stat.S_IWOTH
 
 
@@ -55,4 +62,4 @@ def refusal(repo: Path) -> str:
     """aurora-root verify's line: "" when the .venv is the owner's alone, else what and the command (in Italian, as
     the launcher speaks)."""
     n, first = problems(Path(repo) / ".venv")
-    return f"✗ .venv: {n} file scrivibili dal gruppo o da tutti ({', '.join(first[:3])}): cd {repo} && {FIX}" if n else ""
+    return f"✗ .venv: {n} file scrivibili dal gruppo o da tutti ({', '.join(first[:3])}): {hint(Path(repo))}" if n else ""

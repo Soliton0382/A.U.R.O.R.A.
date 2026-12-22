@@ -36,6 +36,11 @@ def _driver(cfg: sys_config.Config, user: str | None, pid: str) -> tuple[dict, p
     return rec, prt_driver.session(user, rec, ip, str(rec.get("code") or ""))
 
 
+def driver(cfg: sys_config.Config, user: str | None, pid: str) -> prt_driver.Driver:
+    """The driver of the user's own printer, by the same checks as every call (N180 D4: prt_camera, prt_timelapse)."""
+    return _driver(cfg, user, pid)[1]
+
+
 def check(cfg: sys_config.Config, user: str | None, pid: str, timeout: float = 3.0) -> dict:
     """«Raggiungibile da questo server?» — UDP discovery, else an MQTT connect, within `timeout`; kept with it."""
     rec, drv = _driver(cfg, user, pid)
@@ -50,7 +55,47 @@ def check(cfg: sys_config.Config, user: str | None, pid: str, timeout: float = 3
 
 
 def status(cfg: sys_config.Config, user: str | None, pid: str) -> dict:
-    return _driver(cfg, user, pid)[1].status()
+    drv = _driver(cfg, user, pid)[1]
+    st = drv.status()
+    _sync(cfg, user, pid, st.get("slots"))
+    from . import prt_usage                                  # owner, 20 Dec: the grams of the prints that ended
+    prt_usage.seen(cfg, user, pid, st, drv)
+    return st
+
+
+_synced: dict[tuple, str] = {}          # (user, printer) → the slots last put into the spools: a read that changed none
+
+
+def _sync(cfg: sys_config.Config, user: str | None, pid: str, slots, force: bool = False) -> dict | None:
+    """The slots read into the user's spools (prt_spools.sync, owner 20 Dec); never fails the state that read them.
+    The same slots again are not synced again (a spool the user changed by hand stays until the printer changes)."""
+    if not isinstance(slots, list):
+        return None
+    key, seen = (user or "", pid), json.dumps(slots, sort_keys=True)
+    if not force and _synced.get(key) == seen:
+        return None
+    from . import prt_spools
+    try:
+        out = prt_spools.sync(cfg, user, pid, slots)
+    except Exception as e:                                   # noqa: BLE001 — the state is answered anyway
+        log.info("printer %s: spools not synced (%s)", pid, type(e).__name__)
+        return None
+    _synced[key] = seen
+    if any(out[k] for k in ("assigned", "created", "freed")):
+        log.info("printer %s: spools from the unit: %s", pid, {k: len(v) for k, v in out.items() if v})
+    return out
+
+
+def read_slots(cfg: sys_config.Config, user: str | None, pid: str) -> dict:
+    """«🔄 Leggi dalla stampante»: the unit's slots asked now (a read) and put into the user's spools; the printer's
+    history accounted too (prt_usage: the prints not yet taken off the spools), unless it is printing."""
+    from . import prt_usage
+    drv = _driver(cfg, user, pid)[1]
+    slots = drv.slots(fresh=True)
+    out = {"slots": slots, "spools": _sync(cfg, user, pid, slots, force=True), "usage": None}
+    if drv.status().get("state") not in prt_usage.PRINTING:
+        out["usage"] = prt_usage.account(cfg, user, pid, drv.history())
+    return out
 
 
 def files(cfg: sys_config.Config, user: str | None, pid: str) -> list[dict]:
@@ -61,8 +106,15 @@ def command(cfg: sys_config.Config, user: str | None, pid: str, what: str) -> di
     if what not in ("pause", "resume", "stop"):
         raise ValueError("pause, resume or stop")
     out = getattr(_driver(cfg, user, pid)[1], what)()
-    log.info("audit: printer %s %s", pid, what)
+    log.info("audit: printer %s %s%s", pid, what, " (sent, answer pending)" if out.get("pending") else "")  # C1067
     return out
+
+
+def light(cfg: sys_config.Config, user: str | None, pid: str, on: bool) -> dict:
+    """The printer's light on or off (owner, 20 Dec): at once, no approval — nothing moves, nothing heats."""
+    out = _driver(cfg, user, pid)[1].light(bool(on))
+    log.info("audit: printer %s light %s", pid, "on" if on else "off")
+    return {"on": bool(out.get("on"))}
 
 
 def _slots(raw) -> list[dict]:
@@ -111,7 +163,8 @@ def request_start(cfg: sys_config.Config, user: str | None, pid: str, body: dict
         raise ValueError("file: the name of a file already on the printer")
     slots = _slots((body or {}).get("slot_map"))
     o = (body or {}).get("options") or {}
-    opts = {"timelapse": bool(o.get("timelapse", False)), "level": bool(o.get("level", True)),
+    opts = {"timelapse": bool(o.get("timelapse", False)), "level": bool(o.get("level", False)),   # off unless asked (owner, 20 Dec)
+           
             "plate": "B" if o.get("plate") == "B" else "A"}
     summary = (body or {}).get("summary")                   # phase B: the job's parts, spools, time and grams
     summary = summary if isinstance(summary, dict) and len(json.dumps(summary)) <= 20000 else None
@@ -141,4 +194,9 @@ def approved_start(cfg: sys_config.Config, user: str | None, action: dict) -> di
     except (PrinterError, prt_net.Refused, ValueError) as e:
         return {"ok": False, "error": str(e)}
     log.info("audit: printer %s started (approved)", pid)
+    try:                                                     # C1027: Aurora's own frames of it, from the start
+        from . import prt_tlcap
+        prt_tlcap.begin(cfg, user, pid, str(action.get("file") or ""))
+    except Exception:
+        log.exception("printer %s: capture not begun", pid)
     return {"ok": True, **out}

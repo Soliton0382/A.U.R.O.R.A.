@@ -74,7 +74,9 @@ async def answer(request: Request) -> dict:
     n, rho = (body or {}).get("number"), (body or {}).get("rho")
     if not isinstance(n, int) or isinstance(n, bool) or not isinstance(rho, str) or not 0 < len(rho) <= 512:
         raise HTTPException(status_code=422, detail="number (integer) and rho (hex)")
-    out = await asyncio.to_thread(_ask, {"op": "answer", "number": n, "rho": rho})
+    plan, decline = (body or {}).get("plan") is True, (body or {}).get("decline") is True
+    op = ("plan_decline" if decline else "plan_answer") if plan else "answer"      # N178: the phone says which R it was
+    out = await asyncio.to_thread(_ask, {"op": op, "number": n, "rho": rho})
     log.info("audit: desk: approval %d → %s", n, out.get("status"))
     if out.get("status") == "not_delivered":            # approved, but nobody on the PC to do it: said, not hidden
         note("desk", "desk.done", {"text": sys_lang.say("🖥️ Approvata, ma l'esecutore sul PC non è collegato: non è successo niente.",
@@ -107,3 +109,39 @@ async def request_run(request: Request) -> dict:
         log.info("audit: desk: %s asked, approval %d sent to the phone", body["id"][:80], out["number"])
         return {"status": "approve", "number": out["number"]}
     return {k: out[k] for k in ("status", "why", "sha256") if k in out}
+
+
+# ---- N178: free plans (a session on an app, its table, a plan for the phone) ------------------------------------------
+@router.post("/v1/aurora/desk/plan/open", dependencies=[Depends(admin_only)])
+async def plan_open(request: Request) -> dict:
+    """{"exe", "pointer"?, "target"?}: root opens a session on an app it allows; the runner reads it and sends root the
+    table (then GET /desk/plan/{session})."""
+    body = await request.json()
+    if not isinstance(body, dict) or not isinstance(body.get("exe"), str):
+        raise HTTPException(status_code=422, detail="exe (text), pointer (bool), target (virtual|desktop)")
+    msg = {"op": "plan_open", "exe": body["exe"], "pointer": body.get("pointer", False) is True,
+           "target": body.get("target", "virtual") if body.get("target") in ("virtual", "desktop") else "virtual"}
+    out = await asyncio.to_thread(_ask, msg)
+    log.info("audit: desk: plan session on %s (%s, mouse %s) → %s", msg["exe"][:80], msg["target"], msg["pointer"],
+             out.get("status"))
+    return out
+
+
+@router.get("/v1/aurora/desk/plan/{session}", dependencies=[Depends(admin_only)])
+async def plan_table(session: int) -> dict:
+    """The session's table (id and numbered lines), the last plan's outcome and the table it left."""
+    return await asyncio.to_thread(_ask, {"op": "plan_table", "session": session})
+
+
+@router.post("/v1/aurora/desk/plan/request", dependencies=[Depends(admin_only)])
+async def plan_request(request: Request) -> dict:
+    """{"table_id", "plan"}: root classifies the plan with its own code; when allowed, R goes to the owner's phone."""
+    body = await request.json()
+    if not isinstance(body, dict) or not isinstance(body.get("table_id"), str) or not isinstance(body.get("plan"), str):
+        raise HTTPException(status_code=422, detail="table_id (text) and plan (text)")
+    out = await asyncio.to_thread(_ask, {"op": "plan_request", "table_id": body["table_id"], "plan": body["plan"]})
+    if out.get("status") == "approve":
+        await asyncio.to_thread(sys_line.post, desk_post.approve_event(out), cfg)
+        log.info("audit: desk: plan %d sent to the phone", out["number"])
+        return {"status": "approve", "number": out["number"]}
+    return {k: out[k] for k in ("status", "why") if k in out}

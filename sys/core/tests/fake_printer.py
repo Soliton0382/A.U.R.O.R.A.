@@ -7,7 +7,8 @@ the facts verified in the family's own SDK (🟢), and where only a document or 
   - an MQTT 3.1.1 broker (aurora.prt_mqtt's codec, the broker's side): user «elegoo» and the access code (the published
     default when token_status is 0), else CONNACK 5; registration with at most `max_clients` («too many clients»
     beyond); PING → PONG, a client silent for `ping_timeout` dropped; the methods 1001, 1002, 1020–1023, 1042, 1044,
-    1047 with plausible state; 6000 deltas with a growing `sequence` (an option skips some);
+    1047, 1036 (the history with its timelapses), 1051, 2005 (the multi-material unit, when `canvas` is set) with
+    plausible state; 6000 deltas with a growing `sequence` (an option skips some);
   - HTTP `PUT /upload` checking the token, the offsets and the MD5, `GET /download`, `/system/info` 404 (phase B);
   - MJPEG on another port, two frames, only after 1042 {"enable": 1}.
 Every port is chosen by the system (bind 127.0.0.1:0) and read back from `ports`; nothing binds elsewhere.
@@ -31,10 +32,10 @@ USER, DEFAULT = "elegoo", "123456"
 class FakePrinter:
     def __init__(self, code: str = "4242", serial: str = "FAKE0000000001", token_status=1, lan_status=1,
                  max_clients: int = 4, ping_timeout: float = 65.0, resume_delay: float = 0.5, tick: float = 0.1,
-                 skip_every: int = 0, files: dict | None = None, discovery: bool = True):
+                 skip_every: int = 0, stop_delay: float = 0.0, files: dict | None = None, discovery: bool = True):
         self.code, self.serial, self.token_status, self.lan_status = code, serial, token_status, lan_status
         self.max_clients, self.ping_timeout, self.resume_delay, self.tick = max_clients, ping_timeout, resume_delay, tick
-        self.skip_every, self.discovery = skip_every, discovery
+        self.skip_every, self.discovery, self.stop_delay = skip_every, discovery, stop_delay
         self.files = dict(files or {"benchy.gcode": {"size": 1234567, "layer": 251, "print_time": 5137}})
         self.stored: dict[str, bytes] = {}
         self.ports: dict[str, int] = {}
@@ -45,6 +46,8 @@ class FakePrinter:
         self.methods: list[int] = []
         self.camera_on = False
         self.busy_upload = False
+        self.history: list[dict] = []                  # 1036's history_task_list (N180 D4)
+        self.canvas: dict | None = None                # 2005's canvas_info; None: no unit (1001, 🟡 a guess)
         self.seq = 0
         self.state = {"machine_status": {"status": 1, "sub_status": 0, "exception_status": [], "progress": 0},
                       "print_status": {"filename": "", "print_duration": 0, "total_duration": 0,
@@ -220,6 +223,14 @@ class FakePrinter:
         method, rid, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
         with self.lock:
             self.methods.append(method)
+        if method == 1022 and self.stop_delay and self.state["machine_status"]["status"] == 2:   # C1067: answers late
+            def late_stop():
+                with self.lock:
+                    self._set(machine_status={"status": 1, "sub_status": 2504, "progress": 0},
+                              extruder={"target": 0}, heater_bed={"target": 0})
+                self._publish(reply, {"id": rid, "method": method, "result": {"error_code": 0}})
+            threading.Timer(self.stop_delay, late_stop).start()
+            return
         if method == 1023 and self.state["machine_status"]["sub_status"] in (2501, 2502):
             def later():
                 with self.lock:
@@ -274,8 +285,23 @@ class FakePrinter:
                     self._set(machine_status={"status": 1, "sub_status": 2504, "progress": 0},
                               extruder={"target": 0}, heater_bed={"target": 0})
                 return {"error_code": 0}
+            if method == 1036:
+                return {"error_code": 0, "history_task_list": json.loads(json.dumps(self.history)),
+                        "total": len(self.history)}
+            if method == 1051:
+                for h in self.history:                   # the video made at once (the real one: ~30 s, state 12)
+                    if isinstance(h, dict) and h.get("time_lapse_video_url") == p.get("url"):
+                        name = "video/" + p["url"].removeprefix("picture/") + ".mp4"
+                        h.update(time_lapse_video_status=2, time_lapse_video_url=name)
+                        self.stored[name] = b"\x00\x00\x00\x18ftypmp42rendered"
+                return {"error_code": 0}
+            if method == 2005 and self.canvas is not None:
+                return {"error_code": 0, "canvas_info": json.loads(json.dumps(self.canvas))}
             if method == 1042:
                 self.camera_on = bool(p.get("enable"))
+                return {"error_code": 0}
+            if method == 1029:                               # the light: {"power": 0/1}, the state's led.status
+                self._set(led={"status": 1 if p.get("power") else 0})
                 return {"error_code": 0}
             if method == 1047:
                 if not isinstance(p.get("file_path"), list):
