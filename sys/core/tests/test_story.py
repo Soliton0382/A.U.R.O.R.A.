@@ -58,19 +58,38 @@ def test_a_scene_is_a_clip_of_its_words(tmp_path):
     assert "video,1080,1920" in probe and "audio" in probe
 
 
-def test_the_music_follows_the_mood_and_is_credited(cfg, monkeypatch, tmp_path):
+def test_the_music_is_aurora_s_own_follows_the_mood_and_is_credited(cfg, monkeypatch, tmp_path):
     monkeypatch.setattr(kno_story, "music_dir", lambda c: tmp_path)
-    assert kno_story.pick_music(cfg, "calm") is None                         # nothing downloaded: a video without music
-    tracks = kno_story.catalog()["tracks"]
-    assert all(t["license"].lower().startswith(("cc0", "public domain")) for t in tracks)
-    wonder = next(t for t in tracks if t["mood"] == "wonder")
-    (tmp_path / kno_story.track_name(wonder)).write_bytes(b"ogg")
-    assert kno_story.pick_music(cfg, "wonder")[1] == wonder
-    assert kno_story.pick_music(cfg, "calm")[1] == wonder                    # another mood rather than silence
+    assert kno_story.pick_music(cfg, "calm") is None                         # nothing made yet: a video without music
+    assert "tracks" not in kno_story.catalog()                               # no downloaded recordings any more (24 Dec)
+    (tmp_path / "wonder-a1b2c3d4e5.ogg").write_bytes(b"ogg")                 # an old downloaded recording: never taken
+    (tmp_path / "wonder-1.mp3").write_bytes(b"mp3")                          # no .song.json: not proven hers, not taken
+    assert kno_story.pick_music(cfg, "wonder") is None
+    (tmp_path / "wonder-1.song.json").write_text("{}")
+    (tmp_path / "ghost-1.mp3").write_bytes(b"mp3")                           # a mood that does not exist: not taken
+    (tmp_path / "ghost-1.song.json").write_text("{}")
+    path, wonder = kno_story.pick_music(cfg, "wonder")
+    assert path.name == "wonder-1.mp3" and wonder["mood"] == "wonder" and "Aurora" in wonder["credit"]
+    assert kno_story.pick_music(cfg, "calm")[0].name == "wonder-1.mp3"       # another mood rather than silence
+    (tmp_path / "calm-1.mp3").write_bytes(b"mp3")
+    (tmp_path / "calm-1.song.json").write_text("{}")
+    assert {kno_story.pick_music(cfg, "calm")[0].name for _ in range(20)} == {"calm-1.mp3"}
     assert kno_story.mood(llm("Mood: Mystery."), "Paradosso di Zenone", "x") == "mystery"
     assert kno_story.mood(llm("boh"), "t", "x") == "calm"
     post = kno_story._post("Laser", [{"say": "Ciao."}], [{"title": "Laser"}], cfg, wonder)
-    assert "Musica: " + wonder["credit"] in post and "Wikimedia Commons" in post
+    assert "Musica: " + wonder["credit"] in post and "Wikimedia Commons" not in post
+
+
+def test_the_music_script_has_a_caption_for_every_mood():
+    import importlib.util
+    from pathlib import Path
+    f = Path(kno_story.__file__).resolve().parents[1] / "script" / "story_music_make.py"
+    spec = importlib.util.spec_from_file_location("story_music_make", f)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert set(m.CAPTIONS) == set(kno_story.catalog()["moods"])
+    s = m.song("calm", 1)
+    assert s["lyrics"] == "[instrumental]" and all("no vocals" in c for c in m.CAPTIONS.values())
 
 
 def test_the_videos_made_are_listed_newest_first(cfg, tmp_path):

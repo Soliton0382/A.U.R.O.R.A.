@@ -165,3 +165,17 @@ def test_the_bar_s_weight_and_its_reach():
     assert rows(**base, **{**bar, "cw_bar_from_m": 0.053}, mount_drive="worm")["cw_arm"]["why"] == "cw_short"
     ok = rows(**base, **{**bar, "cw_bar_from_m": 0.07, "cw_bar_len_m": 0.225}, cw_arm_m=0.251)["cw_arm"]   # measured: 1 mm off
     assert ok["why"] == "cw_ok" and ok["status"] == "ok"
+
+
+def test_the_mount_s_settle_after_a_slew():
+    """N.I.N.A.'s settle after a slew (the three-point polar alignment waits on it): a strain-wave head wants ≥ 5 s."""
+    def scope(settle, drive):
+        p = profile()
+        if settle is not None:
+            p["nina"][0]["TelescopeSettings"] = {"FocalLength": "1000", "SettleTime": settle}
+        return {r["key"]: r for r in V.advise(p, V.facts_of({"mount_drive": drive}))}.get("scope_settle")
+    assert scope("2", "strain_wave")["status"] == "warn" and scope("2", "strain_wave")["advised"] == "5–15"
+    assert scope("8", "strain_wave")["status"] == "ok"
+    assert scope("4", "worm")["status"] == "ok" and scope("2", "worm")["status"] == "warn"
+    assert scope(None, "strain_wave") is None                                              # not in the profile: no row
+    assert V.LIVE_FROM["scope_settle"] == "nina"

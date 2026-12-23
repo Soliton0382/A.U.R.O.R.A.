@@ -2,6 +2,13 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.100 — 2026-12-24
+
+2 publications since v0.3.98.
+
+- 2026-12-24 Videos: Aurora's own instrumental music instead of public-domain recordings (C1072); astro advice: the mount's settle after a slew; printers: the 3MF author's settings offered when slicing (C1070); pypdf 7.2.0 (C1069), CVE waits handled automatically (C1066)
+- 2026-12-22 Printers: shared folders writable for the group under any umask (C1071, the v0.3.98 install), the 3MF author's settings offered in Prepara e stampa (C1070), the last print's fixes reused
+
 ## v0.3.99 — 2026-12-23
 
 1 publications since v0.3.98.

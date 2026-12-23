@@ -222,7 +222,7 @@ PROFILE_KEYS = {"GuiderSettings": ("DitherPixels", "SettlePixels", "SettleTime",
                                          "UseSideOfPier"),
                 "FocuserSettings": ("AutoFocusStepSize", "BacklashIn", "BacklashOut"),
                 "CameraSettings": ("Gain", "Offset", "Temperature", "PixelSize"),
-                "TelescopeSettings": ("FocalLength", "FocalRatio")}
+                "TelescopeSettings": ("FocalLength", "FocalRatio", "SettleTime")}
 
 
 def profile(host: str, port: int = PORT, timeout: float = 3.0) -> dict | None:

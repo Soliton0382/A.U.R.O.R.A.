@@ -4450,5 +4450,8 @@
  "lib.supports": "66312e5e57ebd0b4",
  "lib.supports_off": "140bedbf9c3f6d56",
  "lib.supports_plate": "685bf0cf813fcaa8",
- "lib.supports_everywhere": "11c209b437262b61"
+ "lib.supports_everywhere": "11c209b437262b61",
+ "aa.k.scope_settle": "83c9633c8a9fae25",
+ "aa.where.nina_scope": "7bf6bc05dcbec1b0",
+ "aa.w.scope_settle": "670d5711be8edf4e"
 }

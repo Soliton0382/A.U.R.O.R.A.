@@ -228,6 +228,12 @@ def advise(profile: dict | None, facts: dict, nights: list[dict] | None = None, 
         if now is not None:
             rows.append(_row(key, "dither", "nina_guider", now, f"{lo:g}–{hi:g}", "px" if key == "settle_px" else "s",
                              _range(now, lo, hi), key, arcsec=_r(now * gscale, 1) if key == "settle_px" and gscale else None))
+    # the mount's own settle after a slew, which the three-point polar alignment and the centring wait on: a light
+    # strain-wave head under a heavy payload rings longer than a geared one (owner, 23 Dec: 2 s, alignments that jump)
+    now = _f(n0.get("TelescopeSettings", {}).get("SettleTime"))
+    if now is not None:
+        lo = 5 if facts["mount_drive"] == "strain_wave" else 3
+        rows.append(_row("scope_settle", "dither", "nina_scope", now, f"{lo:g}–15", "s", _range(now, lo, 15), "scope_settle"))
     # ---- meridian ----------------------------------------------------------------------------------------------------
     after, mx = _f(flip.get("MinutesAfterMeridian")), _f(flip.get("MaxMinutesAfterMeridian"))
     stopped = [f for n in nights or [] for f in n.get("findings", []) if f["code"] == "runaway_meridian"]
@@ -313,7 +319,7 @@ FACT_ROWS = {"mount_limit": "mount_limit_min"}
 
 # the rows whose value is read live, and from which program
 LIVE_FROM = {"guide_exposure": "phd2", "min_move_ra": "phd2", "min_move_dec": "phd2", "dither": "nina", "settle_px": "nina",
-             "settle_time": "nina", "settle_timeout": "nina", "flip_after": "nina", "mount_limit": "nina", "gain_offset": "nina",
+             "settle_time": "nina", "settle_timeout": "nina", "scope_settle": "nina", "flip_after": "nina", "mount_limit": "nina", "gain_offset": "nina",
              "cooling": "nina", "af_step": "nina"}
 
 

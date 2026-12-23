@@ -9,8 +9,8 @@ seen little"; the budget: zero). Everything runs on this machine:
  4 the pictures  SDXL-Lightning, portrait, all in one GPU swap (mdl_image.paint_many)
  5 the voice     Piper (mdl_tts), one clip per scene
  6 the montage   ffmpeg: a slow zoom on each picture for its words, Aurora's face to open and close, subtitles, the
-                 visible label and the AI metadata (EU AI Act art. 50); under the voice, low, a piece of classical music
-                 chosen by the topic's mood (config/story_music.json: only free recordings, credited in the post);
+                 visible label and the AI metadata (EU AI Act art. 50); under the voice, low, an instrumental Aurora made
+                 herself with her music model, chosen by the topic's mood (script/story_music_make.py, credited);
                  N184 step 2 (AURORA_STORY_ANIMATE): each scene animated from what its source states, else her
                  picture with a Ken Burns move (kno_story_anim), its badge on screen, an end card with the references;
                  step 3 (AURORA_STORY_3D): the same validated plan rendered as a 3D scene by Blender (kno_story_3d),
@@ -21,7 +21,6 @@ stays the owner's (kno_social).
 """
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import random
@@ -50,7 +49,8 @@ SYS_SCENES = ("You turn the ANSWER below into the script of a short vertical vid
               "cinematic digital painting, soft volumetric light), vertical composition; no text, no letters, no "
               "logos, no real people. Output only the JSON.")
 MUSIC_VOLUME = 0.13                           # under the voice: heard, never covering a word
-CATALOG = Path(__file__).resolve().parents[1] / "config" / "story_music.json"
+CATALOG = Path(__file__).resolve().parents[1] / "config" / "story_music.json"   # the moods
+OWN_CREDIT = "brano strumentale generato da Aurora (modello musicale ACE-Step 1.5)"
 SYS_MOOD = ("Choose the background music's mood for a short video on the TOPIC below. Moods: {moods}. Reply with one "
             "word: the mood.")
 SYS_CHECK = ("For each numbered SENTENCE, decide whether the ANSWER states it (the same fact in other words is fine). "
@@ -120,8 +120,9 @@ def music_dir(cfg: sys_config.Config) -> Path:
     return sys_users_layout.place(cfg, "music", None) / "story"         # the admin's: one set for every user
 
 
-def track_name(t: dict) -> str:
-    return f"{t['mood']}-{hashlib.sha256(t['file'].encode()).hexdigest()[:10]}.ogg"
+def track_mood(p: Path) -> str:
+    """The mood an own track was made for: its name begins with it (<mood>-<n>.mp3)."""
+    return p.name.split("-", 1)[0]
 
 
 def mood(llm, topic: str, answer: str) -> str:
@@ -132,11 +133,18 @@ def mood(llm, topic: str, answer: str) -> str:
 
 
 def pick_music(cfg: sys_config.Config, wanted: str) -> tuple[Path, dict] | None:
-    """A downloaded track of that mood (any other mood when none), or None: the video goes without music."""
-    have = [(music_dir(cfg) / track_name(t), t) for t in catalog()["tracks"]]
-    have = [(p, t) for p, t in have if p.is_file()]
-    same = [x for x in have if x[1]["mood"] == wanted]
-    return random.choice(same or have) if have else None
+    """One of Aurora's own instrumentals of that mood (any other mood when none), or None: the video goes without music.
+
+    Her own only (owner, 24 Dec: «usiamo musica generata da lei così evitiamo rogne»): a public-domain recording of a
+    much-recorded classic was muted in 227 regions by the labels' claims on their own recordings of the same piece. Own =
+    an MP3 named <mood>-… with the music model's <name>.song.json beside it (script/story_music_make.py)."""
+    moods = catalog()["moods"]
+    have = [p for p in sorted(music_dir(cfg).glob("*.mp3"))
+            if p.with_suffix(".song.json").is_file() and track_mood(p) in moods]
+    if not have:
+        return None
+    p = random.choice([x for x in have if track_mood(x) == wanted] or have)
+    return p, {"mood": track_mood(p), "file": p.name, "credit": OWN_CREDIT, "license": "Aurora"}
 
 
 def _seconds(wav: bytes) -> float:
@@ -228,7 +236,7 @@ def _post(topic: str, items: list[dict], sources: list[dict], cfg: sys_config.Co
     names = list(dict.fromkeys((s.get("title") or s.get("source") or "").strip() for s in sources))
     body = f"{topic}\n\n{items[0]['say']}" + ("\n\nFonti:\n" + "\n".join(f"• {n}" for n in names if n) if names else "")
     if music:
-        body += f"\n\nMusica: {music['credit']} ({music['license']}, Wikimedia Commons)"
+        body += f"\n\nMusica: {music['credit']}"
     return sys_disclosure.mark_text(body, "it", cfg)
 
 
