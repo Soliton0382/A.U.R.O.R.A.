@@ -15,7 +15,7 @@ import io
 import re
 from pathlib import Path
 
-from . import prj_policy, sys_config, sys_users_layout as L
+from . import prj_policy, prj_safeio, sys_config, sys_users_layout as L
 
 MAX_IN = 4 * 2 ** 20
 CODE = {".py", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".c", ".h", ".cpp", ".hpp", ".cc", ".rs", ".go", ".java", ".kt",
@@ -37,7 +37,7 @@ def _root(cfg: sys_config.Config, project: str) -> Path:
     if not prj_policy.NAME.fullmatch(project or ""):
         raise ValueError("bad name")
     p = cfg.path("AURORA_PROJECTS_DIR") / project
-    if not p.is_dir():
+    if not p.is_dir() or p.is_symlink():          # C1079: a project is a real folder, never a link
         raise ValueError("no such project")
     return p
 
@@ -57,6 +57,8 @@ def main_file(root: Path) -> Path | None:
         except OSError:
             continue
         for x in items:
+            if x.is_symlink():                                   # C1081: a link is never entered nor drawn
+                continue
             if x.is_dir() and x.name not in SKIP and not x.name.startswith("."):
                 stack.append(x)
             elif x.is_file() and x.suffix.lower() in CODE and not x.name.startswith("test"):
@@ -136,7 +138,8 @@ def kind(cfg: sys_config.Config, project: str) -> str:
 
 def _model(root: Path) -> Path | None:
     """The CAD model drawn last (its parts.json the newest) that has at least one part's STL."""
-    found = [d for d in (root / "cad").glob("*") if (d / "parts.json").is_file() and (d / "part_0.stl").is_file()] \
+    found = [d for d in (root / "cad").glob("*") if prj_safeio.plain(root, d / "parts.json")
+             and prj_safeio.plain(root, d / "part_0.stl")] \
         if (root / "cad").is_dir() else []
     return max(found, key=lambda d: (d / "parts.json").stat().st_mtime) if found else None
 
@@ -158,7 +161,7 @@ def _made(cfg: sys_config.Config, project: str, name: str, key: str, make) -> by
 def _repo_cover(root: Path) -> Path | None:
     for d in (root, root / "docs"):
         for ext in ("png", "jpg", "jpeg", "webp"):
-            if (d / f"cover.{ext}").is_file():
+            if prj_safeio.plain(root, d / f"cover.{ext}"):          # C1081: never through a link
                 return d / f"cover.{ext}"
     return None
 

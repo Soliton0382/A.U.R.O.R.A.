@@ -61,6 +61,8 @@ def switch(cfg: sys_config.Config, to: str, user: str | None, admin: str | None,
         return {"removed": []}
     gone = others(base, admin)
     if not gone:
+        from .sys_family import FamilyDevices          # C1126: no family device outlives multi-user
+        FamilyDevices(base).clear()
         return {"removed": []}
     plan = [{"user": n, "items": L.purge_plan(base, n)} for n in gone]
     if not confirm:
@@ -68,4 +70,6 @@ def switch(cfg: sys_config.Config, to: str, user: str | None, admin: str | None,
                         f"{', '.join(gone)}. Confirm to go on", plan)
     for n in gone:
         L.purge(base, n, admin)
+    from .sys_family import FamilyDevices              # C1126: nor when the others are purged
+    FamilyDevices(base).clear()
     return {"removed": gone}

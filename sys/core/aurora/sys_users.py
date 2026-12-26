@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import sqlite3
@@ -26,7 +27,7 @@ from urllib.parse import quote
 
 from . import sys_config
 
-SCHEMA = 1
+SCHEMA = 4                                  # 2: birth and band_floor (N197 F1); 3: a minor's PIN (F2); 4: levels (F3)
 DDL = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (
@@ -37,10 +38,18 @@ CREATE TABLE IF NOT EXISTS users (
     totp TEXT NOT NULL DEFAULT '',          -- base32 secret, '' when not enrolled
     totp_on INTEGER NOT NULL DEFAULT 0,     -- 1 after the first correct code
     totp_last INTEGER NOT NULL DEFAULT 0,   -- last accepted time step: a code is never accepted twice
-    created TEXT NOT NULL
+    created TEXT NOT NULL,
+    birth TEXT NOT NULL DEFAULT '',         -- YYYY-MM-DD the admin enters, '' unknown (the adult band: sys_age)
+    band_floor TEXT NOT NULL DEFAULT '',    -- the younger band the admin keeps a minor in, '' none
+    pin TEXT NOT NULL DEFAULT '',           -- scrypt of a kid's or pre-teen's PIN (family devices only), '' none
+    age_levels TEXT NOT NULL DEFAULT ''     -- JSON {kind: 0|1|2}: who approves a minor's actions (sys_age, F3)
 );
 """
 ROLES = ("admin", "user")
+AGE_COLUMNS = (("birth", "TEXT NOT NULL DEFAULT ''"), ("band_floor", "TEXT NOT NULL DEFAULT ''"),   # schema 1 -> 2
+               ("pin", "TEXT NOT NULL DEFAULT ''"),                                                 # 2 -> 3
+               ("age_levels", "TEXT NOT NULL DEFAULT ''"))                                          # 3 -> 4
+PIN_BANDS = ("kids", "preteen")             # who may log in with a PIN on a family device (AGE_PROFILES F2)
 STEP, DIGITS, WINDOW = 30, 6, 1             # RFC 6238 defaults; one step of clock drift either way
 SCRYPT = (2 ** 14, 8, 1)
 
@@ -127,6 +136,29 @@ def _private(path: Path) -> None:
             os.close(fd)
 
 
+def _migrate(con: sqlite3.Connection) -> None:
+    """An older store brought to SCHEMA in place: the columns it lacks added with their default (every user known so far
+    stays in the adult band until the admin enters a birth date), then the version written."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+    for col, decl in AGE_COLUMNS:
+        if col not in have:
+            try:
+                con.execute(f"ALTER TABLE users ADD COLUMN {col} {decl}")
+            except sqlite3.OperationalError as e:        # C1128: another process added it a moment before
+                if "duplicate column" not in str(e):
+                    raise
+    con.execute("UPDATE meta SET value=? WHERE key='schema'", (str(SCHEMA),))
+
+
+def _levels(raw: str) -> dict:
+    """The stored levels; '' or a broken value = none (the band's defaults hold)."""
+    try:
+        v = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
 class Users:
     def __init__(self, cfg: sys_config.Config | None = None, path: Path | None = None):
         self.cfg = cfg or sys_config.get()
@@ -145,6 +177,8 @@ class Users:
                 con.execute("INSERT INTO meta VALUES ('schema', ?)", (str(SCHEMA),))
             elif int(v[0]) > SCHEMA:
                 raise RuntimeError(f"users.db schema {v[0]} is newer than this code ({SCHEMA})")
+            elif int(v[0]) < SCHEMA:
+                _migrate(con)
             yield con
             con.commit()
         finally:
@@ -153,7 +187,64 @@ class Users:
     @staticmethod
     def public(row) -> dict:
         return {"id": row["id"], "name": row["name"], "role": row["role"], "totp_on": bool(row["totp_on"]),
-                "has_password": bool(row["password"]), "created": row["created"]}
+                "has_password": bool(row["password"]), "created": row["created"],
+                "birth": row["birth"], "band_floor": row["band_floor"], "has_pin": bool(row["pin"]),
+                "age_levels": _levels(row["age_levels"])}
+
+    def set_pin(self, uid: str, pin: str) -> None:
+        """The admin sets (or, with '', removes) a kid's or pre-teen's PIN: 4-6 digits, kept as scrypt."""
+        from . import sys_age
+        pin = (pin or "").strip()
+        if pin and not (pin.isdigit() and pin.isascii() and 4 <= len(pin) <= 6):
+            raise ValueError("pin: 4 to 6 digits")
+        with self._db() as con:
+            r = con.execute("SELECT role, birth, band_floor FROM users WHERE id=?", (uid,)).fetchone()
+            if r is None:
+                raise ValueError("no such user")
+            if pin and (r["role"] == "admin" or sys_age.band(r["birth"], r["band_floor"]) not in PIN_BANDS):
+                raise ValueError("a PIN only for a kid or a pre-teen (enter the birth date first)")
+            con.execute("UPDATE users SET pin=? WHERE id=?", (hash_password(pin) if pin else "", uid))
+
+    def check_pin(self, name: str, pin: str) -> dict | None:
+        """The user if the PIN is right and they are still a kid or a pre-teen (a PIN ends with the band: a teen logs
+        in with the password). One scrypt whatever the name (C432)."""
+        from . import sys_age
+        with self._db() as con:
+            r = con.execute("SELECT * FROM users WHERE name=?", (name.strip().lower(),)).fetchone()
+        if r is None or not r["pin"] or r["role"] == "admin":
+            check_password(pin, _dummy())
+            return None
+        if not check_password(pin, r["pin"]) or sys_age.band(r["birth"], r["band_floor"]) not in PIN_BANDS:
+            return None
+        return self.public(r)
+
+    def set_age(self, uid: str, birth: str, floor: str = "", today=None) -> dict:
+        """The admin enters a user's birth date and, for a minor, the younger band kept (N197 F1). The admin is always
+        an adult; a floor is only ever younger than the age (sys_age.check)."""
+        from . import sys_age
+        with self._db() as con:
+            r = con.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
+            if r is None:
+                raise ValueError("no such user")
+            birth, floor = sys_age.check(birth, floor, admin=r["role"] == "admin", today=today)
+            lv = con.execute("SELECT age_levels FROM users WHERE id=?", (uid,)).fetchone()["age_levels"]
+            cut = sys_age.cut(sys_age.band(birth, floor, today), _levels(lv))   # F3: a younger band cuts the levels
+            con.execute("UPDATE users SET birth=?, band_floor=?, age_levels=? WHERE id=?",
+                        (birth, floor, json.dumps(cut) if cut else "", uid))
+        return self.get(uid)
+
+    def set_levels(self, uid: str, levels, today=None) -> dict:
+        """The admin sets who approves a minor's actions, per kind (decision 7): 0 not allowed, 1 the parent decides,
+        2 by themselves, never above the band's ceiling (sys_age.check_levels). {} = the band's defaults again."""
+        from . import sys_age
+        with self._db() as con:
+            r = con.execute("SELECT role, birth, band_floor FROM users WHERE id=?", (uid,)).fetchone()
+            if r is None:
+                raise ValueError("no such user")
+            b = "adult" if r["role"] == "admin" else sys_age.band(r["birth"], r["band_floor"], today)
+            ok = sys_age.check_levels(b, levels)
+            con.execute("UPDATE users SET age_levels=? WHERE id=?", (json.dumps(ok) if ok else "", uid))
+        return self.get(uid)
 
     def list(self) -> list[dict]:
         with self._db() as con:
@@ -223,6 +314,7 @@ class Users:
             if r and r["totp_on"]:
                 _PENDING[uid] = secret
                 return secret
+            _PENDING.pop(uid, None)                      # C1089 (audit 26 Dec): a first enrolment drops a stale change
             con.execute("UPDATE users SET totp=?, totp_on=0, totp_last=0 WHERE id=?", (secret, uid))
         return secret
 
@@ -270,6 +362,7 @@ class Users:
 
     def totp_reset(self, uid: str) -> None:
         """The admin resets a lost authenticator: the next login asks to enrol again."""
+        _PENDING.pop(uid, None)                          # C1089: a change waiting from before never outlives a reset
         with self._db() as con:
             con.execute("UPDATE users SET totp='', totp_on=0, totp_last=0 WHERE id=?", (uid,))
 

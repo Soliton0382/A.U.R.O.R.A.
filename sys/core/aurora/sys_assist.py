@@ -18,10 +18,15 @@ Exchange… il consenso è implicito all'atto di attivazione (basta un disclaime
 - Every step (the method and the path, no body) goes into the user's log (assist_log.jsonl, each line sealed with the
   user's key), shown on their page; the user is told when the admin enters and when the assistance ends (api.assist).
 
+N197 F5c, decision 2 (owner, 24 Dec): for a minor the assistance is «parental control» — on by default, without an
+end, not opened nor closed by the minor; the admin turns it off per profile (set_parental). The minor is told when
+the parent enters and leaves, every step is in their log, NEVER stays closed, as for anyone.
+
 The grants and the sessions are the machine's (<AURORA_STATUS_DIR>/assist.json, 0600): the admin's process reads
 them at every request."""
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import threading
@@ -56,9 +61,10 @@ def _file(base: sys_config.Config) -> Path:
 def _load(base: sys_config.Config) -> dict:
     try:
         d = json.loads(_file(base).read_text(encoding="utf-8"))
-        return {"grants": dict(d.get("grants", {})), "sessions": dict(d.get("sessions", {}))}
+        return {"grants": dict(d.get("grants", {})), "sessions": dict(d.get("sessions", {})),
+                "parental_off": dict(d.get("parental_off", {})), "parental_on": dict(d.get("parental_on", {}))}
     except (OSError, ValueError):
-        return {"grants": {}, "sessions": {}}
+        return {"grants": {}, "sessions": {}, "parental_off": {}, "parental_on": {}}
 
 
 def _save(base: sys_config.Config, d: dict) -> None:
@@ -69,6 +75,74 @@ def _save(base: sys_config.Config, d: dict) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as out:
         json.dump(d, out)
     os.replace(tmp, f)
+
+
+# the request's assistance (api.core._assisting sets it): a run started inside knows the words are the admin's (C1135)
+INSIDE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("assist_inside", default=None)
+
+
+def inside_as(session: dict) -> dict:
+    """The request is the admin's inside a user's account: told to the context (and the runs it starts)."""
+    INSIDE.set(session)
+    return session
+
+
+PARENTAL_SPAN = 86400                                  # a parental grant's «until»: always a day ahead (it has no end)
+
+
+def by_default(base: sys_config.Config) -> bool:
+    """F7, decision 6: parental control on by default in a family's Aurora; at a school or a company the admin turns
+    it on per profile (the people there are not their children)."""
+    try:
+        return str(base["AURORA_INSTALL_KIND"] or "family") == "family"
+    except (KeyError, TypeError):
+        return True
+
+
+def parental(base: sys_config.Config, user: str, d: dict | None = None) -> bool:
+    """Whether the parental control is on for this user: a minor, by the install kind's default unless the admin
+    chose for this profile. A users' store that cannot be read: off (never an entry by a guess)."""
+    from . import sys_age
+    d = d if d is not None else _load(base)
+    if user in d.get("parental_off", {}):
+        return False
+    if user not in d.get("parental_on", {}) and not by_default(base):
+        return False
+    try:
+        return bool(sys_age.of(base, user)["minor"])
+    except Exception:                                  # noqa: BLE001 — the store unreadable: no entry
+        return False
+
+
+def _live(base: sys_config.Config, d: dict, user: str, now: float) -> dict | None:
+    """The user's open window: the one they opened, or the parental control's (no end)."""
+    g = d["grants"].get(user)
+    if g and g["until"] > now:
+        return g
+    if parental(base, user, d):
+        return {"user": user, "at": None, "until": now + PARENTAL_SPAN, "hours": 0, "parental": True}
+    return None
+
+
+def set_parental(base: sys_config.Config, user: str, on: bool, now: float | None = None) -> list[str]:
+    """The admin turns a minor's parental control on or off. Off: the admin's devices inside leave, unless the minor
+    opened a window of their own. → the devices that left."""
+    now = now or time.time()
+    with _lock:
+        d = _load(base)
+        if on:
+            d["parental_off"].pop(user, None)
+            d["parental_on"][user] = now
+            out = []
+        else:
+            d["parental_on"].pop(user, None)
+            d["parental_off"][user] = now
+            g = d["grants"].get(user)
+            out = [] if g and g["until"] > now else [dev for dev, s in d["sessions"].items() if s["user"] == user]
+            for dev in out:
+                d["sessions"].pop(dev)
+        _save(base, d)
+    return out
 
 
 def grant(base: sys_config.Config, user: str, hours: int, now: float | None = None) -> dict:
@@ -85,8 +159,7 @@ def grant(base: sys_config.Config, user: str, hours: int, now: float | None = No
 
 
 def granted(base: sys_config.Config, user: str, now: float | None = None) -> dict | None:
-    g = _load(base)["grants"].get(user)
-    return g if g and g["until"] > (now or time.time()) else None
+    return _live(base, _load(base), user, now or time.time())
 
 
 def revoke(base: sys_config.Config, user: str) -> list[str]:
@@ -106,8 +179,8 @@ def enter(base: sys_config.Config, device: str, user: str, now: float | None = N
     now = now or time.time()
     with _lock:
         d = _load(base)
-        g = d["grants"].get(user)
-        if not g or g["until"] <= now:
+        g = _live(base, d, user, now)
+        if not g:
             raise PermissionError(f"{user} has not opened the assistance")
         s = {"user": user, "at": now, "until": g["until"]}
         d["sessions"][device] = s
@@ -130,8 +203,8 @@ def acting(base: sys_config.Config, device: str, now: float | None = None) -> di
     s = d["sessions"].get(device)
     if not s:
         return None
-    g = d["grants"].get(s["user"])
-    return s if g and g["until"] > (now or time.time()) else None
+    g = _live(base, d, s["user"], now or time.time())
+    return {**s, "until": g["until"], "parental": bool(g.get("parental"))} if g else None
 
 
 def expire(base: sys_config.Config, now: float | None = None) -> list[dict]:
@@ -145,6 +218,8 @@ def expire(base: sys_config.Config, now: float | None = None) -> list[dict]:
         out = []
         for u in ended:
             d["grants"].pop(u)
+            if parental(base, u, d):                   # F5c: the window ends, the parental control goes on
+                continue
             devs = [dev for dev, s in d["sessions"].items() if s["user"] == u]
             for dev in devs:
                 d["sessions"].pop(dev)
@@ -190,6 +265,8 @@ def step(ucfg: sys_config.Config, by: str, what: str, path: str = "", now: float
     key = (ucfg.user, what, path)
     if what == "GET" and key in _last_step and now - _last_step[key] < STEP_GAP_S:
         return False
+    if len(_last_step) > 10000:                        # audit 27 Dec: never a store that only grows
+        _last_step.clear()
     _last_step[key] = now
     line = sys_seal.seal_text(ucfg, json.dumps({"at": round(now, 1), "by": by, "what": what, "path": path}),
                               "assist_log.jsonl", ucfg.user)

@@ -131,16 +131,34 @@ def _git(cfg: sys_config.Config, *args: str, timeout: float = 600) -> tuple[int,
     return _cmd(["git", "-c", f"safe.directory={s}", "-C", s, *args], timeout=timeout)
 
 
+RELEASE = re.compile(r"b\d{3,6}")
+SOAK_S = 48 * 3600          # C1113: a release this old at least — a bad one is usually pulled within hours
+
+
 def fetch(cfg: sys_config.Config) -> tuple[str, str]:
-    """(the newest commit of ggml-org's default branch, its date) — or raises OSError with why."""
-    code, said = _git(cfg, "fetch", "--quiet", "--no-tags", "origin", "HEAD")
+    """(the newest RELEASE of ggml-org at least SOAK_S old — its tag bNNNN's commit — and its date), or OSError.
+    C1113 (audit 26 Dec): it built the default branch's newest commit, whatever was pushed a minute before, and promoted
+    it into the production server; now only a published release tag, aged two days."""
+    code, said = _git(cfg, "fetch", "--quiet", "--no-tags", "origin", "+refs/tags/b*:refs/tags/b*")
     if code != 0:
         raise OSError(f"git fetch: {said[-300:]}")
-    code, sha = _git(cfg, "rev-parse", "FETCH_HEAD")
-    if code != 0 or not re.fullmatch(r"[0-9a-f]{40}", sha.strip()):
-        raise OSError(f"git rev-parse: {sha[-200:]}")
-    _, date = _git(cfg, "log", "-1", "--format=%cs", sha.strip())
-    return sha.strip(), date.strip()
+    code, tags = _git(cfg, "for-each-ref", "--sort=-creatordate", "--format=%(refname:short) %(*objectname)%(objectname) "
+                      "%(creatordate:unix)", "refs/tags/b*")
+    if code != 0:
+        raise OSError(f"git for-each-ref: {tags[-200:]}")
+    now = time.time()
+    for line in tags.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or not RELEASE.fullmatch(parts[0]) or not parts[2].isdigit():
+            continue
+        if now - int(parts[2]) < SOAK_S:
+            continue
+        code, sha = _git(cfg, "rev-parse", f"refs/tags/{parts[0]}^{{commit}}")
+        if code != 0 or not re.fullmatch(r"[0-9a-f]{40}", sha.strip()):
+            raise OSError(f"git rev-parse: {sha[-200:]}")
+        _, date = _git(cfg, "log", "-1", "--format=%cs", sha.strip())
+        return sha.strip(), date.strip()
+    raise OSError("no release of ggml-org older than two days")
 
 
 def marked(cfg: sys_config.Config) -> str:

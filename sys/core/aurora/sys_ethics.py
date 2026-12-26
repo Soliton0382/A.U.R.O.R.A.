@@ -139,10 +139,34 @@ def integrity(root: Path = CODE_ROOT, public_hex: str = "") -> tuple[bool, str]:
     if set(m["files"]) != set(PROTECTED):
         return False, "the manifest does not cover the protected files"
     changed = [f for f, h in m["files"].items() if not (root / f).exists() or _sha(root / f) != h]
-    return (False, f"changed without the owner's signature: {', '.join(changed)}") if changed else (True, "intact")
+    if changed:
+        return False, f"changed without the owner's signature: {', '.join(changed)}"
+    shadows = shadowed(root)
+    return (False, f"a protected module shadowed: {', '.join(shadows)}") if shadows else (True, "intact")
+
+
+def shadowed(root: Path = CODE_ROOT) -> list[str]:
+    """C1106 (audit 26 Dec): what Python would import IN PLACE of a protected module — a package of the same name
+    (aurora/sys_ethics/__init__.py wins over aurora/sys_ethics.py) or a compiled extension beside it (.so, .pyd). The
+    signed file stayed intact while another one ran: integrity said «intact»."""
+    out = []
+    for f in PROTECTED:
+        if not f.endswith(".py"):
+            continue
+        p = root / f
+        stem, folder = p.stem, p.parent
+        if (folder / stem).is_dir() and any((folder / stem).glob("__init__.*")):
+            out.append(f"{f[:-3]}/__init__")
+        try:
+            out += [str((folder / x.name).relative_to(root)) for x in folder.iterdir()
+                    if x.name.startswith(stem + ".") and x.suffix in (".so", ".pyd")]
+        except OSError:
+            pass
+    return out
 
 
 CODE_PATTERNS = ("install.sh", "uninstall.sh", "requirements.txt",
+                 ".gitignore",                                  # C1145: it decides what is published
                  "requirements.lock", "pyproject.toml",         # C558: what the installer resolves and pins
                  "sys/core/**/*.py", "sys/core/**/*.js",
                  "sys/core/**/*.mjs",                           # C558: modules served to browsers and the JS tests
@@ -153,6 +177,7 @@ CODE_PATTERNS = ("install.sh", "uninstall.sh", "requirements.txt",
                  "sys/evidentia/**/*",                          # Evidentia, the add-on: root's copy runs it (27 Nov)
                  "sys/app/build.py", "sys/app/android/**/*",    # C749: the phone app's sources, built only as signed
                  ".github/**/*",                                # C558: what CI runs on the published code
+                 "docker/**/*",                                 # C1115: the image's entrypoint and shims, published too
                  "sys/deploy/**/*")   # what root installs: aurora-root runs only these files as signed (sys_root, 9 Nov)
 DATA_FILES = ("sys/core/config/shadow_seed.json",)  # rewritten every day by its timer (C401): data, not code
 # Folders the services write, never the owner (C558): Python's caches, and what plg_deps fetches into a plugin on the
@@ -162,16 +187,11 @@ DATA_FILES = ("sys/core/config/shadow_seed.json",)  # rewritten every day by its
 RUNTIME_DIRS = ("__pycache__", ".deps", ".bin", ".deps.tmp", ".bin.tmp")
 
 
-def _forged_prefixes(root: Path) -> set[str]:
-    return {f"sys/plugins/{n}/" for n in forged_plugins(root)}
-
-
-def _is_code(rel: str, forged: set[str]) -> bool:
+def _is_code(rel: str) -> bool:
     """One rule for code_files and unsigned_plugins (C558): with two, a plugin's file could be signed and never checked,
     or checked and never signed."""
     return (not any(part in RUNTIME_DIRS for part in rel.split("/"))
-            and rel not in (MANIFEST, "sys/core/ethics/exemption.sig") and rel not in DATA_FILES
-            and not any(rel.startswith(f) for f in forged))
+            and rel not in (MANIFEST, "sys/core/ethics/exemption.sig") and rel not in DATA_FILES)
 
 
 def _plugin_files(folder: Path) -> Iterator[Path]:
@@ -185,9 +205,11 @@ def _plugin_files(folder: Path) -> Iterator[Path]:
 
 
 def forged_plugins(root: Path = CODE_ROOT) -> set[str]:
-    """The plugins Aurora wrote herself (their manifest says "forged"): under their contract, not the owner's signature
-    — the cage holds them to it at every start (plg_sandbox: the projects' folder at most, their own settings, the
-    network only through plg_netproxy), so she makes and uses them without a signature each time (owner, 9 Nov)."""
+    """The plugins Aurora wrote herself (their manifest says "forged"): they run under their contract, not the owner's
+    signature — the cage holds them to it at every start (plg_sandbox: the projects' folder at most, their own
+    settings, the network only through plg_netproxy), so she makes and uses them without a signature each time (owner,
+    9 Nov). C1145 (owner, 27 Dec): their files are in the signed code all the same — a change shows as code to sign,
+    and only a signed one is published."""
     out = set()
     for mf in (root / "sys" / "plugins").glob("*/plugin.json"):
         try:
@@ -200,8 +222,8 @@ def forged_plugins(root: Path = CODE_ROOT) -> set[str]:
 
 def code_files(root: Path = CODE_ROOT) -> list[str]:
     """Every file of the code base the owner signs as a whole (the second tier: changes are reported, not fatal); the
-    plugins Aurora wrote herself are not among them (forged_plugins: their contract holds them)."""
-    found, forged = set(), _forged_prefixes(root)
+    plugins Aurora wrote herself too (C1145: they run before a signature, they are published only after one)."""
+    found = set()
     for pattern in CODE_PATTERNS:
         if pattern == "sys/plugins/**/*":                 # C558: walked with the runtime folders pruned, not globbed through
             for d in sorted((root / "sys" / "plugins").iterdir()) if (root / "sys" / "plugins").is_dir() else []:
@@ -209,7 +231,7 @@ def code_files(root: Path = CODE_ROOT) -> list[str]:
                     found.update(p.relative_to(root).as_posix() for p in _plugin_files(d) if p.is_file())
             continue
         found.update(p.relative_to(root).as_posix() for p in root.glob(pattern) if p.is_file())
-    return sorted(rel for rel in found if _is_code(rel, forged))
+    return sorted(rel for rel in found if _is_code(rel))
 
 
 _unsigned_cache: dict = {}
@@ -245,7 +267,7 @@ def unsigned_plugins(root: Path = CODE_ROOT, public_hex: str = "") -> set[str]:
                 continue
             for f in _plugin_files(d):                     # C558: the sub-folders too, with code_files' own exclusions
                 rel = f.relative_to(root).as_posix()
-                if f.is_file() and _is_code(rel, set()) and code.get(rel) != _sha(f):
+                if f.is_file() and _is_code(rel) and code.get(rel) != _sha(f):
                     out.add(d.name)
                     break
     _unsigned_cache[str(root)] = (stamp, time.time(), out)

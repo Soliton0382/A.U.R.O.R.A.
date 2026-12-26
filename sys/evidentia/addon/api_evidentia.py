@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -112,7 +113,9 @@ async def translate(request: Request):
 def _case_markdown(case: str) -> tuple[str, str]:
     """The case's title and its export (Evidentia's own markdown: every step, every quote with its source)."""
     from .evd_chat import _ask
-    with httpx.Client(transport=httpx.HTTPTransport(uds=SOCK), base_url="http://evidentia", timeout=60) as c:
+    from .evd_worker import _whose                      # C1078: the reader's own archive, as _ask (R15)
+    with httpx.Client(transport=httpx.HTTPTransport(uds=SOCK), base_url="http://evidentia", timeout=60,
+                      headers=_whose()) as c:
         md = c.get(f"/cases/{case}/export.md").text
     return str(_ask("GET", f"/cases/{case}").get("title") or "Fascicolo"), md
 

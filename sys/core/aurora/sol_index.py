@@ -453,8 +453,13 @@ class IndexSet:
             for qi, q in enumerate(queries):
                 scores, rows = np.empty(0, np.float32), np.empty(0, np.int64)
                 if covered:
-                    s, r = e["hnsw"].search(q[None, :], min(k, covered))
-                    ok = r[0] >= 0
+                    # C1131: the writer replaces hnsw.faiss before the manifest; a search between the two read the
+                    # new graph with the old count, and rows past it failed (index 994714, size 994671). Only the
+                    # rows this manifest covers (the rest are the exact pass's, or the next load's), asked for with
+                    # room for the ones dropped, so k still come back
+                    extra = max(0, int(e["hnsw"].ntotal) - covered)
+                    s, r = e["hnsw"].search(q[None, :], min(k + extra, int(e["hnsw"].ntotal)))
+                    ok = (r[0] >= 0) & (r[0] < covered)
                     scores, rows = s[0][ok].astype(np.float32), r[0][ok].astype(np.int64)
                 if exact is not None:
                     scores, rows = np.concatenate([scores, exact[0][qi]]), np.concatenate([rows, exact[1][qi]])

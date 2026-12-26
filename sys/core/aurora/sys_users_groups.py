@@ -152,6 +152,9 @@ def may_use(cfg: sys_config.Config, user: str | None, feature: str, admin: str |
     if admin and user == admin:
         return True
     feature = canonical(feature)
+    from . import sys_age_gate                           # N197 F3b: a minor's band closes social, home, projects…
+    if sys_age_gate.feature_refused(cfg, user, feature):
+        return False
     rule = _rules(cfg).get(feature)
     if rule is None:
         return default(feature)

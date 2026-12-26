@@ -32,6 +32,17 @@ class _Client:
         return self._info
 
 
+def ready(cfg: sys_config.Config | None = None, timeout: float = 5) -> bool:
+    """aurora-models answers «ok» now (C1062: a job started while the installer or a restart had it down failed with
+    «Connection refused» and an ERROR in a clean log; such a job waits for the next round instead)."""
+    c = cfg or sys_config.get()
+    try:
+        r = httpx.get(f"http://{c['AURORA_MODELS_HOST']}:{c['AURORA_MODELS_PORT']}/health", timeout=timeout)
+        return r.json().get("status") == "ok"
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
 class RemoteEmbedder(_Client):
     @property
     def name(self) -> str:

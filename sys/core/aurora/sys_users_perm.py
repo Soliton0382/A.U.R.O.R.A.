@@ -47,6 +47,10 @@ def may(cfg: sys_config.Config, user: str | None, area: str, admin: str | None =
         raise KeyError(area)
     if not user or user == admin:
         return True
+    from . import sys_age                                # N197 F3a: a minor's band — never the settings nor the
+    who = sys_age.of(cfg.base or cfg, user)              # autonomy; routines only when projects are theirs (level 2)
+    if who["minor"] and (area != "routines" or who["levels"].get("projects", 0) < 2):
+        return False
     if area == "autonomy":
         from . import sys_autonomy
         return bool(sys_autonomy.policy(cfg).get("may_choose", {}).get(user, AREAS[area]))

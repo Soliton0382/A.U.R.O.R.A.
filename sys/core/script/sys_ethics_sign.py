@@ -51,6 +51,25 @@ def _private_file(target: Path):
     return os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600), "w")
 
 
+def _root_target(cfg, name: str = "") -> Path:
+    """C1083 (audit 26 Dec): the exemption's (or the cloud consent's) file as root uses it — the setting as written,
+    under the installation, never resolved: cfg.path() followed a link the services can plant (sys/status/l → /etc),
+    and a schema changed to an absolute path type named any file; root then unlinked or overwrote it."""
+    root = Path(str(cfg.root))
+    raw = str(cfg["AURORA_ETHICS_EXEMPTION"]).strip()     # the value as written (cfg[] never resolves)
+    p = Path(os.path.normpath(root / raw))              # an absolute raw replaces root: checked just below
+    if name:
+        p = p.with_name(name)
+    if not p.is_relative_to(root) or p == root:
+        raise SystemExit(f"{p} is not inside the installation: refused")
+    cur = root
+    for part in p.relative_to(root).parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise SystemExit(f"{cur} is a symbolic link: refused")
+    return p
+
+
 def load_private(path: Path):
     from cryptography.hazmat.primitives import serialization
     return serialization.load_pem_private_key(path.read_bytes(), password=None)
@@ -112,10 +131,7 @@ def main() -> int:
         cfg = sys_config.get()
         what = "private_cloud" if args.what == "private-cloud" else "exemption"
         n = sys_ethics.revoke(what)
-        target = cfg.path("AURORA_ETHICS_EXEMPTION")
-        if what == "private_cloud":
-            from aurora import sys_cloud_consent
-            target = sys_cloud_consent.path(cfg)
+        target = _root_target(cfg, "private_to_cloud.sig" if what == "private_cloud" else "")   # C1083
         if target.is_file() and not target.is_symlink():
             target.unlink()
         print(f"{args.what} revoked (number {n}): every copy signed before no longer counts; sign again to grant it")
@@ -153,7 +169,7 @@ def main() -> int:
         subprocess.run([sys.executable, str(Path(__file__).with_name("sys_root_sync.py"))], check=False)
     if args.action == "exempt" or (args.action == "setup" and args.exempt):
         cfg = sys_config.get()
-        target = cfg.path("AURORA_ETHICS_EXEMPTION")
+        target = _root_target(cfg)                          # C1083: never cfg.path() as root
         with _private_file(target) as f:
             f.write(key.sign(sys_ethics.exemption_message(cfg.root)).hex())
         give_back(target)
@@ -161,7 +177,7 @@ def main() -> int:
     if args.action == "private-cloud":
         from aurora import sys_cloud_consent
         cfg = sys_config.get()
-        target = sys_cloud_consent.path(cfg)
+        target = _root_target(cfg, "private_to_cloud.sig")  # C1083: as sys_cloud_consent.path, never resolved
         with _private_file(target) as f:
             f.write(key.sign(sys_cloud_consent.message(cfg.root)).hex())
         give_back(target)

@@ -19,6 +19,7 @@ import os
 import platform
 import re
 import urllib.request
+from urllib.parse import quote
 from pathlib import Path
 
 REPO = "OrcaSlicer/OrcaSlicer"
@@ -182,7 +183,7 @@ def sources(tag: str, dest: Path, fetch=get, local: Path | None = None, tree_raw
             if b is not None and blob_sha(b) == sha:
                 data, reused = b, reused + 1
         if data is None:
-            data = fetch(f"{RAW}/{tag}/resources/profiles/{rel}", MAX_PROFILE)
+            data = fetch(f"{RAW}/{tag}/resources/profiles/{quote(rel)}", MAX_PROFILE)   # C1023: «… @base.json»
             if blob_sha(data) != sha:
                 raise ReleaseError(f"{rel}: not the file of {tag}'s tree")
             fetched += 1

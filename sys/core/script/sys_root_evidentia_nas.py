@@ -22,6 +22,7 @@ CRED = Path("/etc/aurora/evidentia-nas.cred")
 BACKUP_NAS_CRED = Path("/etc/aurora/nas.cred")
 FSTAB = Path("/etc/fstab")
 MARK = "# evidentia-nas"
+MOST_MOUNTS = 16                                       # C1111: users' shares mounted for Evidentia, at most
 
 
 def parse(url: str) -> tuple[str, str, str]:
@@ -35,7 +36,9 @@ def parse(url: str) -> tuple[str, str, str]:
 
 
 def fstab_line(host: str, share: str, sub: str, uid: int, gid: int) -> str:
-    opts = (f"ro,credentials={CRED},uid={uid},gid={gid},file_mode=0440,dir_mode=0550,iocharset=utf8,noserverino,"
+    # C1103 (audit 26 Dec): a share is data only — no set-uid, no devices, nothing run from it, no link followed
+    opts = (f"ro,nosuid,nodev,noexec,nosymfollow,credentials={CRED},uid={uid},gid={gid},file_mode=0440,dir_mode=0550,"
+            "iocharset=utf8,noserverino,"
             "_netdev,nofail,x-systemd.automount,x-systemd.mount-timeout=30,x-systemd.idle-timeout=0")
     return f"//{host}/{share}/{sub} {MOUNT} cifs {opts} 0 0 {MARK}"
 
@@ -167,6 +170,10 @@ def mount_user(req: dict, uid: int, gid: int, service_user: str, run=subprocess.
     if req.get("remove"):
         return {"ok": True, "removed": unmount_user(user, run)}
     host, share, sub = parse(req["url"])
+    text_now = FSTAB.read_text() if FSTAB.exists() else ""
+    have = set(_re.findall(rf"{_re.escape(MARK)}-([a-z0-9][a-z0-9_-]{{0,31}})\b", text_now))
+    if user not in have and len(have) >= MOST_MOUNTS:   # C1111 (audit 26 Dec): requests for made-up names grew
+        raise ValueError(f"at most {MOST_MOUNTS} users' shares: remove one first")   # fstab and /etc/aurora forever
     from sys_nas_mount import credentials
     cred = credentials(req["nas_user"], req["password"])  # no line break in either: nothing reaches fstab
     fd = os.open(user_cred(user), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -218,16 +225,30 @@ def unmount_user(user: str, run=subprocess.run) -> list[str]:
 
 
 def _result(user: str, out: dict) -> None:
+    """C1082 (audit 26 Dec): the folder is the evidentia account's to write — root opens it through no link, makes
+    the file new (O_EXCL|O_NOFOLLOW), sets owner and mode on the open file, and renames by fds: a link planted at
+    nas-<user>.tmp is never followed (it once made root write, chmod and chown any file)."""
     import grp
-    f = RESULTS / f"nas-{user}.json"
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(_json.dumps({**out, "at": time.time()}))
-    os.chmod(tmp, 0o640)
     try:
-        os.chown(tmp, 0, grp.getgrnam("evidentia-api").gr_gid)
+        gid = grp.getgrnam("evidentia-api").gr_gid
     except KeyError:
-        pass
-    tmp.replace(f)
+        gid = -1
+    name, tmp = f"nas-{user}.json", f".nas-{user}.tmp"
+    d = os.open(RESULTS, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            os.unlink(tmp, dir_fd=d)
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640, dir_fd=d)
+        with os.fdopen(fd, "w") as h:
+            h.write(_json.dumps({**out, "at": time.time()}))
+            os.fchmod(h.fileno(), 0o640)
+            if os.geteuid() == 0:
+                os.fchown(h.fileno(), 0, gid)
+        os.rename(tmp, name, src_dir_fd=d, dst_dir_fd=d)   # a link at the name is replaced, not followed
+    finally:
+        os.close(d)
 
 
 def from_request() -> int:

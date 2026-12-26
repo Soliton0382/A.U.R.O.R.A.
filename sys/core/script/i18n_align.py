@@ -22,12 +22,15 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 import time
 from pathlib import Path
 
-CORE = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parents[1]           # the code imported: this script's own tree
+# the languages written: the installation's (INSTALL_ROOT when publish.sh runs this from the verified copy, C1116)
+CORE = Path(os.environ["INSTALL_ROOT"]) / "sys" / "core" if os.environ.get("INSTALL_ROOT") else HERE
 I18N = CORE / "webui" / "i18n"
 HAND = ("it_IT", "en_US")                     # written by hand, never by this script
 CODE = re.compile(r"^[a-z]{2,3}_[A-Z]{2}$")
@@ -64,10 +67,15 @@ def read(path: Path) -> dict:
 
 
 def write(path: Path, data: dict) -> None:
+    """C1137: the owner runs this (publish.sh) in folders the services' account writes too — never through a link."""
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    from aurora import sys_owner_write
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    inside = sys_owner_write.ROOT in path.parents
+    sys_owner_write.write_text(path, json.dumps(data, ensure_ascii=False, indent=1) + "\n",
+                               root=None if inside else path.parent)
 
 
 def codes(root: Path = I18N) -> list[str]:
@@ -113,7 +121,7 @@ def parse(answer: str) -> dict:
 
 def local_model():
     """translate(system, user, max_tokens) -> str, on aurora-llm; None when it does not answer."""
-    sys.path.insert(0, str(CORE))
+    sys.path.insert(0, str(HERE))
     from aurora import mdl_llm, sys_config
     llm = mdl_llm.LLM(sys_config.get())
     if not llm.health():

@@ -196,10 +196,20 @@ def carries_out(loop, manifest: dict, args: dict | None) -> str:
     return ""
 
 
-def owner_decides(loop, effect: str) -> bool:
+DESTROYS = re.compile(r"(?:^|_)(?:delete|remove|rm|erase|wipe|purge|drop|clear|reset|stop|kill|overwrite|replace|truncate|unlink|uninstall|disable|revoke|forget)(?:_|$)", re.I)
+
+
+def owner_decides(loop, effect: str, tool: str = "", args: dict | None = None) -> bool:
     """C590: after a network read nothing leaves and no code changes by the run alone — a post under the social
-    autonomy, an external action with the confirmations off, a self-change set to «by herself» wait for the owner."""
-    return bool(getattr(loop, "net_read", None)) and effect in ("external", "code_change")
+    autonomy, an external action with the confirmations off, a self-change set to «by herself» wait for the owner.
+    C1105 (audit 26 Dec): nor is anything destroyed — a local write whose name deletes, stops or overwrites waits too,
+    unless the owner's own words name it (a page read could make the run wipe the notes, stop a service)."""
+    if not getattr(loop, "net_read", None):
+        return False
+    if effect in ("external", "code_change"):
+        return True
+    return effect == "write_local" and bool(DESTROYS.search(tool or "")) and \
+        not named(getattr(loop, "goal_text", ""), tool, args)
 
 
 CONTACT = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+|\+?\d[\d .-]{7,}\d")
@@ -264,6 +274,16 @@ def mark(loop, plugin: str, tool: str, emit=None) -> None:
     loop.net_read = [*getattr(loop, "net_read", []), f"{plugin}.{tool}"]
     if first and emit and getattr(loop, "asked", False):
         emit("agent.asked_narrowed", {"after": f"{plugin}.{tool}"})
+
+
+def mark_core(loop, what: str, emit=None) -> None:
+    """C1104 (audit 26 Dec): a core tool whose answer is strangers' words (the vault's harvested pages, the paper
+    archives' abstracts) narrows «asked» as a plugin's network read does — they were not marked, so a page in the vault
+    could steer a run the owner had asked for."""
+    first = not getattr(loop, "net_read", None)
+    loop.net_read = [*getattr(loop, "net_read", []), what]
+    if first and emit and getattr(loop, "asked", False):
+        emit("agent.asked_narrowed", {"after": what})
 
 
 def covers(loop, what: str, args: dict | None = None) -> bool:

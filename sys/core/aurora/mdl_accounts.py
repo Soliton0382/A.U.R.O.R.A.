@@ -78,6 +78,9 @@ def pick(cfg: sys_config.Config, provider: str):
     user = cfg.user
     mine = [a for a in d["accounts"] if a["provider"] == provider and a["scope"] == "user" and a.get("user") == user]
     shared = [a for a in d["accounts"] if a["provider"] == provider and a["scope"] == "shared"]
+    from . import sys_age_gate                           # N197 F3a: a minor without the parent's cloud yes: local
+    if user and user != _admin(cfg) and sys_age_gate.level(cfg, user, "cloud") == 0:
+        return None
     if user is None or user == _admin(cfg) or d["policy"] == "shared":   # the admin's work, or one account for all
         return shared[0] if shared else LEGACY
     if mine:

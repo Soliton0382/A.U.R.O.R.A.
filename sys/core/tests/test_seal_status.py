@@ -137,7 +137,7 @@ def test_the_push_sent_carries_the_neutral_body(cfg, monkeypatch):
     import pywebpush
     sent = []
     cfg.values["AURORA_PUSH_PRIVATE"] = True                                 # the masked start: every kind hidden
-    sys_push.subscribe({"endpoint": "https://push.example/abc", "keys": {"p256dh": "k", "auth": "a"}}, None, cfg)
+    sys_push.subscribe({"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "k", "auth": "a"}}, None, cfg)
     monkeypatch.setattr(pywebpush, "webpush", lambda info, data, **kw: sent.append(json.loads(data)))
     SEND({"title": "🔁 Routine di Aurora", "body": SECRET, "view": "routines", "tag": "aurora-routine"}, cfg)
     assert sent and sent[0]["body"] == "Aurora ha qualcosa per te" and SECRET not in json.dumps(sent)

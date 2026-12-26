@@ -17,13 +17,18 @@
 #   - no secret-looking string (private keys, API tokens);
 #   - none of the owner's personal patterns, listed one regex per line in ~/.config/aurora/publish_deny.txt
 #     (kept outside the repository on purpose: the list itself is personal);
+#   - the mirror's code is the code the owner signed, byte for byte (C1116), before anything of it runs;
 #   - every Python file compiles; the test suite passes on the mirror's code;
 #   - each port (Aurora_mac, Aurora_windows: they live in the mirror only) builds from this code, its anchors found
 #     once, and its platform tests pass (a moved line of the Linux code is caught here, not on a user's Mac).
 set -euo pipefail
 export LC_ALL=C                       # one byte order for sort and comm
 
-SRC="$(cd "$(dirname "$0")/../../.." && pwd)"
+# C1116: CODE is the tree this script runs from — publish.sh's verified copy (aurora-root verify --export), so that
+# nothing the services' account can rewrite runs while publishing; SRC is the installation the files are taken from
+CODE="$(cd "$(dirname "$0")/../../.." && pwd)"
+SRC="${PUBLISH_SRC:-$CODE}"
+SRC="$(cd "$SRC" && pwd)"
 DST="${1:?mirror folder}"; shift
 MSG=""; PUSH=0
 while [ $# -gt 0 ]; do
@@ -42,9 +47,12 @@ LIST="$(mktemp)"; GITTMP="$(mktemp -d)"; trap 'rm -rf "$LIST" "$GITTMP"' EXIT
 
 say() { echo -e "\e[1m$*\e[0m"; }
 fail() { echo -e "\e[31mSTOP: $*\e[0m"; exit 1; }
+# a script of the verified copy, on the installation's data (sys_config's INSTALL_ROOT)
+run_signed() { local s="$1"; shift; INSTALL_ROOT="$SRC" "$SRC/.venv/bin/python" "$CODE/sys/core/script/$s" "$@"; }
+[ "$CODE" = "$SRC" ] || echo "running from the copy as signed: $CODE"
 
 say "== .env.example from the schema (never behind the settings)"
-"$SRC/.venv/bin/python" "$SRC/sys/core/script/sys_env_sync.py" --example
+run_signed sys_env_sync.py --example
 
 say "== dependencies: lock and known vulnerabilities"
 [ "$SRC/requirements.lock" -nt "$SRC/requirements.txt" ] || fail "requirements.txt changed: regenerate requirements.lock (pip-compile --generate-hashes)"
@@ -52,7 +60,7 @@ if command -v pip-audit >/dev/null; then
   # N195 (owner, 23 Dec, after C1066): a vulnerability whose fix cannot be downloaded yet (none named, or named and
   # not on PyPI) waits — rechecked every day by sys_cve, it does not stop the publish; one with a fix out still stops
   # it. No network or any error: no exception at all, pip-audit decides alone (the safe side).
-  read -r -a IGNORE <<< "$("$SRC/.venv/bin/python" "$SRC/sys/core/script/sys_venv_cve.py" --waiting-ignores 2>/dev/null || true)"
+  read -r -a IGNORE <<< "$(run_signed sys_venv_cve.py --waiting-ignores 2>/dev/null || true)"
   [ "${#IGNORE[@]}" -gt 0 ] && echo "  waiting for a downloadable fix (rechecked daily, N195): ${IGNORE[*]//--ignore-vuln /}"
   pip-audit --disable-pip --require-hashes "${IGNORE[@]}" -r "$SRC/requirements.lock" || fail "known vulnerabilities above"
 else
@@ -60,9 +68,11 @@ else
 fi
 
 say "== files to publish (what .gitignore lets through)"
-# a throw-away git directory reads .gitignore: the installation itself needs no repository
+# a throw-away git directory reads .gitignore: the installation itself needs no repository. C1116: the signed
+# .gitignore of the copy and nothing else (no nested one, no global one): the list is the owner's
 git init -q --bare "$GITTMP"
-git --git-dir="$GITTMP" --work-tree="$SRC" ls-files --others --exclude-standard | sort -u > "$LIST"
+git --git-dir="$GITTMP" --work-tree="$SRC" -c core.excludesFile=/dev/null ls-files --others \
+  --exclude-from="$CODE/.gitignore" | sort -u > "$LIST"
 echo "$(wc -l < "$LIST") files"
 
 say "== forbidden paths"
@@ -93,6 +103,11 @@ rsync -a --files-from="$LIST" "$SRC/" "$DST/"
 done
 find "$DST" -type d -empty -not -path "$DST/.git*" -not -path "$DST/Aurora_mac*" -not -path "$DST/Aurora_windows*" -delete
 
+say "== the code as signed (C1116)"
+# what was copied is what the owner signed: a file changed after the check, or code never signed (a forged plugin
+# included, C1145), stops here — before the tests, the checks and the ports run any of it
+run_signed dev_publish_signed.py "$DST" || fail "code not as signed above: sudo aurora-root sign (look at the list), then publish again"
+
 say "== size"
 big=$(cd "$DST" && find . -type f -not -path './.git/*' -size +5M)
 [ -z "$big" ] || fail "files over 5 MB: $big"
@@ -112,7 +127,7 @@ else
 fi
 
 say "== private data Aurora knows (masker terms, firewall devices)"
-"$SRC/.venv/bin/python" "$SRC/sys/core/script/dev_privacy_scan.py" "$DST" || fail "private data above (file:line, kind)"
+run_signed dev_privacy_scan.py "$DST" || fail "private data above (file:line, kind)"
 
 say "== times of day in the documents (owner, 2026-10-14: «non ci sono orari nei documenti vero?»)"
 "$SRC/.venv/bin/python" "$DST/sys/core/script/doc_times.py" --check || fail "times of day above: doc_times.py --fix, or <!-- schedule --> for a time Aurora is set to"
@@ -132,7 +147,7 @@ for f in README.md README.en.md; do
 done
 echo "README badge: $PASSED passed"
 # and the lines of code of what is published (doc_loc: the code's own, no bundled libraries, no ports' copies)
-LOC="$("$PY" "$SRC/sys/core/script/doc_loc.py" "$DST" --badge)" || fail "no count of the lines of code"
+LOC="$(run_signed doc_loc.py "$DST" --badge)" || fail "no count of the lines of code"
 for f in README.md README.en.md; do
   for d in "$SRC" "$DST"; do sed -i -E "s/badge\/code-[0-9]+k?%20lines/badge\/code-$LOC%20lines/" "$d/$f"; done
 done

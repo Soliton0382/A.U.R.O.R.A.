@@ -54,3 +54,15 @@ def test_the_rules_follow_the_user(cfg, monkeypatch):
     monkeypatch.setattr(sys_user_config, "for_user", lambda base, name: Admin())
     monkeypatch.setattr("aurora.sys_users.Users.admin_name", lambda self: "anna")
     assert plg_netproxy.owner_rules("probe", cfg, m) == {("ha.lan", 8123): "house", ("me.local", 8124): "public"}
+
+
+def test_c1088_an_unreadable_users_store_never_makes_a_user_the_admin(cfg, monkeypatch):
+    """C1088 (audit 26 Dec): the users' store failing, a named user became «no user» — the admin's Evidentia archive."""
+    from types import SimpleNamespace
+    from aurora import plg_host, sys_users
+
+    class Broken:
+        def __init__(self, *a, **k):
+            raise OSError("no database")
+    monkeypatch.setattr(sys_users, "Users", Broken)
+    assert plg_host._plugin_user(SimpleNamespace(user="bruno", base=cfg)) == "bruno"

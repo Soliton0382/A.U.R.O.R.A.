@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from urllib.parse import quote
 import subprocess
 
 from aurora import prt_release
@@ -71,7 +72,7 @@ def site(version: str, bundle: bytes = b"bundle-bytes", files: dict | None = Non
     pages = {f"{prt_release.API}/releases/tags/{tag}": release_json(version, bundle, digest),
              f"{prt_release.API}/git/trees/{tag}?recursive=1": tree_json(files),
              f"https://github.com/{prt_release.REPO}/releases/download/{tag}/OrcaSlicer-Linux-flatpak_V{version}_x86_64.flatpak": bundle}
-    pages.update({f"{prt_release.RAW}/{tag}/resources/profiles/{k}": b for k, b in files.items()})
+    pages.update({f"{prt_release.RAW}/{tag}/resources/profiles/{quote(k)}": b for k, b in files.items()})   # as GitHub wants
     if latest:
         pages[f"{prt_release.API}/releases/latest"] = pages[f"{prt_release.API}/releases/tags/{tag}"]
     return pages

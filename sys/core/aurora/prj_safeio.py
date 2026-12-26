@@ -143,6 +143,24 @@ def write_text(root: Path, rel: str, text: str, append: bool = False) -> None:
     write_bytes(root, rel, text.encode("utf-8"), append=append)
 
 
+def plain(root: Path, path: Path) -> bool:
+    """C1081 (audit 26 Dec): `path` is a regular file under `root` reached through no link at all — for the API's
+    routes that hand out a project's file by its path (FileResponse, a cover): a link planted in a project (from its
+    cage, or a cloned repository) pointed them at any file the service reads."""
+    try:
+        rel = Path(path).relative_to(root)
+    except ValueError:
+        return False
+    cur = Path(root)
+    if cur.is_symlink() or ".." in rel.parts:
+        return False
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return cur.is_file()
+
+
 def is_file(root: Path, rel: str) -> bool:
     try:
         fd = open_in(root, rel, os.O_RDONLY | _NONBLOCK)

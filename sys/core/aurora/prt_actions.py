@@ -30,6 +30,9 @@ def _driver(cfg: sys_config.Config, user: str | None, pid: str) -> tuple[dict, p
     rec = prt_store.get(cfg, user, pid)
     if rec is None:
         raise NotFound(pid)
+    from . import sys_age_gate                               # N197 F3b: a minor's printer only at level 2
+    if user and sys_age_gate.level(cfg, user, "home") < 2:
+        raise prt_net.Refused("this profile's age band does not allow the printers (the parent can change it)")
     ip = prt_net.pinned(rec)                                 # Refused: the caller says why, nothing sent
     from . import prt_policy
     prt_policy.at_call(cfg, user, ip)                        # C898: a user's address only while the admin approves it
@@ -168,6 +171,7 @@ def request_start(cfg: sys_config.Config, user: str | None, pid: str, body: dict
             "plate": "B" if o.get("plate") == "B" else "A"}
     summary = (body or {}).get("summary")                   # phase B: the job's parts, spools, time and grams
     summary = summary if isinstance(summary, dict) and len(json.dumps(summary)) <= 20000 else None
+    size = _size_on(cfg, user, pid, name)                   # C1098: the approval is for this file, as it is now
     from .sys_approvals import Approvals
     item = Approvals(cfg).request(
         "printer_start", "external", f"🖨️ {name} → {rec['name']}"[:200],
@@ -175,9 +179,23 @@ def request_start(cfg: sys_config.Config, user: str | None, pid: str, body: dict
            "Start printing a file already on the printer (a physical action: the user approves it)."),
         {"printer": rec["name"], "address": rec["address"], "file": name, "slot_map": slots, "options": opts,
          **({"job": summary} if summary else {})},
-        {"printer": pid, "address": rec["address"], "file": name, "slot_map": slots, "options": opts})
+        {"printer": pid, "address": rec["address"], "file": name, "slot_map": slots, "options": opts, "size": size})
     log.info("audit: printer %s start requested (approval %s)", pid, item["id"])
     return {"approval": item["id"], "status": item["status"]}
+
+
+def _size_on(cfg: sys_config.Config, user: str | None, pid: str, name: str):
+    """C1098 (audit 26 Dec): the file's size on the printer, or None (not listed, the printer silent). The approval
+    named a file only: replaced on the printer between the card and the yes (an upload by another user, a plugin),
+    another file was printed under the approved name."""
+    try:
+        _, drv = _driver(cfg, user, pid)
+        for f in drv.files():
+            if f.get("name") == name and isinstance(f.get("size"), int):
+                return f["size"]
+    except Exception:  # noqa: BLE001 — the card is still made; the yes then finds the file as it is
+        return None
+    return None
 
 
 def approved_start(cfg: sys_config.Config, user: str | None, action: dict) -> dict:
@@ -188,6 +206,8 @@ def approved_start(cfg: sys_config.Config, user: str | None, action: dict) -> di
         return {"ok": False, "error": "the printer is no longer in your settings"}
     if rec.get("address") != action.get("address"):
         return {"ok": False, "error": "the printer's address changed after the request: ask again"}
+    if isinstance(action.get("size"), int) and _size_on(cfg, user, pid, str(action.get("file") or "")) != action["size"]:
+        return {"ok": False, "error": "the file on the printer changed after the request: ask again"}   # C1098
     try:
         _, drv = _driver(cfg, user, pid)
         out = drv.start(str(action.get("file") or ""), _slots(action.get("slot_map")), action.get("options") or {})

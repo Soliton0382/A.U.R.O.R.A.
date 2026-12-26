@@ -9,6 +9,14 @@ from aurora import sys_assist, sys_users_groups
 from aurora.sys_devices import COOKIE
 
 
+@pytest.fixture(autouse=True)
+def outside():
+    """_who called here outside a request: the assistance it notes (C1142) never left for the next test."""
+    tok = sys_assist.INSIDE.set(None)
+    yield
+    sys_assist.INSIDE.reset(tok)
+
+
 class WS:
     def __init__(self, bearer="", cookie="", path="/v1/aurora/call/c1/audio"):
         self.headers = {"authorization": f"Bearer {bearer}"} if bearer else {}

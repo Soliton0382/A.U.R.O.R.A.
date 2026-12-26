@@ -1,5 +1,9 @@
 # Aurora's Android app — changelog
 
+## 0.5.15 - 2026-12-26
+
+- Security audit: the app answers a page's requests only while its window is on Aurora's own page (C1075), and a 3D model found by the window is sent to Aurora only after the person says yes in a dialog (C1076).
+
 ## 0.5.14 - 2026-12-20
 
 - The cause: the temporary file of a 3D model had a one-letter prefix, which Android refuses («Prefix string too short»): now «model-» (C1033).

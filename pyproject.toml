@@ -1,6 +1,6 @@
 [project]
 name = "aurora"
-version = "0.3.100"
+version = "0.3.101"
 description = "A.U.R.O.R.A.: a local AI that answers only from knowledge it can show, remembers, dreams and repairs herself under her owner's approval."
 requires-python = ">=3.14"
 license = "Apache-2.0"
@@ -12,4 +12,4 @@ Issues = "https://github.com/Soliton0382/A.U.R.O.R.A./issues"
 [tool.pytest.ini_options]
 pythonpath = ["sys/core", "sys/core/tests"]
 testpaths = ["sys/core/tests"]
-addopts = "-q"
+addopts = "-q -p no:huggingface_hub"   # C1133: its pytest plugin made pytest rewrite site-packages' .pyc

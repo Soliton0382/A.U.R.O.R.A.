@@ -33,6 +33,36 @@ def _ip(text: str):
         return None
 
 
+_OWN: tuple[float, frozenset] = (0.0, frozenset())
+
+
+def own_addresses() -> frozenset:
+    """C1091 (audit 26 Dec): this machine's own addresses on the network (kept a minute) — a «printer» there was the
+    API, the models or any service of Aurora's listening on the LAN side, reached past the loopback refusal."""
+    global _OWN
+    import time
+    if time.monotonic() - _OWN[0] < 60:
+        return _OWN[1]
+    found = set()
+    try:
+        import psutil
+        for addrs in psutil.net_if_addrs().values():
+            for a in addrs:
+                if a.family in (socket.AF_INET, socket.AF_INET6):
+                    try:
+                        found.add(ipaddress.ip_address(a.address.split("%")[0]))
+                    except ValueError:
+                        pass
+    except Exception:  # noqa: BLE001 — no psutil: the name's own addresses at least
+        try:
+            found |= {ipaddress.ip_address(ai[4][0].split("%")[0])
+                      for ai in socket.getaddrinfo(socket.gethostname(), None)}
+        except (OSError, ValueError):
+            pass
+    _OWN = (time.monotonic(), frozenset(found))
+    return _OWN[1]
+
+
 def private(ip) -> bool:
     if ip is None:
         return False
@@ -40,6 +70,8 @@ def private(ip) -> bool:
         return True
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
+    if ip in own_addresses():                           # C1091: this machine, by its LAN address
+        return False
     return not (ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified) and any(
         ip in n for n in PRIVATE if n.version == ip.version)
 

@@ -291,7 +291,8 @@ def call(run: Run, name: str, args: dict) -> dict:
         _note(run.cfg, run.project, step=f"{'✗' if error else '⏺'} {name}({shown})")
     sys_log.get_logger("projects").info("audit: %s of %s for %s: %s %s", "conductor" if run.notes else "referee",
                                         run.project, run.user, name, "failed" if error else "ok")
-    return {"text": run.mask.mask(str(text)), "error": error}
+    from .sec_mask import checked_on
+    return {"text": checked_on(run.mask, lambda p: p.mask(str(text))), "error": error}   # C1093: looked at, or refused
 
 
 # ---- the turn ------------------------------------------------------------------------------------------------
@@ -427,7 +428,8 @@ def _work(run: Run, cc, system: str, s: dict) -> None:
     for rule in (prj_longrun.rule(cfg), prj_novelty.rule(cfg)):   # ⏳ long runs (N145), 📚 «new» only after a check (N146)
         if rule:
             system += "\n\n" + rule
-    ms, mu = p.mask(sys_config.personal(system, cfg)), p.mask(run.goal)
+    from .sec_mask import checked_on
+    ms, mu = checked_on(p, lambda p: (p.mask(sys_config.personal(system, cfg)), p.mask(run.goal)))   # C1093
     if p.to_val:
         ms += KEEP
     folder = cfg.path("AURORA_STATUS_DIR") / "claude_code" / "talk" / str(run.user or "_") / project

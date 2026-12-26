@@ -47,6 +47,8 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "quiet.woke": ("incident", "security", {"it": "🔔 Tipo di allarme riattivato", "en": "🔔 Kind of alert awake again"}),
     "security.action": ("incident", "security", {"it": "🛡️ Firewall", "en": "🛡️ Firewall"}),
     "auth.lockout": ("incident", "security", {"it": "🔐 Troppi accessi falliti", "en": "🔐 Too many failed logins"}),
+    "family.risk": ("incident", "status", {"it": "🆘 Qualcuno in casa ha bisogno di te",
+                                           "en": "🆘 Someone at home needs you"}),
     "approval.pending": ("approval", "approvals", {"it": "🛎️ Aurora aspetta la tua approvazione",
                                                    "en": "🛎️ Aurora is waiting for your approval"}),
     "rem.dream": ("dream", "chat", {"it": "🌙 Aurora ha sognato", "en": "🌙 Aurora had a dream"}),
@@ -259,10 +261,27 @@ def _save(cfg: sys_config.Config, subs: list[dict]) -> None:
     _write_private(_mine(cfg) / "subscriptions.json", json.dumps(subs, indent=1).encode())
 
 
+# C1090 (audit 26 Dec): the endpoint is where the server POSTs — any https URL made Aurora a door to the LAN (the
+# router's page, the printer, the API itself through its name). Only the browsers' push services are reached.
+PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com")
+PUSH_SUFFIXES = (".notify.windows.com", ".push.apple.com", ".push.services.mozilla.com")
+
+
+def push_host(endpoint: str) -> bool:
+    from urllib.parse import urlparse
+    u = urlparse(str(endpoint or ""))
+    h = (u.hostname or "").lower()
+    if u.scheme != "https" or u.username or u.password or u.port not in (None, 443):
+        return False
+    return h in PUSH_HOSTS or any(h.endswith(x) for x in PUSH_SUFFIXES)
+
+
 def subscribe(sub: dict, device: str | None, cfg: sys_config.Config) -> int:
     if not (isinstance(sub, dict) and str(sub.get("endpoint", "")).startswith("https://")
             and {"p256dh", "auth"} <= set(sub.get("keys") or {})):
         raise ValueError("not a push subscription")
+    if not push_host(sub["endpoint"]):
+        raise ValueError("not a browser's push service: refused")
     with _lock:
         subs = [s for s in _load(cfg) if s["endpoint"] != sub["endpoint"]]
         subs.append({"endpoint": sub["endpoint"], "keys": {k: sub["keys"][k] for k in ("p256dh", "auth")}, "device": device})
@@ -290,6 +309,7 @@ def user_lang(cfg: sys_config.Config) -> str:
 
 # said in the chat whatever the Notifications page says (N149, owner 1 Dec: «auto, ma lo dice almeno in chat»)
 ALWAYS_CHAT = frozenset({"forge.alone", "desk.roots_changed", "desk.phone_revoked", "desk.done"})
+ALWAYS = frozenset({"family.risk"})          # N197 F4d: a person at risk, on every channel, never switched off
 
 
 def message(event: str, payload: dict, cfg: sys_config.Config, channel: str = "push") -> dict | None:
@@ -299,7 +319,8 @@ def message(event: str, payload: dict, cfg: sys_config.Config, channel: str = "p
     kind, view, titles = TEXTS[event]
     if channel == "chat" and (view == "chat" or kind == "test"):     # said in the chat by its own bubble already
         return None
-    if kind != "test" and kind not in prefs(cfg)[channel] and not (channel == "chat" and event in ALWAYS_CHAT):
+    if (kind != "test" and kind not in prefs(cfg)[channel] and not (channel == "chat" and event in ALWAYS_CHAT)
+            and event not in ALWAYS):
         return None
     lang = user_lang(cfg)
     body = str(payload.get("text") or payload.get("title") or "").strip()
@@ -420,6 +441,9 @@ def send(msg: dict, cfg: sys_config.Config) -> dict:
     msg = {**outgoing(msg, cfg), "id": secrets.token_hex(8)}   # the device posts it back: delivery measured (M101)
     sent, dropped, failed = 0, [], 0
     for s in _load(cfg):
+        if not push_host(s.get("endpoint", "")):       # C1090: one kept from before the check is never reached
+            failed += 1
+            continue
         try:
             webpush({"endpoint": s["endpoint"], "keys": s["keys"]}, json.dumps(msg), vapid_private_key=pem,
                     vapid_claims={"sub": cfg["AURORA_PUSH_SUBJECT"]}, ttl=12 * 3600, timeout=20,

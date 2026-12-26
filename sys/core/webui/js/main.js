@@ -348,7 +348,8 @@ function assistBanner(m) {
     try { await call("/v1/aurora/assist/leave", { method: "POST", body: "{}" }); } catch { /* ended already */ }
     location.reload();
   });
-  bar.append(el("span", "", i18n.t("assist.banner", { user: m.assist.user, until })), out);
+  const text = m.assist.parental ? i18n.t("assist.banner_parental", { user: m.assist.user }) : i18n.t("assist.banner", { user: m.assist.user, until });
+  bar.append(el("span", "", text), out);
   document.body.prepend(bar);
 }
 

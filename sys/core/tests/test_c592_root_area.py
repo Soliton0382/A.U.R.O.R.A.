@@ -336,3 +336,18 @@ def test_a_path_setting_stays_inside_the_installation():
     for bad in ("../../etc", "sys/../../etc/cron.d", "..", "sys\\..\\..\\x"):
         with pytest.raises(ValueError):
             sys_config.convert(spec, bad)
+
+
+def test_c1112_a_signed_file_is_read_through_no_link_at_any_step(tmp_path):
+    """C1112 (audit 26 Dec): parents were checked by path, then the file opened — a folder swapped for a link in
+    between made root copy a file of its own into its world-readable copy."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "f.txt").write_text("ok")
+    assert R._read(real / "f.txt") == b"ok"
+    (tmp_path / "swapped").symlink_to(real, target_is_directory=True)
+    with pytest.raises(SystemExit):
+        R._read(tmp_path / "swapped" / "f.txt")
+    (real / "fifo").mkdir()
+    with pytest.raises((SystemExit, IsADirectoryError, OSError)):
+        R._read(real / "fifo")

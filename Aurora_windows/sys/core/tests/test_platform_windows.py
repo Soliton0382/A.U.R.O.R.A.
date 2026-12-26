@@ -4,6 +4,7 @@
 and Get-Acl, reg.exe, ffmpeg's dshow in the old and the new format, nvidia-smi). A real Windows checks them again in
 phase 5."""
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -261,3 +262,43 @@ def test_make_private_removes_every_other_entry_not_only_the_inherited(tmp_path,
     assert [x in s for x in ("S-1-5-21-1-2-3-1001", "S-1-5-18", "S-1-5-32-544")] == [True] * 3
     assert "ContainerInherit,ObjectInherit" in s and "S-1-1-0" not in s
     assert s.count("AddAccessRule((New-Object ") == 3          # PowerShell: a command in a call has its own ()
+
+
+def test_c1050_one_plugin_s_grants_at_a_time(tmp_path, monkeypatch):
+    """C1050 (the test VM, 26 Dec): plugins starting together ran icacls on the same tree at once and lost each other's
+    entries (pyvenv.cfg, numpy, mcp\\server refused). The grants now take a machine-wide lock."""
+    import threading
+    import types
+    from aurora.sys_platform import win_cage as W
+    held, order = threading.Lock(), []
+
+    def locking(fd, mode, n):
+        if mode == fake.LK_NBLCK and not held.acquire(blocking=False):
+            raise OSError("taken")
+        if mode == fake.LK_UNLCK:
+            held.release()
+    fake = types.SimpleNamespace(LK_NBLCK=2, LK_UNLCK=0, locking=locking)
+    monkeypatch.setitem(sys.modules, "msvcrt", fake)
+
+    def one(tag):
+        with W.grant_lock(tmp_path / "cages"):
+            order.append(f"{tag}+")
+            time.sleep(0.05)
+            order.append(f"{tag}-")
+    ts = [threading.Thread(target=one, args=(t,)) for t in "abc"]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert all(order[i][0] == order[i + 1][0] and order[i].endswith("+") for i in range(0, 6, 2))   # never interleaved
+    with W.grant_lock(tmp_path / "cages"):
+        try:
+            with W.grant_lock(tmp_path / "cages", wait_s=0.3):
+                raise AssertionError("taken twice")
+        except OSError as e:
+            assert "did not end" in str(e)
+
+
+def test_c1050_an_early_failure_grants_everything_again_next_time():
+    from aurora.sys_platform import win_cage as W
+    src = Path(W.__file__).read_text(encoding="utf-8")
+    assert "with grant_lock(Path(spec[\"marker\"]).parent):\n        grant(spec, sid_text)" in src
+    assert "code.value != 0 and time.monotonic() - started < EARLY_S" in src and "unlink(missing_ok=True)" in src

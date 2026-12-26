@@ -147,6 +147,21 @@ def test_c700_guard_counts_the_lost_space_while_something_is_hidden(monkeypatch)
     assert "grew by 110.0 MB > 100 MB" in g2.check()
 
 
+
+def test_c1117_late_frees_on_the_disk_no_longer_hide_a_hidden_holder(monkeypatch):
+    # an on-access scanner frees gigabytes it held while the cage writes behind a socket: before, the rise hid the falls
+    fs = {"v": _Fs(50_000)}
+    monkeypatch.setattr(B.os, "statvfs", lambda p: fs["v"])
+    monkeypatch.setattr(B, "CONFIRM_S", 0.0)
+    g = B.Guard("/x", 20, measure=lambda: (0, 1), base=0)
+    fs["v"] = _Fs(49_985)                                   # the cage: 15 MB down, under the budget
+    assert g.check() == ""
+    fs["v"] = _Fs(52_000)                                   # the scanner lets 2 GB go
+    assert g.check() == ""
+    fs["v"] = _Fs(51_990)                                   # the cage: 10 MB more → 25 MB since the clean measure
+    why = g.check()
+    assert "grew by 25.0 MB > 20 MB" in why, why            # before: 15 MB (`clean_free - free` = −1990 MB)
+
 @needs_cage
 @pytest.mark.parametrize("how", ["mapped", "page", "socket"])
 def test_c700_run_in_project_stops_files_it_deleted_while_held(cfg, proj, monkeypatch, how):

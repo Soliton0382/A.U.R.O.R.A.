@@ -10,6 +10,7 @@ for sys_config.personal, which every model client applies (before the masking, C
 """
 from __future__ import annotations
 
+import contextvars
 import re
 from pathlib import Path
 
@@ -31,7 +32,31 @@ def identity(cfg: sys_config.Config | None = None) -> str:
     text = (DIR / "base.md").read_text(encoding="utf-8").replace("{CHARACTER}", (DIR / f"{who}.md").read_text(encoding="utf-8").strip())
     male = str(cfg["AURORA_ASSISTANT_GENDER"]) == "male"
     text = GENDER.sub(lambda m: m.group(2) if male else m.group(1), text)
-    return _owner_gender(text, cfg).replace("%NAME%", name(cfg))
+    return _owner_gender(text, cfg).replace("%NAME%", name(cfg)) + band_text(cfg)
+
+
+# N197 F4a: who is talking — a minor's band adds how to speak for the age (prompts/persona/age/<band>.md), appended
+# wherever the persona is built and, by hand, to the synthesis' and the agent's own prompts. F4d: a risk message
+# seen in this run (sys_risk) adds how to answer it, for every band.
+RISK: contextvars.ContextVar[str] = contextvars.ContextVar("aurora_risk", default="")
+RISK_LINE = ("QUESTO MESSAGGIO PARLA DI UN RISCHIO ({category}): rispondi come farebbe uno psicologo — ascolta, non "
+             "giudicare, aiuta a dare un nome a ciò che la persona prova, falle sentire che non è sola, persuadila "
+             "con calore a parlarne subito con qualcuno di vicino e a farsi aiutare. Mai minimizzare, mai prediche, "
+             "mai istruzioni su come farsi del male. I contatti d'aiuto li aggiunge Aurora in fondo: non inventarne.")
+
+
+def band_text(cfg: sys_config.Config | None = None) -> str:
+    """The lines a minor's band (and a risk message) add to any prompt that speaks to the person; '' for an adult with
+    nothing at risk — the adults' prompts unchanged."""
+    from . import sys_age, sys_context
+    cfg = cfg or sys_config.get()
+    base = getattr(cfg, "base", None) or cfg
+    band = sys_age.of(base, sys_context.user())["band"] if hasattr(base, "path") else "adult"   # a bare dict: no users
+    f = DIR / "age" / f"{band}.md"
+    out = "\n\n" + f.read_text(encoding="utf-8").strip() if band != "adult" and f.is_file() else ""
+    if (cat := RISK.get()):
+        out += "\n\n" + RISK_LINE.format(category=cat)
+    return out
 
 
 # How to address the user (C1011): never guessed by the model. The persona speaks of the assistant in her gender and

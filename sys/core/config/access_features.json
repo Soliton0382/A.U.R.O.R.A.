@@ -119,7 +119,8 @@
    ],
    "api": [
     "/v1/aurora/care",
-    "/v1/aurora/diet"
+    "/v1/aurora/diet",
+    "/v1/aurora/health/values"
    ],
    "default": "all"
   },
@@ -290,7 +291,9 @@
     "anonchat"
    ],
    "plugins": [],
-   "api": [],
+   "api": [
+    "/v1/aurora/chat/anon"
+   ],
    "default": "all"
   },
   {

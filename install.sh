@@ -9,7 +9,7 @@
 #   options: --no-services (stop before systemd/HTTPS: for a second copy on a machine that already runs Aurora)
 #   unattended: each answer from AURORA_INSTALL_<NAME> (NAME, ASSISTANT, PERSONALITY 1-4, VOICE f/m, OWNER_GENDER m/f, LANG (any
 #            of the interface's: it, en, de, es, fr, ja, pt, ru, zh or the full code), DOMAIN, PORT,
-#            REACH 1-3 (this computer, also the home network, a name of yours), EXEMPT y/n, MODE single/multi,
+#            REACH 1-3 (this computer, also the home network, a name of yours), EXEMPT y/n, MODE single/multi, KIND 1-3 (multi: family, school, company),
 #            REASONER 1-2 or BACKEND local/cloud, CLOUD y/n, PROVIDER 1-8, CLOUD_URL (provider 8), MODEL), e.g.
 #            AURORA_INSTALL_MODE=multi ./install.sh --yes; the cloud key from AURORA_INSTALL_CLOUD_KEY (never asked twice)
 #   without an NVIDIA GPU of 16 GB (or AURORA_INSTALL_BACKEND=cloud): a cloud reasoner (Anthropic, OpenAI, Gemini,
@@ -329,6 +329,19 @@ case "$UMODE" in
   multi) echo "  $(t 'Multi-utente: alla fine entra con la chiave che ti mostro, poi in 👥 Utenti imposta la tua password e collega l app Authenticator, e crea gli utenti.' 'Multi-user: at the end log in with the key shown, then in 👥 Users set your password, link the Authenticator app and create the users.')" ;;
   *) UMODE=single ;;
 esac
+# N197 F7, decision 6: who runs this Aurora sets the age profiles' defaults (parental control on in a family)
+KIND=family
+if [ "$UMODE" = multi ]; then
+  echo "  $(t 'Chi userà questa Aurora?' 'Who will use this Aurora?')"
+  echo "    1) $(t 'una famiglia: il controllo parentale è acceso per ogni minore' 'a family: parental control on for every minor')"
+  echo "    2) $(t 'una scuola: per legge servono i consensi dei genitori (GDPR art. 8); controllo parentale da accendere per profilo' 'a school: the parents'"'"' consents are required by law (GDPR art. 8); parental control turned on per profile')"
+  echo "    3) $(t 'un azienda' 'a company')"
+  case "$(ask "$(t 'Scegli 1-3' 'Choose 1-3')" "1" KIND)" in
+    2|school) KIND=school ;;
+    3|company) KIND=company ;;
+    *) KIND=family ;;
+  esac
+fi
 fi
 
 # ---------------------------------------------------------------------------------------------------
@@ -397,7 +410,7 @@ else
   SETS=(--set "AURORA_OWNER_NAME=$OWNER" --set "AURORA_ASSISTANT_NAME=$ANAME" --set "AURORA_PERSONALITY=$PERSONA"
         --set "AURORA_ASSISTANT_GENDER=$AGENDER" --set "AURORA_OWNER_GENDER=$OGENDER" --set "AURORA_LANG_DEFAULT=$ULANG" --set "AURORA_DOMAIN=$DOMAIN"
         --set "AURORA_HTTPS_PORT=$PORT" --set "AURORA_HTTP_PORT=$HPORT" --set "AURORA_TLS_MODE=$TLS" --set "AURORA_UPDATE_MODE=notify"
-        --set "AURORA_SERVICE_USER=$USER" --set "AURORA_USER_MODE=$UMODE" --set "AURORA_DOMAIN_ALIASES=$ALIASES" --set "AURORA_HARVEST_ENABLED=$HARVEST")
+        --set "AURORA_SERVICE_USER=$USER" --set "AURORA_USER_MODE=$UMODE" --set "AURORA_INSTALL_KIND=${KIND:-family}" --set "AURORA_DOMAIN_ALIASES=$ALIASES" --set "AURORA_HARVEST_ENABLED=$HARVEST")
   [ -n "$BROWSER" ] && SETS+=(--set "AURORA_CHROME_BIN=$BROWSER")
   if [ "$BACKEND" = cloud ]; then
     SETS+=(--set "AURORA_CLOUD_PROVIDER=$PROVIDER" --set "AURORA_CLOUD_MODEL=$CMODEL")

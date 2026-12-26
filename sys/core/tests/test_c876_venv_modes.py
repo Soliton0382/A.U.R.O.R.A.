@@ -70,3 +70,27 @@ def test_every_pip_of_the_installer_runs_under_umask_022():
     assert start < text.index(".venv/bin/pip install -q --upgrade pip") < text.index("--require-hashes -r requirements.lock") < end
     assert "(umask 022; .venv/bin/python -I -m pip download" in text
     assert "(umask 022; python3 -m venv .venv" in (root / "sys/core/script/sys_relocate.sh").read_text()
+
+
+def test_c1110_a_file_of_another_account_is_a_problem(tmp_path, monkeypatch):
+    """C1110 (audit 26 Dec): the modes alone passed a 0644 file owned by the services' account."""
+    import os
+    from aurora import sys_venv_modes as V
+    v = tmp_path / "venv"
+    (v / "lib").mkdir(parents=True)
+    f = v / "lib" / "x.py"
+    f.write_text("x")
+    os.chmod(f, 0o644)
+    os.chmod(v / "lib", 0o755)
+    os.chmod(v, 0o755)
+    assert V.problems(v)[0] == 0
+    real = os.lstat
+
+    def lstat(p, *a, **k):
+        st = real(p, *a, **k)
+        if str(p).endswith("x.py"):
+            return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, st.st_uid + 4242, st.st_gid,
+                                   st.st_size, int(st.st_atime), int(st.st_mtime), int(st.st_ctime)))
+        return st
+    monkeypatch.setattr(os, "lstat", lstat)
+    assert V.problems(v) == (1, ["lib/x.py"])

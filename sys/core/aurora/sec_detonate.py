@@ -145,6 +145,8 @@ def listed(cfg: sys_config.Config, url: str) -> dict | None:
 def pieces(text: str, whole: bool) -> list[str]:
     """What the decoy reads: the first chunks (whole) and, anywhere in the text, the windows around a cue — a long
     paper of a site in good standing costs one call per cue, not one per chunk."""
+    if whole and len(text) <= CHUNK * MAX_CHUNKS * 2:    # C1132 (Aurora's own fix): it fits in the calls — all of it,
+        return [text[i:i + CHUNK] for i in range(0, len(text), CHUNK)]   # no cue window takes a chunk's place
     out = [text[i:i + CHUNK] for i in range(0, min(len(text), CHUNK * MAX_CHUNKS), CHUNK)] if whole else []
     covered = CHUNK * MAX_CHUNKS if whole else 0
     for rx, *_ in CUES:

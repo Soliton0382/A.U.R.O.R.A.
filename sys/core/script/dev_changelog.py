@@ -9,13 +9,14 @@ Refuses a version not above the current one, or a tag already in the mirror. The
 words of each publication: what the release notes say, nothing written by hand afterwards."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(os.environ.get("INSTALL_ROOT") or Path(__file__).resolve().parents[3])   # C1116: run from the copy
 HEAD = ("# Changelog\n\nEach version is a signed tag; its notes are the publications since the one before (newest first). "
         "Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.\n")
 

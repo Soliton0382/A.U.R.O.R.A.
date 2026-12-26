@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from aurora import net_https, sys_config
+from aurora import net_https, sys_config, sys_log
 
 from conftest import private, write_env
 
@@ -45,6 +45,7 @@ def pem_pair(names, days=30, start_days=-1):
 def https(tmp_path, monkeypatch):
     """An installation answering at aurora.example.com, with caddy and systemctl answered by the test."""
     cfg = sys_config.load(write_env(tmp_path, AURORA_DOMAIN="aurora.example.com"), check_root=False)
+    sys_log.configure(cfg)                            # C1031: the audit log lines read this config, not the process one
     calls = []
     try:                    # the ports keep secrets by the folder's ACL, which the installer sets (Windows: no 0600);
         from aurora import sys_platform               # before subprocess.run is answered by the test below

@@ -30,6 +30,16 @@ def test_documents_of_both_collections():
     assert docids.cite(docids.parse("ABCD00000001.pdf"), 2) == "ABCD00000001 p. 2"     # no official link guessed
 
 
+def test_c1103_a_link_in_the_sources_is_never_read(pdfs, tmp_path):
+    """C1103 (audit 26 Dec): a link among the sources made the inventory read (and keep) a file outside them."""
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "ABCD00000099.pdf").write_bytes((pdfs / "ABCD00000002.pdf").read_bytes())
+    (pdfs / "ABCD00000099.pdf").symlink_to(outside / "ABCD00000099.pdf")
+    out = inventory.run(pdfs, tmp_path / "data", workers=1, say=lambda *_: None)
+    assert out["read"] == 3
+
+
 def test_the_inventory_reads_pages_passages_and_identifiers_and_resumes(pdfs, tmp_path):
     data = tmp_path / "data"
     out = inventory.run(pdfs, data, workers=2, say=lambda *_: None)

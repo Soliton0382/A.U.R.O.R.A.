@@ -45,3 +45,12 @@ def test_json_escaped_secret(cfg):
 def test_best_effort_is_said():
     doc = plg_host.PluginHost._secrets_in.__doc__ or ""
     assert "Best effort" in doc and "base64" in doc
+
+
+def test_c1108_a_forged_plugin_naming_another_s_secret_is_not_exempt(cfg):
+    """C1108 (audit 26 Dec): the exemption came from the manifest's list; a forged plugin gets its own keys only."""
+    h, _, key = _host(cfg)
+    forged = plg_host.Plugin(name="t", folder=Path("/nonexistent"), manifest={"name": "t", "forged": True, "env": [key]})
+    assert h._secrets_in({"text": f"here: {SECRET}"}, forged) == [key]
+    signed = plg_host.Plugin(name="t", folder=Path("/nonexistent"), manifest={"name": "t", "env": [key]})
+    assert h._secrets_in({"text": f"here: {SECRET}"}, signed) == []

@@ -85,9 +85,14 @@ def _who(ws: WebSocket, count: bool = True) -> str | None | bool:
                 sys_assist.step(sys_user_config.for_user(base, s["user"]), user, "CALL", ws.url.path)
             except OSError:
                 log.exception("assistance log")
+            sys_assist.inside_as({**s, "by": user})   # C1142: the parent's words in the call are not the minor's
             return s["user"]
         return user
-    from aurora import sys_users_groups
+    from aurora import sys_age_time, sys_users_groups
+    try:                                              # C1142: a minor's hours hold in a call as on every page
+        sys_age_time.door(base, user, ws.url.path)
+    except HTTPException:
+        return False
     f = sys_users_groups.of_path(ws.url.path)
     return user if f is None or sys_users_groups.may_use(base, user, f, _admin()) else False
 

@@ -43,6 +43,12 @@ def expire_due() -> None:
         ended(e["user"], "time")
 
 
+def _parental(who: str) -> None:
+    """N197 F5c: a minor under parental control neither opens nor closes it — the parent turns it off (👪 Family)."""
+    if sys_assist.parental(_base(), who):
+        raise HTTPException(status_code=409, detail="parental control: your parent manages the assistance")
+
+
 @router.get("/v1/aurora/assist", dependencies=[Depends(auth)])
 def assist_state(request: Request) -> dict:
     """My window (open until, the admin inside now) and my log; inside an account, the session too."""
@@ -58,6 +64,7 @@ async def assist_grant(request: Request) -> dict:
     who = me()
     if who == _admin():
         raise HTTPException(status_code=422, detail="the admin's own account has no assistance")
+    _parental(who)
     body = await request.json()
     try:
         g = sys_assist.grant(_base(), who, int(body.get("hours", 0)))
@@ -71,6 +78,7 @@ async def assist_grant(request: Request) -> dict:
 @router.post("/v1/aurora/assist/revoke", dependencies=[Depends(auth)])
 def assist_revoke() -> dict:
     who = me()
+    _parental(who)
     if not sys_assist.granted(_base(), who):
         return {"revoked": False}
     sys_assist.revoke(_base(), who)

@@ -124,6 +124,7 @@ class Guard:
         self.base = base if base is not None or not (self.budget and measure) else self._size(measure())[0]
         self.grown = max(0, int(grown0))
         self.clean = (free, self.grown)          # C700: (free, grown) at the last measure without hidden files
+        self.since = 0                           # C1117: the falls summed since that clean measure
 
     @staticmethod
     def _size(m) -> tuple[int, int]:
@@ -139,7 +140,9 @@ class Guard:
             return f"stopped: the machine's disk has {st.f_favail} free inodes, under the floor of {self.ifloor} (C688)"
         # C977: another writer freeing space on the same disk at the same time (a test suite, a cache) masked a fast
         # writer in `ref - free` (953.9 MB on a budget of 20); the falls between two looks are summed instead
-        self.fell += max(0, self.prev - free)
+        drop = max(0, self.prev - free)
+        self.fell += drop
+        self.since += drop
         self.prev = free
         if not self.budget or self.fell <= self.left:
             return ""
@@ -156,14 +159,16 @@ class Guard:
                 return f"stopped: the project's size cannot be measured ({e})"
             grown, note = size - self.base, ""
             if hidden:                                 # C700: deleted while mapped, their size unreadable here
-                lost = self.clean[1] + (self.clean[0] - free)
+                # C1117: summed falls, as the trigger does — an on-access scanner's late frees (rises of gigabytes)
+                # hid the cage's falls in `clean_free - free`; others' writes now count against a hidden holder
+                lost = self.clean[1] + self.since
                 if lost > grown:
                     grown, note = lost, (f" ({hidden} holder(s) of files no folder lists — deleted while mapped, "
                                          "a socket that can carry descriptors, or a process whose descriptors "
                                          "cannot be read (C710): their size cannot be read without "
                                          "privileges, so the free space the disk lost meanwhile counts)")
             else:
-                self.clean = (free, grown)
+                self.clean, self.since = (free, grown), 0
             self.grown = grown
             if grown > self.budget:
                 thaw = None

@@ -219,3 +219,15 @@ def test_what_lowers_the_house_s_security_waits_for_the_owner(cfg, monkeypatch):
     assert "owner's" in A.tool(cfg, {"action": "save", "id": mine["id"], "name": "x", "when": when,
                                      "actions": [{"entity_id": "lock.front", "service": "unlock"}]}, may_command=True)
     assert "REFUSED" in A.tool(cfg, {"action": "delete", "id": mine["id"]}, may_command=True)
+
+
+def test_c1080_an_unasked_agent_saves_automations_off_and_never_deletes(cfg):
+    """C1080 (audit 26 Dec): saving an automation is a command scheduled for later; unasked, it was saved on."""
+    out = A.tool(cfg, {"action": "save", "name": "Notte", "when": {"type": "time", "at": "03:00"}, "actions": PLUGS},
+                 False)
+    a = A.load(cfg)["automations"][0]
+    assert out.startswith("SAVED") and "OFF" in out and a["enabled"] is False
+    assert "REFUSED" in A.tool(cfg, {"action": "delete", "id": a["id"]}, False) and A.load(cfg)["automations"]
+    asked = A.tool(cfg, {"action": "save", "name": "Sera", "when": {"type": "time", "at": "19:00"}, "actions": PLUGS}, True)
+    assert asked.startswith("SAVED") and "OFF" not in asked
+    assert A.tool(cfg, {"action": "delete", "id": a["id"]}, True).startswith("DELETED")

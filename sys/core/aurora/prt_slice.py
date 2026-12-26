@@ -23,6 +23,7 @@ from __future__ import annotations
 import getpass
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -237,6 +238,27 @@ def _no_core() -> None:
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
+POST_PROCESS = re.compile(rb'<metadata\s+key="(?:post_process|filename_format)"[^>]*/>\s*')
+
+
+def _project_settings_off(src: Path, dst: Path) -> None:
+    """C1102 (audit 26 Dec): a 3MF carries its maker's settings (Metadata/project_settings.config, a plate's config,
+    «post_process»: scripts the slicer RUNS after slicing) — copied without them; the presets Aurora chose are the
+    settings. Each object's own keys stay, but never post_process. Bombs refused first (C1101)."""
+    from .prt_3mf import check_zip
+    with zipfile.ZipFile(src) as zin:
+        check_zip(zin)
+        with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+            for item in zin.infolist():
+                low = item.filename.lower().lstrip("/")
+                if low.startswith("metadata/") and low.endswith(".config") and low != "metadata/model_settings.config":
+                    continue
+                data = zin.read(item.filename)
+                if low == "metadata/model_settings.config":
+                    data = POST_PROCESS.sub(b"", data)
+                zout.writestr(item, data)
+
+
 def _run(cmd: list[str], timeout: float, log: Path) -> int:
     """One run of the slicer, its output in `log`; stopped (with its children) after `timeout`."""
     posix = os.name != "nt"
@@ -308,7 +330,10 @@ def slice_models(cfg: sys_config.Config, models: list, nozzle: str, process: str
         names = []
         for k, m in enumerate(models):
             names.append(f"part_{k}{m.suffix.lower()}")
-            shutil.copyfile(m, work / names[-1])
+            if m.suffix.lower() == ".3mf":
+                _project_settings_off(m, work / names[-1])   # C1102: a project's own settings never reach the slicer
+            else:
+                shutil.copyfile(m, work / names[-1])
         plate_proc = {**proc, **values(overrides)}
         (work / "process.json").write_text(json.dumps(plate_proc, ensure_ascii=False), encoding="utf-8")
         # N180 C: the presets copied into the job's folder, so the slicer needs no other folder (root's is not exposed)

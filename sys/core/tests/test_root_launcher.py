@@ -109,18 +109,20 @@ def test_root_never_writes_through_a_link(repo, tmp_path):
     assert json.loads((repo / sys_ethics.MANIFEST).read_text())["code_signature"]
 
 
-def test_aurora_s_own_plugins_are_outside_the_signature_and_shown_with_their_contract(repo, capsys):
-    """9 Nov (owner: «senza che debba ogni volta firmare»): a forged plugin is not in the signed code; the status says
-    what its contract lets it do. An owner's plugin not signed is not loaded (sys_ethics.unsigned_plugins)."""
+def test_aurora_s_own_plugins_are_signed_and_shown_with_their_contract(repo, capsys):
+    """9 Nov (owner: «senza che debba ogni volta firmare»): a forged plugin runs without a signature, the status says
+    what its contract lets it do; C1145 (owner, 27 Dec): its files are signed too, a change is code to sign (it is
+    published only as signed). An owner's plugin not signed is not loaded (sys_ethics.unsigned_plugins)."""
     p = repo / "sys/plugins/sly"
     p.mkdir(parents=True)
     (p / "plugin.json").write_text(json.dumps({"name": "sly", "forged": {"request": "r"}, "sandbox": {"network": False},
                                                "effects": {"*": "read"}}))
     (p / "server.py").write_text("# sly\n")
     R.sign(R.snapshot(), yes=True)
-    assert not any(f.startswith("sys/plugins/sly/") for f in R.snapshot())
+    assert "sys/plugins/sly/server.py" in R.snapshot()
     (p / "server.py").write_text("# sly changed by Aurora\n")
-    assert not any(R.drift(R.snapshot())[k] for k in ("changed", "added", "removed"))     # nothing to sign
+    assert R.drift(R.snapshot())["changed"] == ["sys/plugins/sly/server.py"]               # C1145: to sign
+    assert "sly" not in sys_ethics.unsigned_plugins(repo)                                  # still runs
     R.status()
     out = capsys.readouterr().out
     assert "🔨 sly (di Aurora, sotto contratto)" in out and "🌐 nessuna rete" in out
@@ -157,6 +159,34 @@ def test_root_never_runs_the_trees_copy_once_aurora_root_exists(tmp_path, monkey
         assert "questa copia sta nella cartella" in capsys.readouterr().err      # refused for that, not for sudo
     text = (Path(R.__file__).resolve().parents[3] / "install.sh").read_text()
     assert 'SIGN="sudo /usr/local/sbin/aurora-root sign"' in text
+
+
+def test_c1116_verify_exports_the_bytes_it_checked_and_only_then(repo, tmp_path, capsys):
+    """C1116: verify --export writes the signed files and the manifest into the caller's empty 0700 folder, and only
+    when every file is as signed; a folder not private, not empty, or a drift: nothing exported."""
+    out = tmp_path / "copy"
+    out.mkdir(mode=0o700)
+    assert R.verify(str(out)) == 1 and not any(out.iterdir())          # nothing signed yet: nothing copied
+    R.sign(R.snapshot(), yes=True)
+    os.chmod(repo / "install.sh", 0o755)
+    assert R.verify(str(out)) == 0
+    assert (out / "sys/core/aurora/x.py").read_bytes() == (repo / "sys/core/aurora/x.py").read_bytes()
+    assert (out / sys_ethics.MANIFEST).is_file() and os.stat(out / "install.sh").st_mode & 0o777 == 0o700
+    assert os.stat(out / "sys/core/aurora/x.py").st_mode & 0o777 == 0o600
+    with pytest.raises(SystemExit):                                    # not empty any more
+        R.verify(str(out))
+    loose = tmp_path / "loose"
+    loose.mkdir(mode=0o755)
+    os.chmod(loose, 0o755)
+    with pytest.raises(SystemExit):                                    # others could enter it
+        R.verify(str(loose))
+    again = tmp_path / "again"
+    again.mkdir(mode=0o700)
+    (repo / "sys/core/aurora/x.py").write_text("changed by the services' account\n")
+    assert R.verify(str(again)) == 1 and not any(again.iterdir())
+    for bad in (["verify", "--export"], ["verify", "--bogus"]):
+        with pytest.raises(SystemExit):
+            R.main(bad)
 
 
 def test_verify_is_0_only_when_every_file_is_as_signed(repo, capsys):

@@ -3,6 +3,7 @@
 """Releases (owner, 2026-10-08: «manca anche la questione delle release»): a version's section of CHANGELOG.md from the
 published history since the last tag, pyproject.toml set, a lower or repeated version refused; release.yml finds the
 section; the workflows are valid and run what exists."""
+import os
 import re
 import shutil
 import subprocess
@@ -39,8 +40,9 @@ def setup(tmp_path):
 
 
 def _run(root, mirror, version, msg="the release"):
+    env = {k: v for k, v in os.environ.items() if k != "INSTALL_ROOT"}   # C1116: the copy's own root, not a leak
     return subprocess.run([sys.executable, str(root / "sys/core/script/dev_changelog.py"), str(mirror), version, msg],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
 
 
 def _notes(text: str, tag: str) -> str:

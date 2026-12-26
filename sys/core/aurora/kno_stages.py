@@ -199,6 +199,8 @@ class Stages:
         # the language named, not inferred (C511: an English question with Italian turns in the recent conversation
         # was answered in Italian)
         system += f"\nWrite the answer in {LANGS.get(txt_lang.detect(question), 'the language of the question')}."
+        from . import sys_persona                          # N197 F4a: its own prompt, not the persona: added here
+        system += sys_persona.band_text(self.cfg)
         model = self._for("synthesis")
         for kind, piece in model.stream(system, user, self.cfg["AURORA_PIPELINE_THINK_TOKENS"], think=think):
             if kind == "answer":

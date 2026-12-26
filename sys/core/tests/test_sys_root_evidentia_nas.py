@@ -91,3 +91,36 @@ def test_the_unit_and_the_route_are_wired():
     assert '"aurora-evidentia-nas.service": "sys_root_evidentia_nas.py"' in root
     api = (ROOT / "sys" / "evidentia" / "addon" / "api_evidentia.py").read_text(encoding="utf-8")
     assert '@router.post("/v1/aurora/evidentia-nas", dependencies=[Depends(USE)])' in api and "u == _admin()" in api
+
+
+def test_c1082_the_result_never_follows_a_link_planted_in_the_folder(tmp_path, monkeypatch):
+    """C1082 (audit 26 Dec): the results' folder is the evidentia account's; a link at the temporary name made root
+    write (and chown) whatever it pointed to."""
+    victim = tmp_path / "victim"
+    victim.write_text("keep me")
+    res = tmp_path / "results"
+    res.mkdir()
+    (res / ".nas-anna.tmp").symlink_to(victim)
+    (res / "nas-anna.tmp").symlink_to(victim)          # the old name too
+    monkeypatch.setattr(N, "RESULTS", res)
+    N._result("anna", {"ok": True})
+    assert victim.read_text() == "keep me"
+    out = res / "nas-anna.json"
+    assert not out.is_symlink() and json.loads(out.read_text())["ok"] is True
+    assert oct(out.stat().st_mode & 0o777) == "0o640"
+
+
+def test_c1103_a_share_is_mounted_as_data_only():
+    line = N.fstab_line("192.0.2.7", "docs", "case", 990, 990)
+    for o in ("ro", "nosuid", "nodev", "noexec", "nosymfollow"):
+        assert f",{o}," in f",{line.split()[3]},", o
+
+
+def test_c1111_the_users_shares_have_a_ceiling(tmp_path, monkeypatch):
+    """C1111 (audit 26 Dec): every request for a made-up user added a line to fstab and a file to /etc/aurora."""
+    fstab = tmp_path / "fstab"
+    fstab.write_text("".join(f"//h/s/f /mnt/x cifs ro 0 0 {N.MARK}-u{k}\n" for k in range(N.MOST_MOUNTS)))
+    monkeypatch.setattr(N, "FSTAB", fstab)
+    with pytest.raises(ValueError, match="at most"):
+        N.mount_user({"user": "newcomer", "url": "smb://h/s/f", "nas_user": "x", "password": "y"}, 1, 1, "evidentia",
+                     run=None)

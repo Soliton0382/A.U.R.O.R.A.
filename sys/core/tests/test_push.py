@@ -9,7 +9,7 @@ import pytest
 from aurora import sys_push
 from conftest import private  # noqa: E402 — who may read a file, asked of this system
 
-SUB = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "k", "auth": "a"}}
+SUB = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "k", "auth": "a"}}
 
 
 def test_vapid_key_is_made_once_private_and_well_formed(cfg):
@@ -37,7 +37,7 @@ def test_only_the_events_the_owner_chose_notify(cfg):
 def test_gone_subscriptions_are_dropped(cfg, monkeypatch):
     import pywebpush
     sys_push.subscribe(SUB, None, cfg)
-    sys_push.subscribe({**SUB, "endpoint": "https://push.example/ok"}, None, cfg)
+    sys_push.subscribe({**SUB, "endpoint": "https://fcm.googleapis.com/fcm/send/ok"}, None, cfg)
 
     def fake(info, data, **kw):
         if info["endpoint"].endswith("abc"):
@@ -62,7 +62,7 @@ def test_a_device_confirms_a_push_once_and_only_a_real_one(cfg, monkeypatch):
     import time
     import pywebpush
     sys_push.subscribe(SUB, None, cfg)
-    sys_push.subscribe({**SUB, "endpoint": "https://push.example/two"}, None, cfg)
+    sys_push.subscribe({**SUB, "endpoint": "https://fcm.googleapis.com/fcm/send/two"}, None, cfg)
     payloads = []
     monkeypatch.setattr(pywebpush, "webpush", lambda info, data, **kw: payloads.append(json.loads(data)))
     sys_push.send(sys_push.message("test", {}, cfg), cfg)
@@ -140,3 +140,14 @@ def test_a_notification_speaks_the_readers_language(cfg):
     sys_push.set_prefs(luca, {"push": ["update"], "webui": [], "chat": []})
     assert sys_push.message("update.available", {"text": "x"}, anna)["title"].startswith("⬆️ Aurora update")
     assert sys_push.message("update.available", {"text": "x"}, luca)["title"].startswith("⬆️ Aggiornamento")
+
+
+def test_c1090_only_a_browsers_push_service_is_an_endpoint(cfg):
+    """C1090 (audit 26 Dec): any https endpoint was POSTed to — the LAN through Aurora."""
+    for bad in ("https://192.168.1.1/x", "https://localhost:9700/v1", "https://fcm.googleapis.com.evil.io/x",
+                "https://user@fcm.googleapis.com/x", "https://fcm.googleapis.com:8443/x"):
+        with pytest.raises(ValueError):
+            sys_push.subscribe({**SUB, "endpoint": bad}, None, cfg)
+    for good in ("https://fcm.googleapis.com/fcm/send/a", "https://updates.push.services.mozilla.com/wpush/v2/a",
+                 "https://wns2-db5p.notify.windows.com/w/?token=a", "https://web.push.apple.com/a"):
+        assert sys_push.push_host(good)

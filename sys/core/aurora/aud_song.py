@@ -129,6 +129,10 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
     from . import aud_analysis as A
     say = emit or (lambda e, p: None)
     log = sys_log.get_logger("song")
+    from . import sys_age_gate, sys_context                  # N197 F3b: a kid's or pre-teen's song, no unchecked words
+    if sys_age_gate.song_instrumental(cfg, sys_context.user()) and song.get("lyrics") != "[instrumental]":
+        song = {**song, "lyrics": "[instrumental]"}
+        log.info("song: instrumental (a minor's band: the lyrics are not checked yet)")
     have = installed(cfg)
     if not (have["code"] and have["weights"]):
         raise RuntimeError(f"the music model is not installed (code in {have['dir']}, weights in {have['models']})")

@@ -182,6 +182,9 @@ def settle(cfg: sys_config.Config, user: str | None, pid: str) -> int:
                     v = folder / f"{h['task']}.mp4"
                     video = v if v.is_file() else None
             name = cap["task"] or cap["key"]
+            if not prt_timelapse.TASK.fullmatch(str(name)):    # C1087 (audit 26 Dec): a file name, never a path
+                log.warning("printer %s: a task id that is not a name (%r): skipped", pid, str(name)[:80])
+                continue
             try:
                 info = make(d, cap, folder / f"{name}_aurora.mp4", video)
             except Exception as e:

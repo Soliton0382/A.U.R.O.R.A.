@@ -325,6 +325,9 @@ def tool(cfg, args: dict, may_command: bool, log=None) -> str:
                              f"{s['colours']}; every {s['every_s']} s, {s['mode']}" for k, s in data["scenes"].items()) \
                 or "No scene saved yet."
         if action == "save":
+            if not may_command and key(name) in load(cfg)["scenes"]:   # C1080: an automation may start it by name
+                return (f"REFUSED: the scene «{name}» exists already and the owner did not ask for commands to the home "
+                        "in this conversation: save it under a new name, or ask him.")
             s = save(cfg, name, args.get("lights") or [], args.get("colours") or [], args.get("every_s", 5),
                      str(args.get("mode", "chase")), args.get("brightness", 80), args.get("minutes", 0),
                      args.get("switches") or [])

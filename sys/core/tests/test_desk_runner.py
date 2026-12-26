@@ -151,7 +151,7 @@ def test_c830_the_window_may_draw_on_a_non_nvidia_render_node_only(tmp_path):
     assert not guard.shared_render_node("/dev/dri/card1", tmp_path)               # the screen itself
     assert not guard.shared_render_node("/dev/nvidia0", tmp_path)
     src = (Path(R.__file__).parent / "bench" / "bench.py").read_text(encoding="utf-8")
-    assert "p == kwin.pid and guard.shared_render_node(f)" in src
+    assert "p in own and guard.shared_render_node(f)" in src                       # C1015: kwin and bwrap's child
 
 
 def test_c830_a_bench_refusal_is_said_with_its_reason(tmp_path):

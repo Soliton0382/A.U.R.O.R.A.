@@ -459,7 +459,7 @@ def build(cfg: sys_config.Config, llm, host, req: dict, emit, masker=None, judge
             # cage runs write to the plugins' log), and an earlier count made a right output look wrong
             now_seen = peek(cfg, [str(x) for x in looked if isinstance(x, str)], hours or 24)
             errors = test(host, manifest, stage, judge or llm, masker(now_seen) if masker else now_seen, masker,
-                          need=req["need"], hours=hours)
+                          need=masker(req["need"]) if masker else req["need"], hours=hours)   # C1092
             if errors:                                  # a draft that failed its tests is not kept (T1: 58 left)
                 shutil.rmtree(stage, ignore_errors=True)
         emit("forge.attempt", {"attempt": attempt, "ok": not errors, "errors": errors[:5], "name": manifest.get("name")})

@@ -35,6 +35,7 @@ def test_the_site_is_framed_only_when_set_and_only_its_origin(cfg):
 def test_the_manifest_follows_the_users_settings(cfg, tmp_path, monkeypatch):
     from aurora import prt_downloads, prt_library
     monkeypatch.setattr(prt_library, "folder", lambda c, u: tmp_path / "3d_models")
+    monkeypatch.setattr(prt_downloads, "_desk_person", lambda c, u: u == "boss")
     cfg.values["AURORA_PRINT_DOWNLOADS_DIR"] = "/home/someone/Downloads"
     cfg.values["AURORA_PRINT_DOWNLOADS_KEEP"] = False
     got = prt_downloads.manifest(cfg, "boss")
@@ -65,6 +66,17 @@ def manifest(dest, folder, keep=False):
 
 def look(h, now):
     return W.tick(h["state"], root=h["root"], now=now)
+
+
+def test_c1097_another_user_s_choice_is_never_a_manifest_for_the_desk(cfg, tmp_path, monkeypatch):
+    """C1097 (audit 26 Dec): the desk follows every manifest in its person's home: another user's folder pointed at
+    the admin's Downloads took the admin's models into theirs."""
+    from aurora import prt_downloads, prt_library
+    monkeypatch.setattr(prt_library, "folder", lambda c, u: tmp_path / "3d_models")
+    monkeypatch.setattr(prt_downloads, "_desk_person", lambda c, u: u == "boss")
+    cfg.values["AURORA_PRINT_DOWNLOADS_DIR"] = "/home/boss/Downloads"
+    assert not prt_downloads.manifest(cfg, "guest")["on"]
+    assert not (tmp_path / "3d_models" / ".downloads.json").exists()
 
 
 def test_new_models_are_moved_old_and_unfinished_ones_are_not(home):

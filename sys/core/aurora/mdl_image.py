@@ -279,8 +279,10 @@ AI_SCRIPT = Path(__file__).resolve().parents[1] / "script" / "img_ai.py"
 def _cloud(cfg: sys_config.Config, task: str, prompt: str, src: bytes | None, log) -> tuple[bytes, dict] | None:
     """The picture from the provider the Models page chose for `task`, as PNG, or None: local, or the cloud failed
     or refused (a photo on an installation not exempted) — then the local model does it, and the trace says why."""
-    from . import mdl_media
+    from . import mdl_media, sys_age_gate, sys_context
     if mdl_media.provider(cfg, task)[0] == "local":
+        return None
+    if sys_age_gate.pictures_local(cfg, sys_context.user()):   # N197 F3b: a minor's picture is painted here
         return None
     try:
         data, st = mdl_media.picture(cfg, task, prompt, src)

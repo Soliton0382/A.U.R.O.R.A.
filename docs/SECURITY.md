@@ -198,6 +198,19 @@ name, password (scrypt) and, by default, the Authenticator's 6-digit code (RFC 6
 the failed-login lockout applies to it. The admin can pass to multi only after setting their own password and code;
 the API key stays the admin's. Deleting a user removes their folder, memory, devices, trace lines and what the API
 holds in memory; the audit log keeps the event (who, when) until its retention.
+Age profiles (N197 F1, 26 Dec 2026): a user's birth date and the younger band the admin keeps live only in users.db
+(0600); only the admin reads or sets them; a user sees their band, never the date; the logs and the trace carry the
+band, never the date. The band is never guessed from a face, a voice or how someone writes. The limits per band
+(F3) are not enforced yet.
+A minor's actions (N197 F3a): the band is enforced in code, at the door every plugin call of a non-admin passes (plg_access.UserPluginHost — the agent, an approval decided, a post, an invite, a story), and again in the agent's own built-ins: a tool of level 0 is not offered and is refused if called; one of level 1 waits for the parent, and a minor's own approval of it is refused (403) — only the admin decides it (api/family_approvals.py, with a mark the door lets through once); the forge, Aurora's code and the desktop are never a minor's; settings and autonomy are off for a minor; without the parent's cloud yes the local model answers. F3b: a minor's pages (social, home, projects, routines) open only at level 2, the anonymous chat never; printers only with home at 2; the web search sends the band's safe search and, for a minor, asks only the engines that honour it (ddgs 9.16's duckduckgo, bing, yahoo, yandex and wikipedia ignore the setting); a kid's or a pre-teen's picture never goes to a cloud painter. F4: a kid's and a pre-teen's answer is held and read by the local model before it is shown (no reading, no local model → the redirect, never the raw text); a risk message (every band) is recorded in `risk.jsonl` (mode 600, the service only) and alerted to the admins with that message only — never the history; the push carries the title, the message stays in the feed; an anonymous run gets the help and nothing is recorded. F5a: the risk records are read only by an admin (👪 Family); a record whose message names a parent or an admin as the one who hurts shows its category and when, never the message (the file keeps it, readable by the service only). F5b: a minor's hours are enforced at the door of every request (api/core.auth); out of time only who one is and the questions pass, and a question gets «time to rest» without a model — the risk detector still reads it, so a child afraid at night reaches the parent. F5c: for a minor the 🛟 assistance is «parental control», open without an end (decision 2); the minor cannot close it, the admin turns it off per profile; the same limits as any assistance (below); a users' store that cannot be read gives no entry. The parent inside is not held by the minor's hours, nor are their words read as the minor's risk (C1135). F6: every minor's message is read by the local risk judge after the patterns (C1136, M494); the model down → the patterns alone.
+
+Family devices (N197 F2): a separate store (family_devices.json, 0600, tokens as SHA-256) whose cookie is no session —
+it opens only the profile picker and the PIN login; a PIN (4–6 digits, scrypt) logs in only a kid or a pre-teen, never
+an adult or a teen; wrong PINs are refused after 5 per profile in 15 minutes (on a real family device they never
+count for the address, so a child cannot get the tablet firewalled). A PIN session lives only while its family device,
+the PIN and the kid's band do (checked at every request); a family device ends unused like a session and with the
+switch to single-user; a floor (a younger band) only for a minor, never for the admin. Reviewed by an independent
+audit the same day: 12 findings fixed (C1118–C1129).
 
 Push delivery (2026-10-05, M101): one more route without a key, `POST /v1/aurora/push-ack`, for the service worker
 that has none. It only counts: the body (at most 2 KB) must name the random 16-hex id of a push sent in the last
@@ -345,12 +358,41 @@ address or user changes. Every restart and shutdown is an audit line in the powe
 
 A run asked the forge for a plugin reading the people's cards (sys_people.load): in its cage it could not open the sealed store, and a plugin that could would go around the seals, the users' separation and what each person chose to share. Now a request naming Aurora's own stores (agt_forge.CORE_STORES: the people's cards, memories, users, keys, approvals, settings, sealed files) is refused before it is queued, and the agent is told so in its rules; the cards reach the agent through the core's own read-only tool `people_cards`.
 
+## 🚸 A minor's profile: what it cannot do (N197, 24–27 Dec 2026, docs/AGE_PROFILES.md)
+
+A minor is a user of the multi-user system whose birth date (entered by the admin, never guessed from a face or a
+voice) puts them in a band: kids up to 9, pre-teen 10–13, teen 14–17. Enforced in code, not asked of the model:
+
+| | kids | pre-teen | teen |
+|---|---|---|---|
+| actions (plugins) | level by kind up to the band's ceiling; level 1 held for the parent (👪 Family) | same | same, higher ceilings |
+| messages, money, the home's devices, settings, autonomy | never or the parent's yes (ceilings in sys_age.CEILING) | same | the parent may free some |
+| the cloud model | never | only after the admin's yes, once per profile | same |
+| answers | every answer read by the local judge before it is shown; a no → a kind redirect (M494: 0 wrong through in 19) | same | the voice for the age only |
+| pages, web search, pictures, songs | pages by band, safe search strict, pictures in a picture-book style, songs without words | safe search, songs without words | safe search moderate |
+| hours | quiet hours by default from the evening, school nights earlier, minutes per day if the parent sets them | same, an hour later | none by default |
+| a risk said | every message read by the local risk judge (C1136, M494); help by age (no phone numbers to a kid), the admin alerted with the category and that message — never when the message names a parent as the one who hurts (decision 9) | same | same, the children's helplines |
+| the parent inside | parental control: 🛟 assistance without an end, the minor told when the parent enters and leaves, every step in their log; password, Authenticator, keys, devices never reached | same | same |
+
+Never: an automatic report to anyone outside the family (calling the authorities is the parent's choice); a minor's
+whole history shown to the parent (only the message an alert carries, decision 2); a minor changing their own band,
+levels, hours or parental control. Known limits: a minor's routines' outputs are not judged; «never real people» in
+pictures is not enforced; school holidays are not known to the hours.
+
+**A school or a company** (AURORA_INSTALL_KIND, asked by install.sh in multi-user mode, decision 6): a family's own
+Aurora is personal use (GDPR art. 2(2)(c)); a school or a company that lets others use Aurora is a controller — a
+child's consent counts from 14 in Italy (GDPR art. 8, D.Lgs. 196/2003 art. 2-quinquies), below that the parents'
+consent is needed and is theirs to collect and keep (Aurora does not record it); the AI Act forbids exploiting a
+vulnerability due to age (art. 5(1)(b)) and asks that people know they talk to an AI (art. 50, below). There parental
+control is off by default and the admin turns it on per profile: the people there are not the admin's children.
+
 ## Assistance: the admin inside a user's account (2026-10-30, ROADMAP 🛟)
 
 - Only when the user opens a window (8, 16, 24, 48 or 72 h) from their own page; the disclaimer beside the button is the consent. The user closes it at any moment; it ends by itself, and a session inside it ends with it (checked at every request).
 - Only from a device of the admin's: the API key never enters. Inside, the admin's device is the user for every route, so the admin's own pages answer 403 until they leave.
 - Never reached, whoever asks (403 before the route): the password, the Authenticator, the API keys, the devices, the logout, the window itself (the admin cannot extend it).
 - Every step (method and path, never a body; a page polled counted once a minute) goes into the user's own log, each line sealed with the user's key, shown on their page; the user is told when the admin enters and when it ends.
+- A minor (N197 F5c, decision 2): the window is open without an end and only the admin closes it, per profile («parental control»); everything above holds.
 
 ## Security review (2026-10-28)
 
@@ -369,6 +411,8 @@ The tunnel's private network reaches this machine on every port: the owner's cho
 machine's own firewall letting in 8443 and 22 only.
 
 ## Known limits
+
+- 26 Dec 2026 audit (C1075–C1116): what is still open or partial — C1116, the owner's scripts (publish, install, uninstall) run files from the live tree after `verify` (a race the services' account could try); aurora-llm writes the whole installation (C1113: narrowing needs new units); root installs the polkit rule and install.sh as signed rather than from its own template (C1114); the print approval is bound to the file's size, the printer gives no hash (C1098); the context block and device names do not narrow «asked» (C1104).
 
 - After the audit of 12 Nov 2026 (C593), sealed data: a sealed file is bound to its path inside the user's folder
   (not to its bare name), so a file of the same name from another folder does not open in its place; a file sealed
@@ -890,3 +934,34 @@ sys_sleep in-process, signed «video (N184)», and wakes her in a `finally`; a s
 nor its GPUs used. Only the job that put her to sleep may take the GPU lock while she sleeps (`gpu_lock(asleep_ok)`).
 While she is busy a question is told what she is doing from the job's own generic label (another user's job without
 its title, C992) and waits; nothing goes to a cloud model meanwhile.
+
+## The security audit of 27 Dec (after N197 F3–F7; C1137–C1146, M496)
+
+Three reviews, read-only, each finding checked again before its fix: the minors' layer (a kid or a teen trying to get
+round their limits, a non-admin reading minors' data, the parent's assistance, prompt injection on the judges), the
+live machine (sockets, modes, the unauthenticated API, secrets in the tree, units), and C1116's race.
+
+| | finding | state |
+|---|---|---|
+| C1138 high | a kid's trace showed the model's unjudged words (verified/dropped sentences, thoughts, pages read) | closed: the words blanked for kids and pre-teens |
+| C1137 | the owner's scripts wrote through links in folders the services' account writes (i18n_align, doc_callmap) | closed: sys_owner_write |
+| C1139 | the hours' door matched by prefix | closed: whole paths |
+| C1140 | the parent approved a held action seeing the model's reason, not the arguments | closed: the arguments shown |
+| C1141 | a minor's routines unchecked and out of hours | closed: checked like a question |
+| C1142 | the voice call skipped the hours and the assistance's INSIDE | closed (the phone's own actions: C1146, closed) |
+| C1143 | the judges' texts unfenced (injection) | closed: random markers; measured on injected cases |
+| C1144 | a parent named in passing silenced the parents' alert | closed: the model asked who hurts |
+| C1145 | 8 forged plugins and .gitignore published unsigned | closed (owner: sign them): signed like the code, still run under their contract |
+| C1116 | the publication runs files the services' account can rewrite (wider: dev_publish.sh read in pieces) | publication closed: it runs from `verify --export`'s copy, the mirror's code checked against the signature; install/uninstall still open |
+
+Sound: every write route of the age data is admin-only (also for the admin inside a minor's account); a minor cannot
+grant, revoke or decide parental control nor a parent's approval; INSIDE only from the admin's device session; the
+family pages admin-only, a family-named record without its message; risk.jsonl 0600, one JSON line each; no DOM XSS in
+the family page, the trace or the banner (textContent only); the API answers 401 to every data endpoint without
+credentials, no /docs nor /openapi.json; the services' internals on 127.0.0.1 only; aurora-api and the long units as
+«aurora» with NoNewPrivileges, ProtectSystem=strict, PrivateTmp, no capabilities; root's units run root-owned copies;
+no real key, token or private key in the tree. Known and kept by design: the code tree is writable by the services'
+account (Aurora's approved changes, the forge, i18n write it; the signature covers the protected files and the code
+manifest; the publication runs from a verified copy, C1116-P; install and uninstall still from the tree); a minor's message with a play word («nel gioco…») is left to the judge
+(decision 9: weigh a child's words). Not measured: the dependencies' CVEs (pip-audit would send the list online:
+the versions are in requirements.lock), Caddy's answers on the LAN, the nft rule set.

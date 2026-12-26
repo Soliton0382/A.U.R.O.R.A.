@@ -69,7 +69,7 @@ sys_assist._save(base, d)
 out["expired_me"] = me(H["boss"])["name"]
 from aurora.api import assist as A  # noqa: E402
 A.expire_due()
-out["expired_dropped"] = sys_assist._load(base) == {"grants": {}, "sessions": {}}
+out["expired_dropped"] = sys_assist._load(base) == {"grants": {}, "sessions": {}, "parental_off": {}, "parental_on": {}}  # F5c, F7
 log = client.get("/v1/aurora/assist", headers=H["guest"]).json()["log"]
 out["log"] = [s["what"] for s in log][::-1]
 out["log_paths"] = [s["path"] for s in log if s["what"] == "GET"]

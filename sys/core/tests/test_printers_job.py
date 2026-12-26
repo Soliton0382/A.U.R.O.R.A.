@@ -135,6 +135,9 @@ def test_send_uploads_then_waits_for_the_approval(cfg, tmp_path, project, monkey
         assert [p["name"] for p in card["parts"]] == ["Base", "Leva"] and card["parts"][1]["spool"] == "PLA nero"
         assert card["time_s"] == job["stats"]["time_s"] and card["weight_g"] == job["stats"]["weight_g"]
         assert [f["spool"] for f in card["filaments"]] == ["PLA viola", "PLA nero"]
+        assert item["action"]["size"] == len(gcode)                         # C1098: bound to the file as it was
+        swapped = prt_actions.approved_start(cfg, None, {**item["action"], "size": len(gcode) + 1})
+        assert not swapped["ok"] and "changed" in swapped["error"] and fake.methods.count(1020) == 0
         done = prt_actions.approved_start(cfg, None, item["action"])          # what the Approvals' executor runs
         assert done["ok"] and fake.methods.count(1020) == 1
         assert fake.last_start["config"]["slot_map"] == [{"t": 0, "canvas_id": 0, "tray_id": 0},

@@ -446,9 +446,10 @@ class LanMqtt(prt_driver.Driver):
         is a database: a video deleted at the display stays listed, only the download tells."""
         got = self._request(1036, {})
         out = []
+        from .prt_timelapse import TASK
         for t in (got.get("history_task_list") or [])[:500]:
-            if not isinstance(t, dict):
-                continue
+            if not isinstance(t, dict) or not TASK.fullmatch(str(t.get("task_id") or "")):
+                continue                       # C1087: the id names files here (<task>.mp4): a printer's word, checked
             url = str(t.get("time_lapse_video_url") or "")
             num = lambda k: t.get(k) if isinstance(t.get(k), (int, float)) else None   # noqa: E731
             out.append({"task": str(t.get("task_id") or "")[:64], "name": str(t.get("task_name") or "")[:200],

@@ -116,3 +116,13 @@ def test_the_admin_reaches_a_scene_started_for_nobody_and_others_do_not():
     assert H.owners("anna", "anna") == ["anna", ""]
     assert H.owners("bruno", "anna") == ["bruno"]
     assert H.owners("", "anna") == [""]
+
+
+def test_c1080_an_unasked_agent_cannot_overwrite_an_existing_scene(cfg):
+    """C1080 (audit 26 Dec): a scene an automation starts by name, rewritten unasked with other plugs in it."""
+    H.save(cfg, "Natale", LIGHTS, ["rosso"])
+    out = H.tool(cfg, {"action": "save", "name": "natale", "lights": LIGHTS, "colours": ["verde"],
+                       "switches": ["switch.stufa"]}, False)
+    assert out.startswith("REFUSED") and H.load(cfg)["scenes"]["natale"]["switches"] == []
+    assert H.tool(cfg, {"action": "save", "name": "Nuova", "lights": LIGHTS, "colours": ["verde"]}, False).startswith("SAVED")
+    assert H.tool(cfg, {"action": "save", "name": "natale", "lights": LIGHTS, "colours": ["verde"]}, True).startswith("SAVED")

@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* 👪 Family (N197 F5a) */
+.family-people, .family-waiting { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.family-card { padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.family-name { font-weight: 600; }
+.family-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.family-row label { min-width: 9em; }
+.family-sub { margin-top: 6px; font-weight: 600; }
+.family-actions { display: flex; gap: 6px; }
+.family-counts { font-size: 0.9em; }
+.family-risks td { vertical-align: top; }
+.family-named td:nth-child(4) { font-style: italic; }
+.family-usage { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .9em; }
+.family-args { margin: 2px 0 4px 1.2em; padding: 0; font-size: .9em; word-break: break-word; }

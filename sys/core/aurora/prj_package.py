@@ -132,6 +132,19 @@ def making(project) -> bool:
     return bool(lock and lock.locked())
 
 
+def _check_owner(project) -> None:
+    """C1021: git refuses a repository whose folder belongs to another account («dubious ownership»), and then answers
+    «not in a git directory» — said plainly before anything runs (a folder made outside Aurora, by a person's shell)."""
+    getuid = getattr(os, "getuid", None)                # the ports: no uids on Windows
+    try:
+        uid = os.stat(project).st_uid
+    except OSError:
+        return
+    if getuid is not None and uid != getuid():
+        raise PackageError("this project's folder belongs to another account, and git refuses to save it there (C1021): "
+                           "give the folder to Aurora's account (sudo chown -R aurora <the project's folder>), then save again")
+
+
 def prepare(cfg: sys_config.Config, name: str, user: str | None, message: str, author: str = "",
             email: str = "", bundle: bool = True) -> dict:
     """Commit the project's changes and write aurora.bundle (`bundle`; without it the page's «Salva»), in its cage. ValueError for bad input; PackageError when
@@ -146,6 +159,7 @@ def prepare(cfg: sys_config.Config, name: str, user: str | None, message: str, a
     if email and "@" not in email:
         raise ValueError("the email needs an @")
     project = prj_run.project_dir(cfg, name)
+    _check_owner(project)
     who = user or "aurora-user"
     with _guard:
         lock = _locks.setdefault(_key(project), threading.Lock())

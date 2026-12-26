@@ -26,6 +26,7 @@ from . import agt_asked, desk_catalog, desk_plan, desk_run, kno_compute, kno_pro
 from .kno_answer import Answer, Trail
 from .agt_loop_make import AgentMakers
 from . import agt_tools
+from . import sys_persona
 from .sys_lang import say as _t   # each sentence in the reader's language (C526)
 from . import agt_last
 from .agt_loop_report import SEP, AgentReport
@@ -165,12 +166,15 @@ class Agent(AgentMakers, AgentReport, AgentCalls):
                 specs.append({"type": "function", "function": {
                     "name": name, "description": f"[{t['effect']}] {t['description']}",
                     "parameters": t["input_schema"] or {"type": "object", "properties": {}}}})
-        from . import agt_vault, hom_auto, hom_scenes
+        from . import agt_vault, hom_auto, hom_scenes, sys_age, sys_age_gate, sys_context
+        band = sys_age.of(self.cfg.base or self.cfg, sys_context.user())
         for t in (LOOP_TOOLS + prj_prereg.offered(self.cfg, goal) + prj_proof.offered(self.cfg, goal) + kno_prove.offered(self.cfg, goal) + kno_compute.offered(self.cfg, goal) + desk_catalog.offered(self.cfg, goal) + desk_run.offered(self.cfg, goal) + desk_plan.offered(self.cfg, goal) + prj_discover.offered(self.cfg, goal) + prj_longrun.offered(self.cfg, goal) + prj_novelty.offered(self.cfg, goal) + [agt_vault.TOOL, sys_people.TOOL] + ([hom_scenes.TOOL, hom_auto.TOOL] if any(v[0] == "homeassistant" for v in index.values()) else [])
                   + ([agt_tools.MORE] if self.deferred else [])):
             self.builtin_names.add(t["name"])                # never taken for a plugin's short name (C722)
             if self.loop_tools is not None and t["name"] not in self.loop_tools | {"finish", "more_tools"}:
                 continue
+            if band["minor"] and sys_age_gate.level_in(band, sys_age_gate.builtin_kind(t["name"])) == 0:
+                continue                                 # N197 F3a: not offered to a minor's band
             specs.append({"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                            "parameters": t["input_schema"]}})
         return specs, index
@@ -294,7 +298,8 @@ class Agent(AgentMakers, AgentReport, AgentCalls):
         messages = [{"role": "system", "content": ""},
                     {"role": "user", "content": f"NOW: {sns_clock.now_text(self.cfg)}.\n\nGOAL: {goal}"
                                                 + (f"\n\nCONTEXT:\n{context}" if context else "")
-                                                + f"\n\nWrite the report in {_report_lang(goal)}."}]   # C511: named
+                                                + f"\n\nWrite the report in {_report_lang(goal)}."
+                                                + sys_persona.band_text(self.cfg)}]   # C511; N197 F4a: the age
         model = None
         summary, steps, nudged, empty = None, 0, 0, False
         asked: dict[str, int] = {}                          # each read call and how often it was made

@@ -3,6 +3,7 @@
 package org.aurora.app;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.app.NotificationManager;
@@ -295,7 +296,7 @@ public class MainActivity extends Activity {
                 if (Address.inside(base, url)) return false;
                 // N180 §14: a model file opened as a page (a popup, a link to the signed file) goes to Aurora
                 // (a tap only: a model's preview frame navigating by itself sends nothing)
-                if (!r.hasGesture() || !ModelUpload.download(MainActivity.this, url, v.getSettings().getUserAgentString(), null))
+                if (!r.hasGesture() || !askModel(url, v.getSettings().getUserAgentString(), null))
                     outside(r.getUrl());
                 return true;
             }
@@ -462,7 +463,12 @@ public class MainActivity extends Activity {
     private void answer(PermissionRequest r) {
         boolean audio = false;
         for (String res : r.getResources()) audio |= PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res);
-        if (!audio || !Address.inside(base, r.getOrigin().toString())) { r.deny(); return; }
+        // C1075: Aurora's host is not enough — a project preview opened as the main page is on it too; only the app's
+        // own page ("/", the one that holds the bridge key, C594) gets the microphone
+        if (!audio || !Address.inside(base, r.getOrigin().toString()) || !Address.home(base, web.getUrl())) {
+            r.deny();
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             r.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
             return;
@@ -500,7 +506,7 @@ public class MainActivity extends Activity {
     // a file from Aurora: fetched by the system's downloader with the device's login, saved in Downloads
     private void download(String url, String agent, String disposition, String mime) {
         if (!Address.inside(base, url)) {                        // N180 §14: a 3D model from a frame goes to Aurora
-            if (!ModelUpload.download(this, url, agent, disposition)) outside(Uri.parse(url));
+            if (!askModel(url, agent, disposition)) outside(Uri.parse(url));
             return;
         }
         String name = URLUtil.guessFileName(url, disposition, mime);
@@ -513,6 +519,20 @@ public class MainActivity extends Activity {
         q.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
         ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(q);
         toast(getString(R.string.download, name));
+    }
+
+    /** C1076: a 3D model a page hands over goes to Aurora only after the person's yes (file and site shown); false when
+     *  it is not a model (the caller then opens it outside). */
+    private boolean askModel(String url, String agent, String disposition) {
+        String[] p = ModelUpload.plan(url, disposition);
+        if (p == null) return false;
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(R.string.share_label)
+            .setMessage(getString(R.string.share_ask, p[1] + "\n(" + Uri.parse(p[0]).getHost() + ")"))
+            .setPositiveButton(R.string.share_send, (d, w) -> ModelUpload.start(this, p[0], p[1], agent))
+            .setNegativeButton(R.string.share_cancel, null)
+            .show();
+        return true;
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }

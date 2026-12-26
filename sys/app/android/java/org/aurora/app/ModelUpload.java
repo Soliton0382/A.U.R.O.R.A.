@@ -123,17 +123,30 @@ final class ModelUpload {
     /** A download the window was given (any frame, a popup): true when it is a 3D model and goes to Aurora; false
      *  leaves it to the window's usual way. */
     static boolean download(Context c, String url, String agent, String disposition) {
+        String[] p = plan(url, disposition);
+        if (p == null) return false;
+        start(c, p[0], p[1], agent);
+        return true;
+    }
+
+    /** C1076: what a download would send — {the https address, the file's name} — or null when it is not a 3D model.
+     *  The window asks the person before {@link #start} (a frame's script could otherwise send files unasked). */
+    static String[] plan(String url, String disposition) {
         String name = nameOf(url, disposition);
         if (url != null && (url.startsWith("blob:") || url.startsWith("data:"))) {
             // the site's JavaScript fetched the file and hands over a blob: the app cannot read it, so it fetches the
             // same signed address again
             String real = recent(name);
-            if (real == null) return false;
+            if (real == null) return null;
             if (!wanted(name)) name = nameOf(real, null);
             url = real;
         }
-        if (url == null || !url.startsWith("https://") || !wanted(name)) return false;
-        final String from = url, file = name;
+        if (url == null || !url.startsWith("https://") || !wanted(name)) return null;
+        return new String[] {url, name};
+    }
+
+    /** Fetch the model and send it to Aurora, in the background (after the person said yes). */
+    static void start(Context c, String from, String file, String agent) {
         Context app = c.getApplicationContext();
         toast(app, app.getString(R.string.model_sending, file));
         new Thread(() -> {
@@ -150,7 +163,6 @@ final class ModelUpload {
                 if (tmp != null) tmp.delete();
             }
         }, "aurora-model").start();
-        return true;
     }
 
     /** «Condividi → Aurora»: the shared files' names (content: addresses only), as the sharing app gives them. */

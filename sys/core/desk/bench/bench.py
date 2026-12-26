@@ -38,6 +38,32 @@ SOFTWARE_GL = {
     "__GLX_VENDOR_LIBRARY_NAME": "mesa",
     "MESA_LOADER_DRIVER_OVERRIDE": "kms_swrast",
 }
+# C1015: since Mesa 26.2 (installed 4 Dec) software KWin asks a render node for DRM dumb buffers and the kernel refuses
+# them, so no frame is drawn (measured 26 Dec: a virtual KWin 102 failed layers, a nested one 78 «Could not find a
+# suitable render format»; both with no error on an integrated GPU). In a window (N152_WINDOWED) nothing is shown, so
+# there a render node that is not an NVIDIA's (no model runs there, guard.shared_render_node) draws instead, and KWin
+# is shown that node only.
+HARDWARE_GL = {
+    "KWIN_COMPOSE": "O2",
+    "__EGL_VENDOR_LIBRARY_FILENAMES": "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+    "__GLX_VENDOR_LIBRARY_NAME": "mesa",
+}
+BWRAP = "/usr/bin/bwrap"
+
+
+def drawing_node(dri: Path = Path("/dev/dri")) -> str:
+    """The first render node of a GPU that is not an NVIDIA, or "" (software rendering then)."""
+    for node in sorted(dri.glob("renderD*")):
+        if guard.shared_render_node(str(node)):
+            return str(node)
+    return ""
+
+
+def kwin_argv(node: str, argv: list) -> list:
+    """KWin's command: with a drawing node, inside a mount namespace whose /dev/dri holds that node alone."""
+    if not node or not os.access(BWRAP, os.X_OK):
+        return argv
+    return [BWRAP, "--dev-bind", "/", "/", "--tmpfs", "/dev/dri", "--dev-bind", node, node, "--", *argv]
 
 
 def base_env(home: Path, rt: Path, data_dirs: str) -> dict:
@@ -133,6 +159,7 @@ class Bench:
         self.procs = guard.Procs(self.log)
         self.real_before = guard.real_sockets()
         self.started = {}
+        self.drawing = ""                              # C1015: the render node KWin draws on, "" = software
 
     def log(self, msg: str) -> None:
         self.logf.write(f"{time.monotonic():.3f} {msg}\n")
@@ -201,7 +228,14 @@ class Bench:
                            timeout=120, close_fds=True)
         times["sycoca"] = time.monotonic() - t1
         kenv = dict(self.env, KWIN_FORCE_SW_CURSOR="1", QT_LOGGING_RULES=os.environ.get("N152_KWIN_LOG", ""))
-        kenv.update(SOFTWARE_GL)
+        # the invisible bench keeps software: its frames still reach the screencast (F1: 0 bad pixels, 26 Dec), while
+        # a KWin inside bwrap loses PipeWire («connection error», measured); only the window needs the drawing node
+        windowed = os.environ.get("N152_WINDOWED", "").startswith("/run/user/")
+        self.drawing = drawing_node() if windowed and os.access(BWRAP, os.X_OK) else ""
+        if self.drawing:
+            for k in ("LIBGL_ALWAYS_SOFTWARE", "GBM_ALWAYS_SOFTWARE", "GBM_BACKEND"):
+                kenv.pop(k, None)
+        kenv.update(HARDWARE_GL if self.drawing else SOFTWARE_GL)
         # C748: a service the bus activates while KWin starts (the KDE portal, the wallet) must find the screen's name
         # already: without it Qt aborts, the bus tries again, a core dump each time (12 in a run, 26 Nov)
         self.activation_env({"WAYLAND_DISPLAY": SOCKET, "QT_QPA_PLATFORM": "wayland"})
@@ -209,8 +243,9 @@ class Bench:
         # window of the owner's desktop — only KWin is given the real display, as an argument, never in the env
         shown = os.environ.get("N152_WINDOWED", "")
         where = ["--wayland-display", shown] if shown.startswith("/run/user/") else ["--virtual"]
-        self._start("kwin", ["/usr/bin/kwin_wayland", *where, "--socket", SOCKET,
-                             "--width", str(WIDTH), "--height", str(HEIGHT)], kenv)
+        self._start("kwin", kwin_argv(self.drawing, ["/usr/bin/kwin_wayland", *where, "--socket", SOCKET,
+                                                     "--width", str(WIDTH), "--height", str(HEIGHT)]), kenv)
+        self.log(f"kwin draws on {self.drawing or 'software'}")
         times["kwin"] = self.wait_name("org.kde.KWin", 30)
         self.wait_path(self.rt / SOCKET, "kwin")
         time.sleep(KWIN_SETTLE)                        # plugins (screencast) load after the socket
@@ -251,8 +286,10 @@ class Bench:
             raise guard.BenchRefused(f"/dev/input held by bench processes: {held}")
         gpu = guard.gpu_holders(pids, self.unreadable)
         kwin = self.started.get("kwin")
-        if kwin is not None and os.environ.get("N152_WINDOWED", "").startswith("/run/user/"):   # C830: the window's
-            gpu = [(p, f) for p, f in gpu if not (p == kwin.pid and guard.shared_render_node(f))]   # drawing only
+        windowed = os.environ.get("N152_WINDOWED", "").startswith("/run/user/")
+        if kwin is not None and (windowed or getattr(self, "drawing", "")):   # C830/C1015: KWin's drawing only
+            own = {kwin.pid, *guard.descendants(kwin.pid)}                    # (bwrap's child included)
+            gpu = [(p, f) for p, f in gpu if not (p in own and guard.shared_render_node(f))]
         if gpu:
             raise guard.BenchRefused(f"bench processes hold GPU devices: {sorted(set(gpu))[:6]}")
         sysbus = guard.system_bus_clients(pids)

@@ -153,6 +153,29 @@ def test_the_judge_gets_the_facts_counted_when_the_plugin_runs(cfg, monkeypatch)
     assert out["ok"] and seen["sample"] == "FACTS NOW"
 
 
+def test_c1092_the_judge_reads_the_need_masked(cfg, monkeypatch):
+    """C1092 (audit 26 Dec): the request went masked to the writer but whole to the judge (the cloud model)."""
+    import json as _json
+    monkeypatch.setattr(F, "peek", lambda cfg, paths, hours: "FACTS")
+    monkeypatch.setattr(F, "check", lambda manifest, code, existing, people=(): [])
+    seen = {}
+    monkeypatch.setattr(F, "test", lambda host, m, stage, llm, sample, masker, need, hours: seen.setdefault("need", need) and [])
+
+    class LLM:
+        def complete(self, system, user, n):
+            reply = '["sys/logs"]' if "MISSING" in user and "WHAT THE DATA" not in user else \
+                f"```json\n{_json.dumps(GOOD)}\n```\n```python\n{CODE}```"
+            return type("A", (), {"answer": reply})()
+
+    class Host:
+        def plugins(self, with_tools=False):
+            return []
+    mask = lambda t: t.replace("Gianna Ferri", "<PERSON_1>")
+    F.build(cfg, LLM(), Host(), {"id": "r2", "need": "count the logins of Gianna Ferri", "why": "t"}, lambda e, p: None,
+            masker=mask)
+    assert seen["need"] == "count the logins of <PERSON_1>"
+
+
 SERVICE = {"name": "cloudy", "version": "1.0", "kind": "tool", "description": {"en": "x", "it": "x"},
            "command": ["{python}", "server.py"],
            "env": ["AURORA_CLOUDY_ACCOUNT", "AURORA_CLOUDY_TOKEN"], "requires": ["AURORA_CLOUDY_ACCOUNT", "AURORA_CLOUDY_TOKEN"],

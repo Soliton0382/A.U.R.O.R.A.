@@ -94,3 +94,11 @@ def test_the_download_reads_the_bundle(cfg, proj):
     fd, size = prj_package.open_bundle(cfg, "demo")
     with os.fdopen(fd, "rb") as f:
         assert f.read(16) == b"# v2 git bundle\n" and size == (proj / "aurora.bundle").stat().st_size
+
+
+def test_c1021_a_folder_of_another_account_is_said_before_git_runs(cfg, proj, monkeypatch):
+    mine = os.stat(proj).st_uid
+    monkeypatch.setattr(prj_package.os, "getuid", lambda: mine + 1)      # as if the service were another account
+    with pytest.raises(prj_package.PackageError, match="belongs to another account"):
+        prj_package.prepare(cfg, "demo", "anna", "First version")
+    assert not (proj / ".git").exists()                                  # nothing half-made left behind

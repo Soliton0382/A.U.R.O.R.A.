@@ -199,6 +199,15 @@ def test_the_decoy_reads_the_end_of_a_long_content_too():
     assert sec_detonate.pieces("short", whole=True) == ["short"]
 
 
+def test_cue_windows_never_leave_a_part_unread_in_a_content_that_fits():
+    # C1132, Aurora's own test: cues past the first 48,000 characters took the places of the rest
+    text = list("a" * 90000)
+    for at in (50000, 58100, 66200):
+        text[at:at + 15] = " system prompt "
+    text = "".join(text)
+    assert "".join(sec_detonate.pieces(text, whole=True)) == text and not sec_detonate.partial(text)
+
+
 # ---- C9: the smaller ones ----------------------------------------------------------------------------------------
 def test_a_forgotten_pin_is_never_learnt_again_by_itself(cfg, real_tls, monkeypatch):
     url = "https://192.168.1.1:4444"

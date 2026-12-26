@@ -6163,6 +6163,23 @@
    ]
   },
   {
+   "key": "AURORA_INSTALL_KIND",
+   "type": "enum",
+   "choices": [
+    "family",
+    "school",
+    "company"
+   ],
+   "category": "users",
+   "recommended": "family",
+   "evidence": "owner, 2026-12-24 (N197, docs/AGE_PROFILES.md decision 6)",
+   "it": "Chi usa questa Aurora: una famiglia, una scuola o un'azienda. Decide le regole predefinite dei profili per età (bambini fino a 9 anni, preadolescenti 10–13, adolescenti 14–17): chi può essere il tutore di un minore, il controllo parentale acceso o spento, i consensi da registrare. In casa vale l'uso personale; una scuola o un'azienda che fa usare Aurora ad altri ha gli obblighi del GDPR (art. 8: 14 anni in Italia) e dell'AI Act. Si cambia quando vuoi.",
+   "en": "Who runs this Aurora: a family, a school or a company. It sets the defaults of the age profiles (kids up to 9, pre-teen 10–13, teen 14–17): who may be a minor's guardian, parental control on or off, the consents to record. At home it is personal use; a school or a company that lets others use Aurora has the duties of the GDPR (art. 8: 14 in Italy) and of the AI Act. Change it whenever you like.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
    "key": "AURORA_DIET_REMINDERS",
    "type": "bool",
    "category": "plugins",

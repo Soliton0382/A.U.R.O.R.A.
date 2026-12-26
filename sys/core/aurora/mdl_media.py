@@ -107,9 +107,8 @@ def _key(cfg: sys_config.Config, p: str) -> str:
 
 
 def _masked(cfg: sys_config.Config, text: str, task: str, p: str, model: str, pictures: int) -> str:
-    from .sec_mask import Pseudonymizer
-    m = Pseudonymizer(cfg)
-    out = m.mask(text)
+    from .sec_mask import Pseudonymizer, checked
+    m, out = checked(lambda: Pseudonymizer(cfg), lambda p: p.mask(text))   # C1093: looked at by the local model
     sys_log.trace("llm_client", "cloud.mask", {"role": task, "provider": p, "model": model,
                                                "masked": dict(getattr(m, "counts", {}) or {}), "images": pictures})
     return out

@@ -140,6 +140,9 @@ def user_over(cfg: sys_config.Config, d: dict | None = None) -> bool:
     """The user of this request has spent their day on the cloud (sys_users_perm.cloud_cap): said once a day."""
     from . import sys_context, sys_users_perm
     who = sys_context.user()
+    from . import sys_age_gate                           # N197 F3a: a minor's band without the parent's cloud yes
+    if sys_age_gate.level(cfg, who, "cloud") == 0:       # (decision 3): the local model, as a spent day
+        return True
     cap = sys_users_perm.cloud_cap(cfg, who)
     if not cap:
         return False

@@ -138,6 +138,23 @@ def test_hnsw_and_the_exactly_searched_tail(cfg):
     assert res[0][0] == special.sid
 
 
+
+def test_c1131_a_graph_newer_than_its_manifest_never_gives_rows_past_the_count(cfg):
+    # the writer replaces hnsw.faiss, then the manifest: a search between the two saw the new graph, the old count
+    cfg.values["AURORA_INDEX_EXACT_MAX"] = 10
+    w, enc = VaultWriter(cfg), FakeEncoder()
+    w.add_many([doc(i) for i in range(40)])
+    ix = Indexer(enc, cfg)
+    ix.update("physics")
+    f = ix.files("physics")
+    old = f.manifest.read_text()
+    w.add_many([doc(i, "quasicrystals aperiodic forbidden rotational symmetry") for i in range(40, 60)])
+    ix.update("physics")
+    assert json.loads(f.manifest.read_text())["hnsw_count"] == 60
+    f.manifest.write_text(old)                                  # the moment between the two replaces
+    res = IndexSet(cfg).search(enc.encode_queries(["quasicrystals aperiodic forbidden rotational symmetry"]), 30)[0]
+    assert len(res) == 30 and len({r[0] for r in res}) == 30   # before: IndexError (row 40+ on 40 sids)
+
 def test_memory_is_indexed_and_searchable(cfg):
     w, enc = VaultWriter(cfg), FakeEncoder()
     turn = S.Soliton.new("Ricordami che la riunione sul brevetto solitonico è giovedì.", "conversation",

@@ -177,8 +177,10 @@ def render(cfg: sys_config.Config, user: str | None, pid: str, task: str) -> dic
     if drv.status().get("state") in PRINTING:
         raise Busy("the printer is printing: the video can be made when the print is over")
     h = _entry(drv, task)
-    if not h.get("frames"):
-        raise KeyError(task)
+    if h.get("video"):                                  # made already (by the printer itself, or a click before)
+        return {"accepted": False, "ready": True}
+    if not h.get("frames"):                             # C1074: listed raw a moment ago, now neither — the printer
+        raise Busy("the printer is making this video now: it shows in the list in a few minutes")   # is rendering it
     out = drv.render(h["frames"])
     log.info("audit: printer %s timelapse %s render asked", pid, task)
     return out

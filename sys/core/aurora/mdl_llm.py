@@ -146,11 +146,11 @@ class LLM:
             # again — a new sample — not the text form
             if r.status_code != 500 or "does not match" not in r.text:
                 break
-            self.log.info("local model's output not read by the server (%s): asked again", r.text[:120])
+            self.log.info("local model's output not read by the server (HTTP %s): asked again", r.status_code)   # C1096
             r = httpx.post(self.url + "/v1/chat/completions", json=body, timeout=self.timeout)
         if r.status_code >= 400 and "tools" in body and "tool" in r.text.lower() and "does not match" not in r.text:
             LLM._no_tools = True                            # the model's template takes no tools: the text form
-            self.log.info("local model refused the tools as a list (%s): the text form", r.text[:160])
+            self.log.info("local model refused the tools as a list (HTTP %s): the text form", r.status_code)   # C1096
             r = httpx.post(self.url + "/v1/chat/completions", json=self._native(messages, max_tokens, think),
                            timeout=self.timeout)
         r.raise_for_status()

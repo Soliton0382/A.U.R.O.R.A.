@@ -107,8 +107,8 @@ def _plugin_user(cfg) -> str:
     try:
         from .sys_users import Users
         return "" if u == Users(cfg.base or cfg).admin_name() else u
-    except Exception:  # noqa: BLE001 — no users' database (single-user): no user
-        return ""
+    except Exception:  # noqa: BLE001 — C1088: the database unreadable: still that user, never the admin's archive
+        return u
 
 
 @dataclass
@@ -455,7 +455,7 @@ class PluginHost:
         Best effort (C891, N176 L8): a value of 8 characters or more, verbatim (also as the arguments' JSON escapes
         it) or in base64 (standard or URL-safe, padded or not, at any offset of a longer base64 text); a secret split,
         reversed, hex-coded or otherwise re-encoded passes — the cage and the approvals are the limits that hold."""
-        mine = set(p.manifest.get("env", [])) | set(p.manifest.get("env_as", {}))
+        mine = __import__("aurora.plg_sandbox", fromlist=["x"])._declared(p.manifest)   # C1108: what it really gets
         blob = json.dumps(args or {}, ensure_ascii=False)
         blob += "\n" + "\n".join(_strings(args))          # the strings as they are, not as JSON escapes them
         specs = {s["key"]: s for s in sys_config.load_schema()["settings"]}

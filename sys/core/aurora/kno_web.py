@@ -26,6 +26,9 @@ import httpx
 LOG = logging.getLogger("aurora.web")       # each engine's refusal said (C391: two searches failed and left no trace)
 UA = {"User-Agent": "Aurora/1.0 (https://github.com/Soliton0382/A.U.R.O.R.A.; personal assistant)"}
 ENGINES = ("auto", "duckduckgo,brave,mojeek", "bing,yahoo")       # M130: a burst of searches is refused by one engine
+# N197 F3b: ddgs 9.16 passes safesearch to brave, mojeek, startpage and google only (duckduckgo, bing, yahoo, yandex,
+# wikipedia take it and ignore it, «noqa: ARG002»; «auto» may pick them): a minor's search asks only these
+SAFE_ENGINES = ("brave,mojeek", "startpage,google")
 SYS_QUERY = ("Write a web search query (at most 8 words) for the GENERAL subject of this question, in its language: "
              "the topic, the work, the law, the scientific term. Never a private person's name, an address, a phone, an "
              "e-mail, a number that identifies someone, or any personal detail. Output only the query.")
@@ -62,9 +65,8 @@ def clean(cfg, q: str, words: int = 10, keep=None) -> str:
     of digits longer than a year dropped, at most `words` words. The paper archives' queries too (N64 phase 6:
     arXiv, EuropePMC, Wikipedia, GitHub got the reasoner's queries written from the question as they were).
     `keep(value)`: a PRIVATE value put back (query(): a town the user wrote)."""
-    from .sec_mask import BARE, PLACEHOLDER, Pseudonymizer
-    m = Pseudonymizer(cfg)
-    q = m.mask(q)
+    from .sec_mask import BARE, PLACEHOLDER, Pseudonymizer, checked
+    m, q = checked(lambda: Pseudonymizer(cfg), lambda p: p.mask(q))   # C1093: looked at by the local model
     if keep:
         for ph, v in list(m.to_val.items()):
             if ph.startswith("[PRIVATE_") and keep(v):
@@ -86,17 +88,39 @@ def brave_key() -> str:
         return ""
 
 
-def brave(query: str, n: int, key: str) -> list[dict]:
-    r = httpx.get("https://api.search.brave.com/res/v1/web/search", params={"q": query, "count": max(1, min(n, 20))},
+def safe_level() -> str:
+    """N197 F3b: the safe search of whoever searches — "strict" / "moderate" for a minor's band, "" for an adult (the
+    engines' default, as before). The API's own searches: the request's user. In the web plugin's process no band is
+    known: the minor's door (plg_access) passes it as the search's own argument."""
+    import os
+    if os.environ.get("AURORA_PLUGIN"):
+        return ""
+    from . import sys_context
+    if not sys_context.user():                           # background work, the admin's key: no band to read
+        return ""
+    try:
+        from . import sys_age_gate, sys_config, sys_context
+        return sys_age_gate.safesearch(sys_config.get(), sys_context.user())
+    except Exception:  # noqa: BLE001 — a band that cannot be read is no adult's: the strictest
+        LOG.warning("web search: the band could not be read: safe search strict")
+        return "strict"
+
+
+DDGS_SAFE = {"strict": "on", "moderate": "moderate", "off": "off"}
+
+
+def brave(query: str, n: int, key: str, safe: str = "") -> list[dict]:
+    params = {"q": query, "count": max(1, min(n, 20)), **({"safesearch": safe} if safe else {})}
+    r = httpx.get("https://api.search.brave.com/res/v1/web/search", params=params,
                   headers={"X-Subscription-Token": key, "Accept": "application/json"}, timeout=30)
     r.raise_for_status()
     return [{"title": x.get("title") or "", "url": x.get("url") or "", "text": x.get("description") or ""}
             for x in r.json().get("web", {}).get("results", []) if str(x.get("url", "")).startswith(("https://", "http://"))]
 
 
-def search(query: str, n: int = 6, region: str = "it-it") -> list[dict]:
+def search(query: str, n: int = 6, region: str = "it-it", safe: str | None = None) -> list[dict]:
     """[{"title", "url", "text"}]: the results' titles and snippets; [] when every engine refuses or fails."""
-    return search_why(query, n, region)[0]
+    return search_why(query, n, region, safe)[0]
 
 
 def why_failed(e: BaseException) -> str:
@@ -117,16 +141,18 @@ def why_failed(e: BaseException) -> str:
     return f"{name}: {msg}"
 
 
-def search_why(query: str, n: int = 6, region: str = "it-it") -> tuple[list[dict], list[str]]:
+def search_why(query: str, n: int = 6, region: str = "it-it",
+               safe: str | None = None) -> tuple[list[dict], list[str]]:
     """(results, each engine's failure in words): «no results» from an engine that answered, anything else a failure
     (C722: [] said «nothing» and «failed» alike)."""
     if not query.strip():
         return [], ["empty query"]
     why = []
+    safe = safe_level() if safe is None else (safe if safe in ("", *DDGS_SAFE) else "strict")   # unknown: strict
     key = brave_key()
     if key:
         try:
-            found = brave(query, n, key)
+            found = brave(query, n, key, safe)
         except Exception as e:  # noqa: BLE001 — over quota, down, a bad key: the engines without a key
             LOG.warning("web search: brave failed (%s: %s)", type(e).__name__, str(e)[:160])
             found, _ = [], why.append(f"brave: {why_failed(e)}")
@@ -138,9 +164,11 @@ def search_why(query: str, n: int = 6, region: str = "it-it") -> tuple[list[dict
         from ddgs import DDGS
     except ImportError:                                  # not installed: no web, said by the caller
         return [], why + ["ddgs: not installed (no key-free web search)"]
-    for i, backend in enumerate(ENGINES):
+    engines = SAFE_ENGINES if safe in ("strict", "moderate") else ENGINES
+    for i, backend in enumerate(engines):
         try:
-            found = DDGS().text(query, region=region, max_results=n, backend=backend)
+            found = DDGS().text(query, region=region, max_results=n, backend=backend,
+                                **({"safesearch": DDGS_SAFE[safe]} if safe else {}))
         except Exception as e:  # noqa: BLE001 — «No results found», a timeout, an engine down: the next one
             LOG.warning("web search: ddgs %s failed (%s: %s)", backend, type(e).__name__, str(e)[:160])
             found, _ = [], why.append(f"{backend}: {why_failed(e)}")
@@ -153,7 +181,7 @@ def search_why(query: str, n: int = 6, region: str = "it-it") -> tuple[list[dict
             if got:
                 return got, why
             why.append(f"{backend}: format (no result with a web address)")
-        if i + 1 < len(ENGINES):
+        if i + 1 < len(engines):
             time.sleep(1.5)
     return [], why
 

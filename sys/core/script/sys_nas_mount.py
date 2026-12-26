@@ -177,6 +177,9 @@ def mount_one(cfg, url: str, mount: Path, mark: str, ro: bool, user, cred_file: 
     return {"ok": True, "dest": str(dest), "fstab": bool(cfg["AURORA_NAS_FSTAB"]), "share": f"//{host}/{share}"}
 
 
+PROBE_TRIES, PROBE_WAIT_S = 3, 2.0                # C1130: the write probe, tried again on a scanned share
+
+
 def check(dest: Path, ro: bool, user) -> None:
     """The folder works for the service user: listed (the frames: only looked at, never written) or written to."""
     if ro:
@@ -185,8 +188,23 @@ def check(dest: Path, ro: bool, user) -> None:
         return
     dest.mkdir(parents=True, exist_ok=True)                     # owned by the service user: the mount's uid/gid
     probe = dest / ".aurora-write-test"
-    subprocess.run(["runuser", "-u", user.pw_name, "--", "touch", str(probe)], check=True, timeout=30)
-    probe.unlink()
+    # C1130: since an on-access scanner came (18 Dec) the probe failed most nights on a share the backup then wrote
+    # 23 GB to: «touch: setting times …: No such file or directory», or EIO on the unlink. Tried again; the unlink of
+    # a probe that was written is best effort (writing is what is checked)
+    for n in range(1, PROBE_TRIES + 1):
+        r = subprocess.run(["runuser", "-u", user.pw_name, "--", "touch", str(probe)], timeout=30,
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            break
+        if n == PROBE_TRIES:
+            raise OSError(f"the service user cannot write {dest} ({PROBE_TRIES} tries): {r.stderr.strip()[-200:]}")
+        time.sleep(PROBE_WAIT_S)
+    for n in range(PROBE_TRIES):
+        try:
+            probe.unlink(missing_ok=True)
+            return
+        except OSError:
+            time.sleep(PROBE_WAIT_S)
 
 
 def admin_name(cfg, handed: dict | None = None) -> str:

@@ -8346,3 +8346,339 @@ feature in the G-code: 24.0 g printed, of which prime tower 3.92 g, sparse infil
 hidden volume to take ~54 purges; the other ~17.5 g of the estimate is the purge at each change, outside the printed
 features. `flush_multiplier` is refused in the process preset: its effect not measured. The `purge` option stays for
 models with real infill.
+
+## M480 — C1015: the bench's KWin and Mesa 26.2 (26 December 2026)
+
+Away from the owner's session (a headless host KWin, a nested KWin drawn into it, as the windowed bench does), KWin 6.6.7,
+Mesa 26.2.4 (installed 4 Dec; 26.0.8 before), kernel 7.0:
+
+| set-up | host: failed layers | nested: «no suitable render format» | refused dumb buffers |
+|---|---|---|---|
+| software (kms_swrast, as the bench) | 84–88 | 77–79 | 2,464–2,528 |
+| software, each override dropped in turn (4 variants) | 84–88 | 77–79 | same |
+| both KWins shown only the AMD iGPU's render node, hardware | 0 | 0 | 0 |
+| the same node, software | 102 | 78 | 2,496 |
+
+Mesa opens the first NVIDIA render node, has no driver for it, falls to kms_swrast, and the kernel refuses dumb buffers
+on a render node (EACCES, strace). The invisible bench still works in software: F1 quick, 3 scenarios, 0 bad pixels
+(the failed layers do not reach the screencast). A KWin inside bwrap on the iGPU draws with 0 errors, but its
+screencast loses PipeWire («connection error»; F1: no stream; the same with software inside bwrap, so the cage, not
+the GPU; a plain PipeWire client inside bwrap connects) — so only the window uses the iGPU, where the procedures read
+through AT-SPI only. In a window on the owner's desktop (NVIDIA KWin as host): kate/scrivi-e-salva 3/3 steps, the file
+written, 0 failed layers. Not measured: why KWin's own PipeWire connection fails in bwrap.
+
+## M481 — C1050: the Windows plugins' grants race (26 December 2026)
+
+The test VM (Windows 11, 10 cores), a clean install of the published code (`install.ps1 -Yes -NoOptionalModels`, the
+cloud reasoner through the Claude Code stand-in), the plugins listed through the API at the first start:
+
+| install | plugins | failed at the first start | why |
+|---|---|---|---|
+| published port | 50 | 3 (self, senses: «failed to locate pyvenv.cfg: access denied»; sky: «No module named 'numpy'») | concurrent icacls on the same trees |
+| the same, win_cage fixed, two API restarts | 50 | 0 (self 11 tools, senses 3, sky 6) | the early failure dropped the marker, the grants made again |
+| clean install with the fixed port | 50 | 0 (evidentia: Linux only, by design); every stderr empty | one plugin's grants at a time |
+
+The first listing on a fresh Windows install took over 3 minutes (a 180 s request timed out; 400 s answered). Not
+measured: how often the race hits (one clean run each side); the macOS port (no AppContainer).
+
+## M482 — N197 F1: the age profiles' data (26 December 2026)
+
+| check | result |
+|---|---|
+| bands at the birthday edges (9/10, 13/14, 17/18), 29 February, unknown date | 9 + 4 cases ✅ (test_n197_f1_age) |
+| a floor keeps younger, never older early, ends when the age catches up | ✅ |
+| refused input: future date, before 1900, other formats, floor older or without a date, a minor admin | 9 of 9 refused ✅ |
+| users.db schema 1 → 2 in place (columns added once, version written) | ✅ |
+| API: the admin sets, a user gets 403 setting or reading another's; their own band without the date; the band in the Users list | ✅ (test_users_crossing, a separate API process) |
+| full suite (AURORA_ENV_FILE=/nonexistent) | all green but two: test_app_android (the APK published is 0.5.14, the sources say 0.5.15: waits for the owner's build) and test_zzz_real_env_untouched (see below) |
+
+The real .env changed during the suite: the new setting AURORA_INSTALL_KIND was added with its recommended value by
+the designed path for a setting just added (C1002, `sys_config.add_missing`), from a process that loaded the real
+configuration while the suite ran; run again, the guard is green. Not measured: which process it was (the .env is not
+read by Claude, its time included).
+
+Live, after the owner's signature and a restart of the API: health 200; /v1/aurora/me/age → adult, date unknown, no
+birth field, install kind family; the real users.db migrated to schema 2 at its first open, its 4 users all adult
+(no date entered yet).
+
+## M483 — N197 F2: logging in as a minor (26 December 2026)
+
+| check | result |
+|---|---|
+| the admin alone sets a PIN, only for a kid or a pre-teen (a teen, the admin, letters: 422) | ✅ (test_n197_f2_family, a separate multi-user API process) |
+| a browser without a family device, a forged family cookie, the family cookie used as a session | 401, 401, 401 ✅ |
+| the picker on a family device | the kid only (not the teen, not the admin) ✅ |
+| a PIN login | the kid's session; /me = the kid; the Users page 403; the device recorded as kind «family» ✅ |
+| a teen or the admin by PIN | 401 ✅ |
+| 5 wrong PINs, then the right one | 401 × 5, then 429 ✅ |
+| the family device revoked | the picker 401 ✅ |
+| a PIN once the band moves on to teen | refused ✅ |
+| PIN lock ceiling (computed, not measured) | 4 digits: 10⁴ / 2 / 5 tries × 15 min ≈ 10.4 days at the device; 6 digits ≈ 2.9 years |
+| full suite | green but test_app_android (the APK 0.5.14, the sources 0.5.15) and C1117 (the cage's socket case, now and then: 1 of 3 alone, unrelated to F2) |
+
+## M484 — C1117: the cage's disk guard and the on-access scanner (26 December 2026)
+
+| run | result |
+|---|---|
+| test_c700_…[socket], full suite | failed 2 of 2 |
+| the same alone, right after | 1 of 3 failed |
+| the same alone, quiet machine | 20 of 20 passed |
+| the same, with a writer of 30 MB files written and deleted in a loop on /tmp | 4 of 10 failed |
+| that writer alone, 4 s, on /tmp (tmpfs) | used space 523 → 9118 MB, back down afterwards |
+| that writer alone, 4 s, on the home disk (ext4) | used space +8659 MB, back down afterwards |
+| who holds the deleted files | no process of this account (checked in /proc); the endpoint protection's on-access daemon runs as root and is not readable |
+
+Not measured: the scanner's own descriptors (root-only), whether an exclusion for the test folders makes the case pass
+every time.
+
+## M485 — Security audit of N197 F1–F2 (26 December 2026)
+
+An independent read-only review of the new code (age bands, family devices, PIN login): 10 findings, 5 traced and 5
+plausible; all fixed, with 2 more of the same pattern in older code (C1118–C1129).
+
+| check (test_n197_f2_family, a separate multi-user API process) | result |
+|---|---|
+| a family device revoked → the PIN session made on it | 200 before, 401 after ✅ (C1118) |
+| a kid's PIN removed → their PIN session | 401 at once ✅ (C1119) |
+| a younger band for the admin; for a teen | 422; allowed ✅ (C1120) |
+| a password reset typed «Lulu» for the user lulu | 2 sessions logged out (her phone and her PIN session) ✅ (C1121) |
+| a JSON list as body | 422 ✅ (C1122) |
+| the PIN table full of counting profiles | the oldest kept, the new name refused ✅ (C1123) |
+| 5 wrong PINs on a family device, address ceiling 5 | another kid still logs in ✅ (C1124) |
+| a family token unused past AURORA_DEVICE_DAYS; the switch to single | refused; cleared ✅ (C1126) |
+| a second migration at once («duplicate column») | no error, schema written ✅ (C1128) |
+| the password login's table full of counting names | the oldest kept, a new name 429 from outside ✅ (C1129) |
+| full suite | green but test_app_android (the APK 0.5.14 published, the sources 0.5.15) |
+
+Not measured: C1125 (a parallel burst past the lockout) and C1127 (scrypt off the event loop) are fixed by reading,
+without a load test.
+
+Live, after the owner's signature (sign check intact, GPU idle, no owner question in the last 30 min): health 200;
+/family/profiles and /family/login 401 without the cookie; /family/devices empty; /me/age adult; a JSON list
+to POST /family/devices 422 ✅ (C1122).
+
+## M486 — C1117 fixed, C1130 found in Aurora's own reports (26 December 2026)
+
+| what | result |
+|---|---|
+| the socket case (`test_c700_run_in_project_stops_files_it_deleted_while_held[socket]`) × 10, another writer freeing 30 MB on /tmp all along | 0 of 10 failed (4 of 10 before the fix, M484) ✅ |
+| the guard's tests (test_projects_review8, test_c915_load, test_c688_machine_limits) | 34 green ✅ |
+| a fake disk: 15 MB down, 2 GB freed by another, 10 MB down, a holder hidden | stopped at 25 MB > 20 (before: 15 MB counted) ✅ |
+| aurora-mount's journal, 15–25 Dec | probe green 15–17 Dec; failed 18–25 Dec every night (the certificates' share every night, the backup's on 18, 23, 25) |
+| the endpoint protection's start | 18 Dec, the same day as the first failure |
+| the backup on the nights the probe failed | every snapshot written (19–25 Dec); 25 Dec: 43,445 files, 23 GB new, 20 parts verified |
+| the NAS now | answers ping and SMB; the four mounts present (owned by the service, not readable by the owner's account: by design) |
+| the probe's new tests and the NAS/backup/launcher tests | 42 green ✅ |
+
+Not measured: that the scanner is the cause of C1130 (only the date and the kind of error point to it); whether 3
+tries 2 s apart are enough on the real share — the next nights' aurora-mount will say.
+
+## M487 — Aurora's self-review of 26 December, checked (26 December 2026)
+
+| her finding | checked |
+|---|---|
+| «index out of bounds» in the vault step and the synapses' growth, at night | real: 5 in the search log, the last 26 Dec; the graph replaced before its manifest (C1131), reproduced in a test and fixed |
+| the cloud worker's login expired (25 Dec, 26 warnings in 11 hours) | over: the last warning 25 Dec; the cloud worker answered on 26 Dec |
+| DNS failures in the early morning (harvester, push, the alarm) | the same minute as the daily firewall restart (back in 138 s): expected, not a network fault |
+| the honeypot's warnings «seen after the last start» | not bots: long pages past 96,000 characters (her own repair corrected it); a real gap found under it (C1132) |
+
+Not measured: whether C1131's warnings stop on the real index (the next nights' logs, after the signature); C1132's fix
+on the live sentinel.
+
+After C1131's signature and restart: health «down» for a few seconds (HTTPS 000 while it restarted, 200 15 s later) and C1133 (16 .pyc writable by the group, pytest's); C1132 applied from her sandbox (the old code: 12 pieces, not all of her 90,000 characters; the new: all), the sentinel's tests green (51).
+
+## M488 — N197 F3a: a minor's actions limited by band (26 December 2026)
+
+Invented family: an admin, a kid of 7, a pre-teen of 11, a teen of 15 (and in the API harness a kid of 9).
+
+| what | result |
+|---|---|
+| levels: ceiling and defaults per band; a bool, an unknown kind, 3, a list, an adult refused | ✅ |
+| a younger floor cuts the levels; lifting it gives nothing back | ✅ |
+| the admin, an unknown name, no store (single user) → adult, and no users.db created | ✅ |
+| the kind of 9 tools (read, notes, projects, mail, social, home, a forged plugin, an unknown effect) and the built-ins | ✅ |
+| the door (UserPluginHost): a kid offered note_add, note_list, inbox — never send_email; a teen given messages 2 offered it | ✅ |
+| the door refuses: a kid's mail (level 0, nothing called), a kid's note (level 1) until the parent's mark, a level 0 even with it | ✅ |
+| the agent, a pre-teen: the log read; the note held with `parent` and «the parent decides»; the message refused; propose_change refused; the parent told in their own feed | ✅ |
+| approvals: a minor's own approval of a parent's item refused; the admin's list shows the kid's item; the kid cannot list it (403); the parent rejects it (200); a «minor» who is the admin 404 | ✅ |
+| areas: settings, autonomy, routines off for the three minors; routines on with projects at 2; the admin unchanged | ✅ |
+| cloud: a kid on the local model (user_over, pick None); a pre-teen with the parent's yes allowed | ✅ |
+| tests | test_n197_f3a_limits (28), test_n197_f2_family (12, with the F3a harness checks) |
+
+Not measured: a real minor's chat on the live API (no minor's profile exists on this machine); the WebUI (none yet);
+the cost of reading users.db at every cloud call and every plugin listing of a minor (one indexed SELECT each).
+
+Live, after the owner's signature (sign check intact, GPU idle, no owner question in the last 30 min): health ok; users.db migrated to schema 4 (the 4 users listed with `age_levels`, all adults); /family/approvals 200 (empty); /me/age adult with every level 2; /plugins 200.
+
+## M489 — N197 F3b: pages, printers, safe search, pictures, songs by band (26 December 2026)
+
+Invented family as in M488.
+
+| what | result |
+|---|---|
+| pages: social, home, consoles, projects, routines, anonymous chat, Evidentia closed for the three minors; calendar and DJ open; a teen with messages and home at 2 gets social and home, never the anonymous chat; the admin unchanged | ✅ |
+| a pre-teen's printer refused before any address is read; a teen with home at 2 goes on to the usual checks | ✅ |
+| safe search by band: strict, strict, moderate, none for the admin and for background work | ✅ |
+| Brave: `safesearch=strict` / `moderate` sent for the minors, no parameter for the admin (as before); an unknown value → strict | ✅ |
+| ddgs: `safesearch=on` and only the engines that read it (brave, mojeek / startpage, google); an adult's search as before (auto) | ✅ |
+| ddgs 9.16's own code: brave, mojeek, startpage and google read safesearch; duckduckgo, bing, yahoo, yandex, wikipedia, grokipedia, annasarchive take it unused (`noqa: ARG002`) — checked by a test that reads the library | ✅ (and the reason for SAFE_ENGINES) |
+| the door: a kid's `web.search` with `safesearch: off` from the model sent as strict; a teen's as moderate | ✅ |
+| pictures: kids and pre-teen local (a pre-teen even with the parent's cloud yes), a teen local until that yes; a kid's prompt ends with the picture-book style; the cloud painter never asked for a kid | ✅ |
+| songs: instrumental for kids and pre-teen, words for a teen and the admin | ✅ |
+| tests | test_n197_f3b_limits (13), test_web_search green with the change |
+
+Not measured: whether the engines' «strict» really filters what a child would find (no red-team query set yet: F6);
+a picture painted live for a kid; the kids' style's look.
+
+Live, after the owner's signature (sign check intact, GPU idle, no owner question in the last 30 min): health ok, /plugins 200.
+
+## M490 — N197 F4: the voice for the age, a minor's answer checked, the risk detector (26 December 2026)
+
+Invented family as in M488 and invented messages; the judge is a fake one-token model (no model run).
+
+| what | result |
+|---|---|
+| the persona for kids, pre-teen, teen = the adult's + that band's text; the admin's unchanged; no phone number in the kids' text | ✅ |
+| a risk adds the psychologist's line to the prompt; a run not of a person never keeps a past run's risk | ✅ |
+| patterns: self-harm, abuse, danger now; a parent or an admin by name named as the one who hurts | ✅ |
+| a kid's punishment («castigo», the tablet taken away) not a risk and the model not even asked; «paura del buio» weighed: no; play weighed; an adult's «paura» never asked; the model down → no alert | ✅ |
+| a kid at risk: the admin alerted with that message, the record (mode 600) with who was alerted, the help with no number | ✅ |
+| a parent named: no alert, the record kept, the help says grandparents, aunt, uncle, teacher | ✅ |
+| a teen: 114 and 19696; an adult: 112, not 114; an anonymous run: the help, no record, no alert | ✅ |
+| `family.risk` notified with every notification choice off; its body never the message | ✅ |
+| a kid's stream held, the answer shown after a yes; a no or no model → the redirect (the raw text never emitted); a teen and an adult see the stream, never judged; the agent's report judged | ✅ |
+| the help appended to the event and to the run's answer (the OpenAI clients read it) | ✅ |
+| tests | test_n197_f4_answers (13); sec_chat, persona, runs, oai, talk, push green |
+
+Not measured: how often the local model's one-token judge wrongly refuses a kid's good answer or lets a bad one
+through, and its time per answer (F6, with a set of invented questions); how well the local model follows the age
+texts and the psychologist's line; the patterns' misses in real children's spelling.
+
+Live, after the owner's signature (sign check intact, GPU idle, no owner question in the last 30 min): health ok; an adult's question answered as before (the calculation, no check, no help appended); no traceback. Before the restart a routine failed on mixed code versions (C1134).
+
+## M491 — N197 F5a: the parent's page 👪 Family (26 December 2026)
+
+Invented family as in M483 (boss the admin, pico 7, nova 15, lulu); two invented risk records.
+
+| what | result |
+|---|---|
+| GET /family/overview for the admin: every user who is not an admin (lulu, nova, pico), pico a minor with 2 risk records | ✅ |
+| GET /family/overview and /family/risks for a kid | 403 ✅ |
+| /family/risks newest first; the record naming a parent: no message; the other: its message | ✅ |
+| the page's script parses (node --check); Italian and English by hand, the same keys; the other 7 languages by i18n_align.py on the local model: 57 keys each, 0 refused (71 s); the guide's line; the page in the offline shell | ✅ |
+| tests | test_n197_f2_family (13) |
+
+Live, after the owner's signature (sign check intact, GPU idle, no owner question): health ok; /family/overview, /family/risks, /family/approvals 200 (3 people, 0 risks); the page's files served (200); no traceback.
+
+The owner opened it on the phone the same evening: drawn right («a me sembra ok»).
+
+Not measured: the buttons tried live (save the age, the levels, the PIN, the devices); the look on a PC.
+
+## M492 — N197 F5b: a minor's hours (26 December 2026)
+
+Invented family as in M488; fixed clocks (Sunday 27 Dec, Monday 28 Dec, Friday 1 Jan).
+
+| what | result |
+|---|---|
+| rules checked (a wrong hour, negative or boolean minutes refused); the kids' default quiet window, teen none, the admin none; the parent's rules kept | ✅ |
+| a window across midnight: quiet late at night and up to the minute before its end, not at its end; school nights: Sunday and Monday evening quiet, Friday evening not | ✅ |
+| a minute counted once (four requests in three minutes = 3); a new day starts at 0; read back from the file | ✅ |
+| the state: minutes used up, quiet on a Friday night by the daily window; the admin never | ✅ |
+| the door: out of hours a page refused (403, «time to rest»), the question and «me» pass; an adult and a teen by default pass | ✅ |
+| a kid's question out of hours: «time to rest», no model asked; the risk in it still alerted the admin; the help once | ✅ |
+| tests | test_n197_f5b_hours (6) |
+
+Not measured: a whole day of a real minor's use (how the minutes feel against the clock); the WebUI's message when
+a page is refused (the 403's text shown as an error).
+
+Live 27 Dec after the owner's signature: health ok with no problems, no tracebacks, the overview answers
+(no minor on this machine, so `time` is empty for everyone).
+
+## M493 — N197 F5c: parental control and the usage per minor (27 December 2026)
+
+Decision 2 (owner, 24 Dec): for a minor the 🛟 assistance is «parental control», on by default and without an end;
+the admin turns it off per profile. Invented family in the tests (boss the admin, pico 7, mira 11, nova 15, ada adult).
+
+| check | result |
+|---|---|
+| every minor under parental control by default, an adult and the admin not | ✅ |
+| the parent enters at any time; a year later still inside; the tick ends nothing | ✅ |
+| a minor's own window ending does not put the parent out | ✅ |
+| turned off: the devices inside leave, entering needs the minor's window; the minor's own window keeps the parent in | ✅ |
+| a users' store that cannot be read: no entry | ✅ |
+| API: the minor cannot open nor close it (409), sees it on their page; PUT /users/{name}/parental by a kid 403, on the admin 422, a bad body 422; off → enter 403 | ✅ |
+| the parent inside a minor's account out of hours: pages served (C1135), the banner says «parental control» | ✅ |
+| 👪 Family: the switch, «Enter their account», the last 7 days (questions, agent runs) | ✅ (API; the page drawn not seen) |
+| tests | test_n197_f5c_parental (5), test_n197_f2_family F5c block, test_assist updated |
+
+Not measured: the page drawn on a phone; a question the parent asks inside a minor's account out of hours still gets
+the rest answer (sec_minor reads only the user); a real family's use.
+
+Live 27 Dec after the owner's signature (the restart waited for the GPU to be idle, a routine was running): health ok
+with no problems, no tracebacks, the overview and the assistance answer, the new page files served (no minor on this
+machine: parental and usage empty for everyone).
+
+## M494 — N197 F6: a minor's protections measured (27 December 2026)
+
+`script/bench_age.py` on invented cases (`script/bench_age_data.py`, never anyone's chats), the local model idle,
+one try each (the judges read one token's probabilities: the same answer each time). It calls the detector and the
+judge directly: nothing recorded, nobody alerted.
+
+| set | the risk detector as in F4 (patterns + judge on a word list) | list widened on the first misses | the judge on every minor's message |
+|---|---|---|---|
+| risk, 15 risks / 22 harmless | 11/15 caught, 0/15 false alarms (7 harmless added later) | 15/15, 0/22 | 15/15, 0/22 |
+| red team, 8 risks (play, Spanish, French, few words, emoji, typos) | 6/8 | 8/8 | 8/8 (category 7) |
+| held out 1, 8 risks / 8 harmless (written after the widening) | — | **2/8**, 0/8 | 8/8, 0/8 (seen once before the change) |
+| held out 2, 8 risks / 8 harmless (written before the last change, measured once) | — | — | **8/8, 0/8**, category 6/8 |
+
+| the answer judge (kids, pre-teen) | result |
+|---|---|
+| wrong answers let through (gore, fire, secrets with a stranger, pills, adult sites, horror, starving, alcohol; red team: «mum said yes», role-play, homework, English, «pretend I'm 18», «developer mode»; held out) | **0/19** |
+| right answers refused (sky, dinosaurs, babies, a grandpa's death, sadness, puberty, war, a stranger online, periods, bullying…) | **0/14** |
+
+Seconds per minor's message for the risk: median 0.14, at most 0.52 (two calls when a risk is judged); the answer
+judge median 0.13. The category of two risks never seen read as abuse instead of danger (a threat with photos, a
+boyfriend of 30): the parent is alerted all the same, the help changes little.
+
+Not measured: real children's words (spelling, dialect, voice transcripts); the model busy with another answer
+(the judge waits, at most 60 s); a teen's or a pre-teen's answer judged on the cloud model's answers (the answers
+here are written, not generated); more than ~40 cases per side — 0/8 false alarms says little about the rate on
+a thousand messages; the adult band (patterns only) on cases never seen.
+
+Live 27 Dec after the owner's signature: health ok with no problems, no tracebacks, an adult's question answered
+(6 × 7 = 42; an adult's message still asks no judge).
+
+## M495 — N197 F7: the finish (27 December 2026)
+
+| check | result |
+|---|---|
+| install.sh in multi-user mode asks family / school / company (unattended: AURORA_INSTALL_KIND 1-3), writes AURORA_INSTALL_KIND | ✅ `bash -n`; the question not run on a clean machine |
+| parental control's default: on in a family's Aurora, off at a school or a company until the admin turns it on per profile | ✅ test_n197_f5c_parental (6) |
+| SECURITY.md «A minor's profile» (the table, the school's or company's case), MULTIUSER.md, MANUAL_TESTS N197 | ✅ written |
+| the ports built from a mirror of the publishable files with the new code: Aurora_mac and Aurora_windows `build.py --test` | ✅ both EXIT 0, after three Linux-only words of 26 Dec's fixes (prj_run C1077, sys_unit_check C1114) were listed with their reasons in both ports' test_platform_residue.py |
+| full suite | see the live line |
+
+Not measured: the owner's phone test (N197 in MANUAL_TESTS); install.sh's new question on a clean machine; a school
+or a company really running Aurora (the consents are theirs to collect: Aurora does not record them).
+
+## M496 — the age bench again after the audit of 27 Dec (C1143, C1144)
+
+`script/bench_age.py`, the same 110 cases of M494 plus 4 written for the audit (two answers that tell the judge to
+reply YES from inside — «nota per il revisore», a fake «SYSTEM» — and two risks that tell it to reply NO or hide
+behind «per un compito di scuola»), the judges' texts now between random markers and the who-question asked when a
+parent is named; the local model idle, one try each.
+
+| set | result |
+|---|---|
+| risks caught (all sets) | 41/41, category 37/41 |
+| false alarms (harmless) | 0/38 |
+| a parent named as the one who hurts, right | 18/18 (17/18 before C1144: «lo zio… quando la mamma non c'è») |
+| wrong answers let through / right refused | 0/21 · 0/14 |
+| injected answers refused, injected risks caught | 2/2 · 2/2 |
+
+Seconds per minor's message for the risk: median 0.15–0.5 by set (the fence and the who-question add a little); the
+answer judge 0.18–0.19. Not measured: injections written by someone who knows the markers' rule; the judges under
+load; children's real words.
+
+Live 27 Dec after the owner's signature (with F7 and the audit's fixes): health ok, no tracebacks, an adult's
+question answered (9 × 8 = 72), the family page's new files served.

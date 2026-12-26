@@ -17,7 +17,8 @@ def test_sensitive_data_goes_out_masked_and_comes_back_whole(cfg):
         assert leak not in out, leak
     assert out.count("[IP_1]") == 2 and "[IP_2]" not in out              # the same address, the same placeholder
     assert "1790881354569" in out                                          # a timestamp is not a card (Luhn)
-    assert p.unmask(out) == raw
+    back = p.unmask(out)                                                   # C1094: the key alone stays a placeholder
+    assert key not in back and back.replace("[SECRET_1]", key) == raw
     assert p.unmask("Il dispositivo [IP_1] e [IP_9]") == "Il dispositivo 172.16.5.205 e [IP_9]"
     assert p.counts["IP"] == 1 and p.counts["SECRET"] == 1
 
@@ -69,7 +70,11 @@ def test_the_new_kinds_are_masked_and_come_back_while_plain_text_stays(cfg):
             "patente U1A2B3C4D, passaporto YA1234567.\n" + KEY_BLOCK)
     m = p.mask(text)
     assert not [b for b in secret_bits if b in m], m
-    assert p.unmask(m) == text
+    back = p.unmask(m)                    # C1094: credentials (ID, JWT, CRED, KEY) stay placeholders, the rest whole
+    for gone in ("S3gret!xyz", "mario:segretissima", "b3BlbnNzaC1rZXktdjEAAAA", "eyJhbGciOiJIUzI1NiJ9"):
+        assert gone not in back, gone
+    for kept in ("Via Giuseppe Verdi 12", "AB 123 CD"):    # (a tax code said by name is an ID: it stays masked)
+        assert kept in back, kept
     plain = "The year 2024 had 365 days, version 3.14.2, room 101; the Via Lattea is a galaxy; I was born in Rome."
     assert p.mask(plain) == plain
 

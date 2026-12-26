@@ -56,12 +56,14 @@ class Devices:
             json.dump(items, f, indent=1)
         os.replace(tmp, self.file)
 
-    def register(self, name: str, agent: str, user: str | None = None, kind: str = "device") -> tuple[str, dict]:
+    def register(self, name: str, agent: str, user: str | None = None, kind: str = "device",
+                 family: str = "") -> tuple[str, dict]:
         """A new device of `user` (none: the admin's, as before multi-user): returns (token, public record). The token
         is shown only now."""
         token = secrets.token_urlsafe(32)
         rec = {"id": uuid.uuid4().hex[:12], "name": name.strip()[:80] or "device", "agent": agent[:200],
                **({"user": user} if user else {}), **({"kind": kind} if kind != "device" else {}),
+               **({"family": family} if family else {}),
                "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "last_seen": time.strftime("%Y-%m-%dT%H:%M:%S"),
                "token_sha256": _hash(token)}
         with _lock:
@@ -84,7 +86,22 @@ class Devices:
                 rec["last_seen"] = time.strftime("%Y-%m-%dT%H:%M:%S")
                 self._last_touch[rec["id"]] = time.time()
                 self._save(items)
+        if rec and rec.get("kind") == "family" and not self._pin_session_ok(rec):
+            return None
         return rec
+
+    def _pin_session_ok(self, rec: dict) -> bool:
+        """N197 F2 (audit 26 Dec, C1118–C1119): a PIN session ends with its family device, the PIN and the kid's band —
+        a revoked tablet, a PIN removed, a birthday into the teen band. Read at every request of such a session only."""
+        from . import sys_age, sys_family, sys_users
+        try:
+            if not rec.get("family") or sys_family.FamilyDevices(self.cfg).get(rec["family"]) is None:
+                return False
+            u = sys_users.Users(self.cfg).by_name(rec.get("user", ""))
+        except Exception:                               # noqa: BLE001 — unreadable: no session, never the admin's
+            return False
+        return bool(u and u["role"] != "admin" and u["has_pin"]
+                    and sys_age.band(u["birth"], u["band_floor"]) in sys_users.PIN_BANDS)
 
     def list(self) -> list[dict]:
         with _lock:

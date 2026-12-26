@@ -226,7 +226,10 @@ def reflections(type: str | None = None, n: int = 30) -> list[dict]:
     p = pipeline()
     if not p.reader.layout.shards("memory", "reflection"):
         return []
-    items = [s for s in p.reader.recent(500, domain="reflection") if type is None or s.extra.get("type") == type]
+    from aurora import sys_users_groups
+    dreams = sys_users_groups.may_use_now(cfg.now(), "dreams")   # C1109 (audit 26 Dec): the dreams' switch holds here
+    items = [s for s in p.reader.recent(500, domain="reflection") if (type is None or s.extra.get("type") == type)
+             and (dreams or s.extra.get("type") != "dream")]
     return [{"sid": s.sid, "type": s.extra.get("type"), "text": s.text, "created_at": s.created_at,
              "extra": {k: v for k, v in s.extra.items() if k not in ("turns", "fragments")}}
             for s in reversed(items[-max(1, min(n, 200)):])]

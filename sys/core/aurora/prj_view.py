@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import prj_print, sys_config
+from . import prj_print, prj_safeio, sys_config
 
 # material → its look: base colour (linear 0-1), metallic 0/1, roughness 0-1; copper is the enamelled wire of a coil
 # (redder than bare copper, whose own colour looks almost white once on screen)
@@ -71,7 +71,10 @@ def scene(cfg: sys_config.Config, project: str) -> list[dict]:
 
 def mesh(cfg: sys_config.Config, project: str, model: str, k: int, exploded: bool = False) -> Path:
     """The STL of one part, where it sits in the assembly or in the exploded view."""
-    f = prj_print._folder(cfg, project, model) / f"{'exploded' if exploded else 'part'}_{int(k)}.stl"
+    folder = prj_print._folder(cfg, project, model)
+    f = folder / f"{'exploded' if exploded else 'part'}_{int(k)}.stl"
+    if not prj_safeio.plain(folder.parents[1], f):                # C1081: never through a link
+        raise FileNotFoundError("no such part")
     if not f.is_file():
         raise FileNotFoundError("no such part")
     return f

@@ -27,8 +27,8 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "sys" / "core"))
+ROOT = Path(os.environ.get("INSTALL_ROOT") or Path(__file__).resolve().parents[3])   # C1116: run from the copy
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from aurora import sys_cve  # noqa: E402
 

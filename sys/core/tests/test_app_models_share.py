@@ -34,7 +34,11 @@ def test_the_model_goes_only_to_aurora_s_endpoint_with_the_device_s_login():
 
 def test_the_window_hands_models_over_and_keeps_other_downloads_as_before():
     dl = MAIN.split("private void download(")[1].split("\n    }\n")[0]
-    assert "ModelUpload.download(this, url, agent, disposition)" in dl and "outside(Uri.parse(url))" in dl
+    # C1076 (audit 26 Dec): a model found by the window is sent only after the person says yes in a dialog
+    assert "askModel(url, agent, disposition)" in dl and "outside(Uri.parse(url))" in dl
+    ask = MAIN.split("private boolean askModel(")[1].split("\n    }\n")[0]
+    assert "ModelUpload.plan(url, disposition)" in ask and "ModelUpload.start(this, p[0], p[1], agent)" in ask
+    assert "setNegativeButton" in ask                                     # «no» sends nothing
     assert "DownloadManager.Request" in dl                                # Aurora's own files: the system's downloader
     nav = MAIN.split("public boolean shouldOverrideUrlLoading(")[1].split("\n            }\n")[0]
     assert "r.hasGesture()" in nav                                        # a preview navigating by itself sends nothing

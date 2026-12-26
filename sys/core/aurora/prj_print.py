@@ -49,13 +49,16 @@ def _folder(cfg: sys_config.Config, project: str, model: str | None = None) -> P
         if not prj_policy.NAME.fullmatch(v or ""):
             raise ValueError("bad name")
     p = cfg.path("AURORA_PROJECTS_DIR") / project
-    if not p.is_dir():
+    if not p.is_dir() or p.is_symlink():          # C1079: a project is a real folder, never a link
         raise ValueError("no such project")
     return p / "cad" if model is None else p / "cad" / model
 
 
 def _listed(folder: Path) -> list[dict]:
     """parts.json's parts, in the order of part_<k>.stl."""
+    from . import prj_safeio
+    if not prj_safeio.plain(folder.parents[1], folder / "parts.json"):    # C1081: never through a link
+        return []
     try:
         listed = json.loads((folder / "parts.json").read_text(encoding="utf-8")).get("parts", [])
     except (OSError, ValueError):
@@ -68,7 +71,7 @@ def _parts(folder: Path) -> list[dict]:
     out = []
     for k, p in enumerate(_listed(folder)):
         stl = folder / f"part_{k}.stl"
-        if not stl.is_file():
+        if not stl.is_file() or stl.is_symlink():                   # C1081 (the folders: _listed checked them)
             continue
         slug = re.sub(r"[^a-z0-9]+", "-", str(p.get("name", "")).lower()).strip("-")[:40] or f"part-{k}"
         out.append({"sign": p.get("sign", k), "name": p.get("name", ""), "size_mm": p.get("size_mm"),

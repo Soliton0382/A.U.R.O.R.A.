@@ -98,3 +98,12 @@ def test_the_published_sources_kept_here_match_their_tree():
     want = R.profile_files((src / "tree.json").read_bytes())
     bad = [rel for rel, sha in want.items() if R.blob_sha((src / rel).read_bytes()) != sha]
     assert len(want) == 633 and bad == []
+
+
+def test_c1023_a_preset_name_with_spaces_is_fetched_quoted(tmp_path):
+    files = {**vendor_files(), "Elegoo/filament/Elegoo ABS @base.json": b'{"name": "Elegoo ABS @base"}'}
+    net = Net(site("2.6.0", files=files))
+    out = R.sources("v2.6.0", tmp_path / "a", net)
+    assert out["fetched"] == len(files)
+    assert f"{R.RAW}/v2.6.0/resources/profiles/Elegoo/filament/Elegoo%20ABS%20%40base.json" in net.asked
+    assert (tmp_path / "a" / "Elegoo/filament/Elegoo ABS @base.json").is_file()

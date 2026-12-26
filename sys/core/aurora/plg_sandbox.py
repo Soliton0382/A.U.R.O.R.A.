@@ -423,6 +423,9 @@ def wrap(cmd: list[str], folder: Path, manifest: dict, filtered_env: Path, cfg: 
     # /run hidden (C420: docker, libvirt, the system D-Bus and the firewall helper's sockets were reachable from a
     # plugin), the resolver's folder put back for the plugins with a network (/etc/resolv.conf points there)
     args += ["--tmpfs", "/run"]
+    for share in ("/mnt", "/media", "/srv"):                   # C1085 (audit 26 Dec): the NAS shares, other disks —
+        if Path(share).is_dir() and not Path(root).resolve().is_relative_to(share):   # as the projects' cage hides them
+            args += ["--tmpfs", share]                         # (a path a plugin names comes back with read_paths)
     keep = (Path(root).resolve(), Path(status).resolve(), Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve())
     hidden_groups, hidden_socks = group_places(keep)
     for g in hidden_groups:                                     # C875: the sockets of the account's groups

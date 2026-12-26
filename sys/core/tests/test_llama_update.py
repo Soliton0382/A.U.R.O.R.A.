@@ -45,8 +45,11 @@ class Shell:
             sub = a[5:]
             if sub[0] == "fetch":
                 return Done(1, "", "fatal: unable to access github") if self.fetch_fails else Done()
-            if sub[:2] == ["rev-parse", "FETCH_HEAD"]:
+            if sub[:2] == ["rev-parse", "FETCH_HEAD"] or (sub[0] == "rev-parse" and sub[1].startswith("refs/tags/")):
                 return Done(0, self.remote + "\n")
+            if sub[0] == "for-each-ref":                  # C1113: the releases, the newest first (one too young)
+                import time as _t
+                return Done(0, f"b9999 {'f' * 40} {int(_t.time())}\nb9000 {self.remote} {int(_t.time()) - 3 * 86400}\n")
             if sub[:2] == ["rev-parse", "HEAD"]:
                 return Done(0, self.head + "\n")
             if sub[0] == "log":
@@ -366,3 +369,11 @@ def test_measure_drops_the_warm_up_and_takes_the_median(monkeypatch):
     body = sent[0][1]
     assert body["temperature"] == 0 and body["ignore_eos"] and body["cache_prompt"] is False
     assert sent[-1][1]["temperature"] == 0 and sent[-1][1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_c1113_only_a_release_two_days_old_is_built(box, monkeypatch):
+    """C1113 (audit 26 Dec): the default branch's newest commit was built and promoted; now an aged release tag."""
+    sha, _ = U.fetch(box["cfg"])
+    assert sha == box["shell"].remote                    # b9000 (3 days), never b9999 (a minute old)
+    fetched = [c for c in box["shell"].calls if c[:1] == ["git"] and c[5:6] == ["fetch"]][-1]
+    assert "HEAD" not in fetched and any("refs/tags/b*" in x for x in fetched)

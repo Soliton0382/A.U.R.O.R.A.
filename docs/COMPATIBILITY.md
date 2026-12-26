@@ -40,6 +40,32 @@ What Aurora was measured on (**recommended**: the owner's machine), and what is 
 | 1 GPU of 16 GB | 28 MoE layers' experts in RAM, ctx 16k, everything on one GPU (48 GB RAM advised) | not measured |
 | less, or no NVIDIA GPU | **cloud**: no local reasoner (AURORA_LLM_BACKEND=cloud, no aurora-llm), every step to the chosen provider (Anthropic, OpenAI, Gemini, Mistral, OpenRouter, xAI or Claude Code), always masked, with the owner's exemption (rule 9); encoder + re-ranker on the CPU (bfloat16 where the CPU has it, else float32), 30 candidates at 512 tokens; no dreams, edits or videos; 15 GB of disk | encoder/re-ranker speed **measured** on 4 cores (M151); the whole installation on a clean machine: the Install workflow |
 
+## Endpoint protection (antivirus) — exclusions by path and extension (26 Dec 2026, C1117, M484)
+
+Aurora runs well beside an on-access scanner; it needs no broad exclusion, and none is advised for the system's or the
+user's temporary folders. The rule: exclude only what was measured to break or slow Aurora, by path **and** extension,
+and only files Aurora makes itself — never what comes from outside (uploads, downloads, harvested papers, plugins'
+packages), which should stay scanned.
+
+Measured on Linux with an on-access scanner (fanotify): it holds each file just written and frees it later — 4 s of
+30 MB writes and deletes left 8.6 GB (ext4) and 9 GB (tmpfs) not yet freed. Those late frees hide the falls of the free
+space that a project cage's disk guard watches (C1117).
+
+| where | what | exclusion | measured |
+|---|---|---|---|
+| Linux, development machines only | the test suite's invented projects | `/tmp/pytest-of-<user>/` (path, the test files only) | ✅ C1117: 4 of 10 runs failed with another writer on the same disk, 20 of 20 passed quiet |
+| Linux, every installation | the projects' folders `<aurora>/usr/<user>/projects/` | **none advised**: the code an AI wrote should stay scanned; the disk guard copes with the scanner since C1117 (falls summed, never offset by late frees) | ✅ 0 of 10 failed with another writer (M486) |
+
+Network shares (the NAS mounts `/mnt/aurora-*`): no exclusion advised either. Since the scanner came, aurora-mount's write probe failed most nights while the backup wrote fine (C1130): the probe now tries again. If it still fails, the narrowest exclusion is the probe's own file name, `.aurora-write-test`, never the share.
+
+Candidates, to measure before advising (not measured):
+
+| where | what | possible narrow exclusion | why it might matter |
+|---|---|---|---|
+| Linux / Windows | the vector index the harvester rewrites every few seconds | `<aurora>/sys/vault/index/` (Aurora's own index files only) | gigabytes rewritten, scanned at every write |
+| Linux / Windows | the local models | `<aurora>/sys/models/**/*.gguf` | tens of GB read at each start of the reasoner; scanned once at download is enough |
+| Windows | the plugins' own environments | `C:\Aurora\<install>\.venv\Lib\site-packages\**\*.pyc` | the first listing of the plugins took more than 3 minutes on the test VM (M481), cause not measured |
+
 ## Expected to work, not measured
 
 | case | expectation |

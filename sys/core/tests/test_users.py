@@ -83,3 +83,18 @@ def test_c739_the_store_is_made_private_again_at_every_open(tmp_path):
     u.list()
     assert stat.S_IMODE(db.stat().st_mode) == 0o600
     assert stat.S_IMODE(wal.stat().st_mode) == 0o600
+
+
+def test_c1089_a_reset_drops_a_change_of_authenticator_waiting(tmp_path):
+    """C1089 (audit 26 Dec): a change begun before the admin's reset stayed waiting — whoever began it could confirm
+    their own authenticator after the reset."""
+    u = store(tmp_path)
+    a = u.add("owner", "admin", "a long password")
+    now = 1_800_000_000
+    first = u.totp_begin(a["id"])
+    assert u.totp_confirm(a["id"], sys_users.hotp(first, now // 30), now=now)
+    stale = u.totp_begin(a["id"])                       # a change, waiting apart
+    u.totp_reset(a["id"])
+    assert a["id"] not in sys_users._PENDING
+    fresh = u.totp_begin(a["id"])
+    assert not u.totp_confirm(a["id"], sys_users.hotp(stale, now // 30 + 2), now=now + 60) or stale == fresh

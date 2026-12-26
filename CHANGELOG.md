@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.101 — 2026-12-27
+
+1 publications since v0.3.100.
+
+- 2026-12-27 Age profiles: family page, quiet hours and daily minutes, parental control, risk read by the local judge, install asks who runs Aurora (N197 F3-F7); security audit fixes (C1137-C1146); forged plugins signed, publication from a verified copy (C1145, C1116)
+
 ## v0.3.100 — 2026-12-24
 
 2 publications since v0.3.98.

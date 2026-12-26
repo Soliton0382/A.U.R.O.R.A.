@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -49,7 +50,7 @@ LIB_SCRIPTS = ("sys_nas_mount.py", "sys_backup_retime.py", "sys_cert_perms.py", 
                "sys_root_desk.py", "sys_root_desk_units.py",   # N152: install/uninstall desk, its units (C738)
                "sys_root_desk_trust.py",   # N157: approve a draft, the trust list (from Aurora Desktop, pkexec)
                "sys_root_evidentia.py", "sys_root_evidentia_nas.py",   # Evidentia as an add-on: its service runs from root's copy (27 Nov)
-               "sys_root_slicer.py")   # N180 C: the 3D printing slicer system-wide (the add-ons: ADDONS)
+               "sys_root_slicer.py", "sys_root_export.py")   # N180 C; C1116: the 3D printing slicer system-wide (the add-ons: ADDONS)
 ADDONS = {"evidentia": "sys_root_evidentia", "slicer": "sys_root_slicer"}   # install/uninstall <name>: main(action, …)
 SHIM_TEXT = f'#!/bin/sh\n# aurora-root (sys/core/script/sys_root.py): root\'s copy, the system\'s Python\nexec /usr/bin/python3 -I {LIB}/sys/core/script/sys_root.py "$@"\n'
 
@@ -91,13 +92,24 @@ os.environ["AURORA_ROOT_LAUNCHER"] = "1"              # sys_ethics_sign: called 
 sys.path.insert(0, str(HERE.parents[1]))               # the package beside this script: root's copy (or the setup's)
 sys.path.insert(0, str(HERE.parent))
 
-from aurora import sys_ethics, sys_venv_modes  # noqa: E402
+from aurora import sys_ethics, sys_unit_check as U, sys_venv_modes  # noqa: E402
 
 
 # ---- the code base, read once ----------------------------------------------------------------------------------
 def _read(path: Path) -> bytes:
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)     # a link in the code base is refused, never followed
+    """C1112: through no link at any step, a regular file not root's (a swapped folder leaked a root file to LIB)."""
+    try:
+        d = _dirfd(path.parent)
+    except OSError as e:                                 # a missing folder is said as before, a link is refused
+        raise e if isinstance(e, FileNotFoundError) else SystemExit(f"✗ {path.parent}: {e.strerror}: refused")
+    try:
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
+    finally:
+        os.close(d)
     with os.fdopen(fd, "rb") as h:
+        st = os.fstat(h.fileno())
+        if not stat.S_ISREG(st.st_mode) or (st.st_uid == 0 and os.geteuid() == 0 and path.is_relative_to(REPO)):
+            die(f"{path}: not a regular file, or root's inside Aurora's folder: refused")
         return h.read()
 
 
@@ -117,23 +129,18 @@ def snapshot(files: list[str] | None = None) -> dict[str, bytes]:
     return out
 
 
-CODE_DIRS = ("sys/core", "sys/plugins", "sys/deploy", ".github")
+CODE_DIRS = ("sys/core", "sys/plugins", "sys/deploy", ".github", "docker")   # C1115: docker signed too
 
 
 def hidden_links(root: Path) -> list[str]:
     """C579: the links code_files never lists — to a folder (glob does not enter it) or dangling (not a file) — found
-    by walking the code's folders without following links; the services' runtime folders (.deps, .bin, caches) and
-    the plugins Aurora forged (outside the signature) left out, as code_files leaves them."""
-    forged = {p.split("/")[2] for p in sys_ethics._forged_prefixes(root)}
-    found = [n for n in ("install.sh", "uninstall.sh", "requirements.txt", "requirements.lock", "pyproject.toml")
-             if (root / n).is_symlink()]
+    by walking the code's folders without following links; the services' runtime folders (.deps, .bin, caches) left
+    out, as code_files leaves them (the plugins Aurora forged are walked too: signed since C1145)."""
+    found = [n for n in ("install.sh", "uninstall.sh", "requirements.txt", "requirements.lock", "pyproject.toml",
+                         ".gitignore") if (root / n).is_symlink()]
     for top in CODE_DIRS:
         for dirpath, dirnames, filenames in os.walk(root / top):
             rel_dir = Path(dirpath).relative_to(root).as_posix()
-            parts = rel_dir.split("/")
-            if len(parts) >= 3 and parts[:2] == ["sys", "plugins"] and parts[2] in forged:
-                dirnames[:] = []
-                continue
             dirnames[:] = [d for d in dirnames if d not in sys_ethics.RUNTIME_DIRS]
             found += [f"{rel_dir}/{d}" for d in dirnames if (Path(dirpath) / d).is_symlink()]
             for name in filenames:                       # a link to a file is the snapshot's (it lists it, refused)
@@ -217,8 +224,8 @@ def show(d: dict, limit: int = 0) -> int:
 
 
 def forged_list() -> None:
-    """Aurora's own plugins, outside the signature: each with what its contract lets it do (9 Nov: «se aurora si crea
-    un plugin "per evadere"…»; «senza che debba ogni volta firmare»): the cage holds them, not the signature."""
+    """Aurora's own plugins, each with what its contract lets it do (9 Nov: «senza che debba ogni volta firmare»): the
+    cage holds them as they run; since C1145 their files are signed too, so only what the owner saw is published."""
     from aurora import agt_forge
     for name in sorted(sys_ethics.forged_plugins(REPO)):
         try:
@@ -421,10 +428,8 @@ UNIT_CAPS = frozenset(("CAP_NET_BIND_SERVICE",))         # Caddy's ports below 1
 
 
 def unit_problems(snap: dict[str, bytes], folder: str = "sys/deploy/systemd/") -> list[str]:
-    """C539: what the units about to be installed run, checked by root before installing them. Root only for its own
-    three units, each running its one script from root's signed copy with the system's Python (-I); every other unit
-    names a user that is not root, and none of its commands asks for root's rights («+», «!» prefixes) or another
-    user. The units are generated from the settings: a value that slipped past the generator stops here."""
+    """C539: what the units run, checked by root before installing them: root only for its own units (one script each
+    from root's copy, system Python -I); every other unit the services' account, no «+»/«!» (C1114: sys_unit_check)."""
     bad = []
     for rel, b in sorted(snap.items()):
         if not (rel.startswith(folder) and rel.endswith(".service")):
@@ -452,9 +457,10 @@ def unit_problems(snap: dict[str, bytes], folder: str = "sys/deploy/systemd/") -
             if env - {f"INSTALL_ROOT={REPO}", f"AURORA_ENV_FILE={REPO / '.env'}"} or caps:
                 bad.append(f"{name}: root's environment is only this installation's folder and .env, no capability")
             continue
-        if len(users) != 1 or users[0] in ("root", "0", "") or not users[0].replace("-", "").replace("_", "").replace(".", "").isalnum() \
-                or users[0].isdigit():
-            bad.append(f"{name}: User= must name the services' account, never root")
+        why = U.account_problem(users[0], REPO / "sys" / "status", REPO) if len(users) == 1 and os.geteuid() == 0 else ""
+        if len(users) != 1 or users[0] in ("root", "0", "") or users[0].isdigit() or why:   # C1114: the account itself
+            bad.append(f"{name}: User= must name the services' account, never root {why}".rstrip())
+        bad += U.pull_problems(name, pairs)                  # C1114: only Aurora's units pulled in or started
         if any(set(c[:len(c) - len(c.lstrip("@-:+!"))]) & {"+", "!"} for c in cmds):   # systemd's prefixes, any order
             bad.append(f"{name}: a command asks for root's rights (+ or !)")
     return bad
@@ -462,22 +468,23 @@ def unit_problems(snap: dict[str, bytes], folder: str = "sys/deploy/systemd/") -
 
 def show_unit_diff(snap: dict[str, bytes], folder: str = "sys/deploy/systemd/", live: Path = Path("/etc/systemd/system"),
                    limit: int = 200) -> int:
-    """C539: what root is about to change, as a diff of each unit against the one installed now."""
+    """C539: each unit's diff against the installed one; C1114: root's scripts and polkit first, every change named."""
     import difflib
-    out = []
-    for rel, b in sorted(snap.items()):
-        if not rel.startswith(folder) or rel.endswith(".sh"):
+    out, names = [], []
+    for rel, b in sorted(snap.items(), key=lambda x: (not x[0].endswith((".sh", ".rules")), x[0])):
+        if not rel.startswith(folder):
             continue
         name = rel.rsplit("/", 1)[1]
-        dst = live / name if name != "50-aurora.rules" else Path("/etc/polkit-1/rules.d/50-aurora.rules")
+        dst = LIB / rel if name.endswith(".sh") else Path("/etc/polkit-1/rules.d/50-aurora.rules") \
+            if name == "50-aurora.rules" else live / name
         try:
             old = dst.read_text(encoding="utf-8").splitlines()
         except OSError:
             old = []
-        new = b.decode("utf-8", "replace").splitlines()
-        out += list(difflib.unified_diff(old, new, str(dst), f"{name} (firmato)", lineterm="", n=1))
+        d = list(difflib.unified_diff(old, b.decode("utf-8", "replace").splitlines(), str(dst), name, lineterm="", n=1))
+        names, out = names + ([("🛡️ " if name.endswith((".sh", ".rules")) else "") + name] if d else []), out + d
     if out:
-        print("Cosa cambia root (unit installate → firmate):")
+        print("Cosa cambia root (" + ", ".join(names) + "):")
         print("\n".join(out[:limit]) + (f"\n… altre {len(out) - limit} righe" if len(out) > limit else ""))
     else:
         print("  unit: nessuna differenza da quelle installate")
@@ -560,17 +567,18 @@ def status() -> int:
     print(f"regole (codice etico): {'✅' if ok else '✗'} {reason}")
     n = show(d)
     print("codice: " + ("✅ tutto come firmato" if not n else f"{n} file da firmare (sudo aurora-root sign)"))
-    print("plugin scritti da Aurora (fuori dalla firma, li tiene il loro contratto):")
+    print("plugin scritti da Aurora (girano col loro contratto; firmati per essere pubblicati, C1145):")
     forged_list()
     print(f"copia di root: {'✅ ' + str(LIB) if LIB.is_dir() else '✗ assente'}; comando: "
           f"{'✅ ' + str(SHIM) if SHIM.exists() else '✗ assente'}")
     return 0
 
 
-def verify() -> int:
-    """C556: what the owner's own scripts (publish, uninstall) ask before they run any of the folder's code as him: 0
-    only when every file is as he signed it — read by root's copy with the system's Python, never by the folder's."""
-    d = drift(snapshot())
+def verify(export: str = "") -> int:
+    """C556: 0 only when every file is as the owner signed it, read by root's copy, never by the folder's (before his
+    scripts run its code as him). C1116: `export`, his empty 0700 folder, gets the very bytes checked (sys_root_export)."""
+    snap = snapshot()
+    d = drift(snap)
     ok, reason = sys_ethics.integrity(REPO)
     if not ok:
         print(f"✗ regole: {reason}")
@@ -579,6 +587,8 @@ def verify() -> int:
         print("✗ codice non come firmato: sudo aurora-root sign (guarda la lista prima di dire «s»)")
         return 1
     print("✅ codice come firmato" if not venv else "✗ .venv da sistemare prima di eseguire il codice della cartella")
+    if export and not venv:
+        __import__("sys_root_export").export(Path(export), {**snap, sys_ethics.MANIFEST: _read(REPO / sys_ethics.MANIFEST)}, REPO, die)
     return 1 if venv else 0
 
 
@@ -608,7 +618,9 @@ def main(argv: list[str]) -> int:
     if action in ("status", "check"):
         return status()
     if action == "verify":
-        return verify()
+        if args[1:] and (args[1] != "--export" or len(args) != 3):
+            die("verify [--export DIR]")
+        return verify(args[2]) if args[1:] else verify()
     if SHIM.exists() and not HERE.is_relative_to(LIB):   # root never runs the writable tree's copy (audit, 10 Nov)
         die(f"usa: sudo aurora-root {action} — questa copia sta nella cartella che i servizi possono scrivere")
     if os.geteuid() != 0:

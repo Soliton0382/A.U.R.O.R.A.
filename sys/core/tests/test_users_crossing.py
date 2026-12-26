@@ -67,7 +67,12 @@ def test_guest_never_sees_boss_s_things(cfg):
     assert guest["feat_closed"] == 403 and boss["feat_closed"] == 200 and guest["feat_hidden"] is True
     assert guest["feat_others"] == 200 and guest["feat_set"] == 403
     assert boss["feat_old_name"] == 200 and guest["feat_opened"] == 200 and guest["feat_shown"] is True
-    assert boss["feat_rules"] == ["calendar"]                                           # one rule, under the feature's name
+    assert boss["feat_rules"] == ["calendar"]
+    # N197 F1: the age band is the admin's to set; the user sees it, not the date
+    assert guest["age_set"] == 403 and boss["age_set"] == "kids"
+    assert boss["age_admin_minor"] == 422 and boss["age_floor_older"] == 422
+    assert guest["age_mine"] == ["kids", False, "never"] and guest["age_read_other"] == 403
+    assert boss["age_list"] == {"boss": "adult", "guest": "kids"}                                           # one rule, under the feature's name
 
 
 def test_the_same_holds_when_aurora_lives_behind_a_symlink(tmp_path):
@@ -111,10 +116,12 @@ print("\\n".join(sorted(f"{{min(r.methods)}} {{r.path}}" for r in walk(svc_api.a
                        env={**WINDOWS, "PATH": "/usr/bin:/bin", "AURORA_ENV_FILE": str(cfg.env_file)})
     assert r.returncode == 0, r.stderr[-2000:]
     assert r.stdout.split("\n")[:-1] == ["GET /", "GET /health", "GET /manifest.webmanifest", "GET /sw.js",
-                                         "GET /v1/preview/{token}/{path:path}",
+                                         "GET /v1/aurora/family/profiles",          # N197 F2: a family device's
+                                         "GET /v1/preview/{token}/{path:path}",     # cookie is checked in the route
                                          "POST /v1/aurora/astro/camera/pc", "POST /v1/aurora/astro/camera/push",
                                          "POST /v1/aurora/conductor/call", "POST /v1/aurora/conductor/tools",
                                          "POST /v1/aurora/devices",
+                                         "POST /v1/aurora/family/login",
                                          "POST /v1/aurora/login", "POST /v1/aurora/push-ack"]   # the push's id is its proof
     # the telescope PC's camera (19 Oct): its camera key (X-Aurora-Camera, checked in the route) is its proof, and it
     # may only send frames — test_ast_camrelay: no key, 401

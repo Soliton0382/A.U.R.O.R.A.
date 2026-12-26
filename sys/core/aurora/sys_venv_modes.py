@@ -41,10 +41,13 @@ def problems(venv: Path, show: int = 5) -> tuple[int, list[str]]:
             first.append(os.path.relpath(p, venv))
 
     try:
-        if os.lstat(venv).st_mode & WRITABLE:
+        top_st = os.lstat(venv)
+        if top_st.st_mode & WRITABLE:
             mark(str(venv))
     except OSError:
         return 0, []
+    owner = top_st.st_uid          # C1110 (audit 26 Dec): a file of another account (the services', 0644) passed the
+    #                                mode check — that account may chmod it back to writable whenever it likes
     for top, dirs, files in os.walk(venv, followlinks=False):
         for name in (*dirs, *files):
             p = os.path.join(top, name)
@@ -52,7 +55,7 @@ def problems(venv: Path, show: int = 5) -> tuple[int, list[str]]:
                 st = os.lstat(p)
             except OSError:
                 continue
-            if not stat.S_ISLNK(st.st_mode) and st.st_mode & WRITABLE:
+            if not stat.S_ISLNK(st.st_mode) and (st.st_mode & WRITABLE or st.st_uid not in (owner, 0)):
                 mark(p)
     return found, first
 

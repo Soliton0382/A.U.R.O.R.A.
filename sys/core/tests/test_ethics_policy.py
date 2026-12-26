@@ -96,4 +96,4 @@ def test_the_external_area_is_each_users_own():
 
 def test_the_policy_is_local_and_signed_with_the_code():
     assert "/local/" in sys_ethics.POLICY
-    assert sys_ethics._is_code(sys_ethics.POLICY, set())
+    assert sys_ethics._is_code(sys_ethics.POLICY)

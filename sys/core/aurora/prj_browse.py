@@ -77,6 +77,8 @@ def _git_cage(proj: Path, cfg: sys_config.Config | None) -> list[str] | None:
     for hidden in dict.fromkeys(hide):
         if hidden != "/" and Path(hidden).is_dir():
             args += ["--tmpfs", hidden]
+    from . import prj_run                              # C1077: the groups' sockets (Evidentia's) hidden here too
+    args += prj_run.group_hiding((_CODE_ROOT.resolve(), proj.resolve()))
     args += ["--ro-bind", str(proj), str(proj), "--clearenv", "--setenv", "PATH", "/usr/bin:/bin",
              "--setenv", "HOME", "/tmp", "--setenv", "LANG", "C.UTF-8", "--setenv", "GIT_CONFIG_GLOBAL", os.devnull,
              "--setenv", "GIT_CONFIG_NOSYSTEM", "1", "--setenv", "GIT_OPTIONAL_LOCKS", "0",

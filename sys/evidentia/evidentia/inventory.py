@@ -174,7 +174,9 @@ def plan(sources: Path, corpus, exts: tuple[str, ...] = PDF, verify: bool = True
     out = {"read": [], "moved": [], "same": 0, "conflicts": []}
     with os.scandir(sources) as it:
         for e in it:
-            if not (e.is_file() and e.name.lower().endswith(exts)):
+            # C1103 (audit 26 Dec): a link in the sources (a share's own, or planted) is never followed — it read, and
+            # copied into the archive, a file outside the folder given
+            if not (e.is_file(follow_symlinks=False) and e.name.lower().endswith(exts)):
                 continue
             key, size = docids.parse(e.path).key, e.stat().st_size
             k = known.get(key)

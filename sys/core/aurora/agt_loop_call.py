@@ -60,15 +60,28 @@ LOOP_TOOLS = [
 ]
 
 
+
+
+def _firewall_plan(cfg, plugin: str, tool: str, args: dict) -> str:
+    """C1099 (audit 26 Dec): «security.firewall_apply {change_id}» showed the owner an id only — the plan it applies
+    (every object and rule) written in the approval card, as the Security page shows it."""
+    if plugin != "security" or tool not in ("firewall_apply", "firewall_revert"):
+        return ""
+    try:
+        from . import sec_fwwrite
+        return sec_fwwrite.text(sec_fwwrite.get_change(cfg, str(args.get("change_id") or "")))[:4000]
+    except Exception:  # noqa: BLE001 — no such change: the tool itself says so after the yes
+        return "(no such planned change)"
+
 class AgentCalls:
     """Mixed into agt_loop.Agent: uses its cfg, host, approvals, notify, ledger and the rest of its state."""
 
     def _call(self, name: str, args: dict, index: dict, emit, run_id: str) -> str:
         out = self._call_inner(name, args, index, emit, run_id)
-        late = self._late_results(emit)                      # C1004: what the owner approved meanwhile
+        late = self._late_results(emit, run_id)              # C1004: what the owner approved meanwhile
         return f"{late}\n\n{out}" if late else out
 
-    def _late_results(self, emit) -> str:
+    def _late_results(self, emit, run_id: str = "") -> str:
         """C1004: a call that waited for the owner, approved and run while this run went on: its result given back to
         the agent with the next tool's answer (once), instead of being lost. Rejected or failed: said too."""
         waiting = getattr(self, "_held_ids", None)
@@ -87,6 +100,7 @@ class AgentCalls:
             if st == "executed":
                 text = res.get("text") if isinstance(res, dict) and "text" in res else res
                 text = text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, default=str)
+                text = self._late_gate(item, text, emit, run_id)   # C1086: the same gates as a live answer
                 parts.append(f"RESULT OF REQUEST {rid} ({item.get('title', '')}), approved by the owner and run:\n"
                              f"{text[:LATE_CHARS]}")
             else:
@@ -94,12 +108,32 @@ class AgentCalls:
             emit("approval.late", {"id": rid, "status": st})
         return "\n\n".join(parts)
 
+    def _late_gate(self, item: dict, text: str, emit, run_id: str) -> str:
+        """C1086 (audit 26 Dec): a late result is a tool's answer like any other — the narrowing (mark, saw), the decoy
+        (sec_detonate) and the log guard run on it before the agent reads it; blocked, the agent gets the refusal."""
+        act = item.get("action") or {}
+        plugin, tool, a = str(act.get("plugin") or ""), str(act.get("tool") or ""), act.get("arguments") or {}
+        if not plugin or not tool:
+            return text
+        from . import agt_logguard, sec_detonate
+        agt_asked.mark(self, plugin, tool, emit)
+        agt_asked.saw(self, plugin, tool, text, a)
+        if (blocked := sec_detonate.agent_gate(self, plugin, tool, a, text, emit, run_id)):
+            return blocked
+        seen = agt_logguard.agent_gate(self, plugin, tool, text, emit)
+        return text if seen is None else seen
+
     def _call_inner(self, name: str, args: dict, index: dict, emit, run_id: str) -> str:
         if self.loop_tools is not None and name not in index and name not in self.loop_tools | {"finish", "more_tools"}:
             return f"ERROR: {name} is not one of this agent's tools"     # a built-in it was never offered (audit)
         from . import sys_anon                               # 🕶️ the anonymous chat: she only reads
         if (refused := sys_anon.refusal(name, index, self.host)):
             return refused
+        from . import sys_age_gate, sys_context              # N197 F3a: a minor's band, the built-ins here
+        if name not in index and name in getattr(self, "builtin_names", ()) and (lv := sys_age_gate.level(
+                self.cfg, sys_context.user(),
+                kind := sys_age_gate.builtin_kind(name))) < 2:
+            return sys_age_gate.refusal(kind, 0)            # no hold for a built-in: not done
         from . import prj_policy                             # C705: a built-in leaving the machine, reserved run
         if (refused := prj_policy.builtin_net_refusal(self, name, args)):
             return refused
@@ -134,7 +168,9 @@ class AgentCalls:
             return self._people()
         if name == "search_vault":                           # what the vault knows that the model does not
             from . import agt_vault
-            return agt_vault.run(self.p, args, emit)
+            out = agt_vault.run(self.p, args, emit)
+            agt_asked.mark_core(self, "search_vault", emit)  # C1104: the vault holds pages harvested from the web
+            return out
         if name in prj_prereg.NAMES or name in (prj_proof.NAME, prj_discover.NAME, prj_longrun.NAME, prj_novelty.NAME,
                                                 "run_in_project"):
             from . import prj_policy                         # C690: bound to the run's project, its policy first
@@ -161,7 +197,9 @@ class AgentCalls:
         if name == prj_longrun.NAME:                         # ⏳ a long experiment in the background (N145)
             return prj_longrun.agent_call(self, args)
         if name == prj_novelty.NAME:                         # 📚 the literature before «new» (N146)
-            return prj_novelty.agent_call(self, args)
+            out = prj_novelty.agent_call(self, args)
+            agt_asked.mark_core(self, prj_novelty.NAME, emit)   # C1104: the archives' abstracts are strangers' words
+            return out
         if name == "run_in_project":                         # Aurora's own code, in a cage without network (prj_run)
             from . import prj_run
             # «name» as the projects plugin's tools call it (C392: the local model wrote it, the run said the name
@@ -206,6 +244,10 @@ class AgentCalls:
             return agt_tools.unknown(name, index, SEP, getattr(self, "deferred", []))
         plugin, tool, effect = index[name]
         agt_asked.widen(self.host.get(plugin), plugin, tool, effect)   # C590: from the network? the core decides
+        akind = sys_age_gate.kind_of(plugin, getattr(self.host.get(plugin), "manifest", None), tool, effect)
+        parent = (alevel := sys_age_gate.level(self.cfg, sys_context.user(), akind)) == 1   # F3a: the parent decides
+        if alevel == 0:
+            return sys_age_gate.refusal(akind, 0)
         # the project's own way: local only, never published; every project named joins self.projects, and a run
         # touching a reserved one reaches no network (C704) — before the link check, which asks services outside
         from . import prj_policy
@@ -249,14 +291,14 @@ class AgentCalls:
                                         hom_safety.safe_entities(self.cfg))   # C879: the entities the owner tagged
         manifest = self.host.get(plugin).manifest if self.host.get(plugin) else {}
         carried = agt_asked.carries_out(self, manifest, args)   # C590: a way out after a network read
-        held = bool(carried) or (agt_asked.owner_decides(self, effect) and tool not in (manifest.get("home_commands") or []))
-        if held and not carried and field and isinstance(args.get(field), str):      # the owner's choice (12 Nov):
+        held = bool(carried) or parent or (agt_asked.owner_decides(self, effect, tool, args) and tool not in (manifest.get("home_commands") or []))
+        if held and not carried and not parent and field and isinstance(args.get(field), str):   # owner, 12 Nov:
             why_post = agt_asked.post_checked(self, self.cfg, f"{plugin}.{tool}", args[field],   # a post checked goes
                                               self.p._for("service"))                          # out by itself
             held = bool(why_post)
             if why_post:
                 args["_purpose"] = (args.get("_purpose", "") + f" — {why_post}").strip(" —")
-        home = not private and not lowers and not carried and self._home_free(plugin, tool, args)
+        home = not private and not lowers and not carried and not parent and self._home_free(plugin, tool, args)
         if home:
             emit("agent.home", {"plugin": plugin, "tool": tool, "asked": self.asked})
             self.notify("home.command", {"title": f"{plugin}.{tool}", "arguments": {k: v for k, v in args.items()
@@ -264,17 +306,27 @@ class AgentCalls:
         if not home and (private or lowers or held or needs_owner(effect, self.cfg, f"{plugin}.{tool}")):
             if held:                                         # said to the owner, in the approval itself
                 why = (f"destination not in your request nor in what was read: {carried[:120]}" if carried else
+                       "a minor's profile: the parent decides (N197)" if parent else
                        "the run had read content from the network: not done alone")
                 args["_purpose"] = (args.get("_purpose", "") + f" — {why}").strip(" —")
                 emit("agent.held", {"plugin": plugin, "tool": tool, "why": why[:200]})
             if private:
                 args["_purpose"] = (args.get("_purpose", "") + f" — privacy: {len(private)} sensitive "
                                     f"item(s) found, check before publishing").strip(" —")
+            preview = {"plugin": plugin, "tool": tool, "arguments": args}
+            if (plan := _firewall_plan(self.cfg, plugin, tool, args)):
+                preview = {**preview, "plan": plan}          # C1099: the card shows what changes, not an id
             req = self.approvals.request("tool_call", effect, f"{plugin}.{tool}", args.pop("_purpose", ""),
-                                         {"plugin": plugin, "tool": tool, "arguments": args},
-                                         {"plugin": plugin, "tool": tool, "arguments": args}, run_id)
+                                         preview, {"plugin": plugin, "tool": tool, "arguments": args,
+                                                   **({"parent": True} if parent else {})}, run_id)
             emit("approval.request", {"id": req["id"], "kind": "tool_call", "title": req["title"]})
             self.notify("approval.pending", {"id": req["id"], "kind": "tool_call", "title": req["title"]})
+            if parent:                                       # N197 F3a: the parent is told, in their own feed
+                from .sys_users import Users
+                who = sys_context.user()
+                with sys_context.acting_as(Users(self.cfg.base or self.cfg).admin_name()):
+                    self.notify("approval.pending", {"id": req["id"], "kind": "tool_call", "family": who,
+                                                     "title": f"👪 {who}: {req['title']}"})
             self.pending.append(req["title"])
             if not hasattr(self, "_held_ids"):
                 self._held_ids = []

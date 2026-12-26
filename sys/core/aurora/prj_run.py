@@ -37,10 +37,29 @@ HIDDEN_SYSTEM = ("/etc/aurora", "/sys/fs/cgroup")   # O3: the machine's own setu
 def project_dir(cfg: sys_config.Config, name: str) -> Path:
     if not NAME.fullmatch(name or ""):
         raise ValueError("project names: lowercase letters, digits, . _ - (max 64)")
-    p = cfg.path("AURORA_PROJECTS_DIR") / name
+    base = cfg.path("AURORA_PROJECTS_DIR")
+    p = base / name
     if not p.is_dir():
         raise ValueError(f"no project {name}: create it first (projects.project_create)")
+    # C1079 (audit 26 Dec): a project folder swapped for a link (by a forged plugin, which may write the projects'
+    # folder) would make the cage bind its target writable — Aurora's own code, say. A project is a real folder here.
+    if p.is_symlink() or p.resolve().parent != base.resolve():
+        raise ValueError(f"project {name} is a link, not a folder of the projects: refused")
     return p
+
+
+def group_hiding(keep: tuple[Path, ...]) -> list[str]:
+    """C1077 (audit 26 Dec): bwrap's arguments hiding the folders and sockets of this account's supplementary groups
+    (Evidentia's socket: «--ro-bind / /» does not stop a connect(), and a user namespace keeps the groups) — the same
+    places the plugins' cage hides (plg_sandbox.group_places, C875)."""
+    from . import plg_sandbox
+    folders, sockets = plg_sandbox.group_places(keep)
+    out: list[str] = []
+    for g in folders:
+        out += ["--size", str(HIDDEN_KB * 1024), "--tmpfs", str(g)]
+    for s in sockets:
+        out += ["--ro-bind", "/dev/null", str(s)]
+    return out
 
 
 def _locked() -> tuple[str, ...]:
@@ -102,6 +121,7 @@ def cage(cfg: sys_config.Config, project: Path, command: str, readonly: bool = F
     root = venv.parent                               # Aurora's folder (its .venv is in it): hidden wherever it lives,
     if (root / "sys" / "core").is_dir():             # outside /home too (C444: .env, the keys, Caddy's socket were there)
         args += ["--size", str(HIDDEN_KB * 1024), "--tmpfs", str(root)]
+    args += group_hiding((root.resolve(), venv.resolve(), project.resolve()))   # C1077: as the plugins' cage (C875)
     if venv.is_dir():
         args += ["--ro-bind", str(venv), str(venv)]
     fem = fem_home(root)                             # N155: FEniCSx (dolfinx, gmsh) read only, as $FEM_PYTHON

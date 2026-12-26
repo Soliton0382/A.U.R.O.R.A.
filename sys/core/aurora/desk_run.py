@@ -135,6 +135,13 @@ def agent_call(agent, a: dict) -> str:
     pid, values = a.get("id"), a.get("values")
     if not isinstance(pid, str) or not isinstance(values, dict):
         return "ERROR: id (text) and values (object)"
+    if getattr(agent, "net_read", None):
+        from . import agt_asked
+        # C1107 (audit 26 Dec): a trusted procedure runs on the PC with no card, the moment the verifier is asked —
+        # after the run read the network it is asked only when the owner's own words name it
+        if not agt_asked.covers(agent, NAME, {"id": pid, **values}):
+            return agt_asked.NOT_NAMED.format(read=", ".join(agent.net_read[:3]),
+                                              what=f"desktop procedure «{pid.split('/', 1)[-1]}»")
     try:
         out = desk_post.ask({"op": "request", "id": pid, "values": {k: str(v) for k, v in values.items()}})
     except OSError as e:

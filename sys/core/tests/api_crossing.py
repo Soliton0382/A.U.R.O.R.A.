@@ -215,4 +215,15 @@ out["boss"]["feat_old_name"] = client.put("/v1/aurora/access/plugin:calendar", h
 out["guest"]["feat_opened"] = get("guest", "/v1/aurora/calendar").status_code
 out["guest"]["feat_shown"] = "calendar" not in get("guest", "/v1/aurora/me").json()["hidden"]
 out["boss"]["feat_rules"] = [a["feature"] for a in get("boss", "/v1/aurora/users/groups").json()["access"] if a["feature"].endswith("calendar")]
+# N197 F1: the admin enters a user's birth date and floor; the user sees their band, never the date, never changes it
+import datetime as _dt  # noqa: E402
+_eight = _dt.date.today().replace(year=_dt.date.today().year - 8, day=1).isoformat()     # an invented child of 8
+out["guest"]["age_set"] = client.put("/v1/aurora/users/guest/age", headers=H["guest"], json={"birth": "1980-01-01"}).status_code
+out["boss"]["age_set"] = client.put("/v1/aurora/users/guest/age", headers=H["boss"], json={"birth": _eight}).json()["band"]
+out["boss"]["age_admin_minor"] = client.put("/v1/aurora/users/boss/age", headers=H["boss"], json={"birth": _eight}).status_code
+out["boss"]["age_floor_older"] = client.put("/v1/aurora/users/guest/age", headers=H["boss"], json={"birth": _eight, "band_floor": "teen"}).status_code
+_mine = get("guest", "/v1/aurora/me/age").json()
+out["guest"]["age_mine"] = [_mine["band"], "birth" in _mine, _mine["policy"]["cloud"]]
+out["boss"]["age_list"] = {u["name"]: u["band"] for u in get("boss", "/v1/aurora/users").json()["users"]}
+out["guest"]["age_read_other"] = get("guest", "/v1/aurora/users/boss/age").status_code
 print(json.dumps(out))

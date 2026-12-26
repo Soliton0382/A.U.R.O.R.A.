@@ -336,7 +336,13 @@ def tool(cfg, args: dict, may_command: bool, log=None) -> str:
                              f"{len(a['actions'])} actions {a['actions']}" for a in load(cfg)["automations"]) \
                 or "No automation saved yet."
         if action == "save":
-            a = save(cfg, {k: args[k] for k in ("id", "name", "when", "actions", "enabled") if k in args})
+            spec = {k: args[k] for k in ("id", "name", "when", "actions", "enabled") if k in args}
+            if not may_command:                         # C1080: scheduling is commanding, later — kept off unasked
+                spec["enabled"] = False
+            a = save(cfg, spec)
+            if not may_command:
+                return (f"SAVED automation «{a['name']}» ({a['id']}) but OFF: the owner did not ask for commands to the "
+                        "home's devices in this conversation, so only he turns it on, in 🏠 Casa → Automazioni. Tell him.")
             if not a["owner_ok"]:
                 return (f"SAVED automation «{a['name']}» ({a['id']}) but OFF: it opens or disarms something, so only "
                         "the owner turns it on, in 🏠 Casa → Automazioni. Tell him.")
@@ -345,6 +351,9 @@ def tool(cfg, args: dict, may_command: bool, log=None) -> str:
         if found is None:
             return "ERROR: unknown id (action=list gives them)"
         if action == "delete":
+            if not may_command:                         # C1080: an automation he relies on, never removed unasked
+                return ("REFUSED: deleting an automation needs the owner's request in this conversation (or 🏠 Casa → "
+                        "Automazioni). Say which one and why.")
             if found.get("by_owner"):
                 return "REFUSED: this automation is the owner's: only he deletes it, in 🏠 Casa."
             delete(cfg, found["id"])

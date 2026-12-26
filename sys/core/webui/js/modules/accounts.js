@@ -46,6 +46,7 @@ export default {
     else box.append(el("p", "muted", t("acc.mask_house_n", { n: m.installation_n })));
     const auto = el("div", "mask-words");
     auto.append(...m.automatic.map((w) => el("span", "mask-word muted", w)));
+    if (!m.admin && m.automatic_n) auto.append(el("span", "mask-word muted", `+${m.automatic_n}`));   // C1095: a count
     box.append(el("h5", "", `⚙️ ${t("acc.mask_from_settings")}`), el("p", "muted", t("acc.mask_auto", { n: m.secrets })), auto);
     return box;
   },

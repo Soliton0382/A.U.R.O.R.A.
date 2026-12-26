@@ -19,6 +19,9 @@ EXTRUDER = re.compile(rb'(<metadata\s+key="extruder"\s+value=")\d+(")')
 def flatten(src: Path, dst: Path) -> int:
     """Copy `src` (a 3MF) to `dst` in one colour; the number of painted triangles taken off."""
     n = 0
+    from .prt_3mf import check_zip
+    with zipfile.ZipFile(src) as zin:
+        check_zip(zin)                                 # C1101: before a byte is written
     with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
             data = zin.read(item.filename)

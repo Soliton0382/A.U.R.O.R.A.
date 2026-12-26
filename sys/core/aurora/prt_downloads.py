@@ -43,11 +43,28 @@ def wanted(cfg: sys_config.Config) -> dict:
     return {"dir": d, "keep": bool(_setting(cfg, "AURORA_PRINT_DOWNLOADS_KEEP", False))}
 
 
+def _desk_person(cfg: sys_config.Config, user: str | None) -> bool:
+    """The admin (or no user: single-user), whose PC Aurora Desktop watches."""
+    if not user:
+        return True
+    try:
+        from .sys_users import Users
+        return user == Users(cfg.base or cfg).admin_name()
+    except Exception:  # noqa: BLE001 — no users' store: single-user, the one person
+        return False
+
+
 def manifest(cfg: sys_config.Config, user: str | None) -> dict:
     """Write (or take away) the manifest for Aurora Desktop; what the page shows: the folder, and the desk's last look."""
     w = wanted(cfg)
     root = prt_library.ensure(cfg, user)
     f = root / MANIFEST
+    if w["dir"] and not _desk_person(cfg, user):
+        # C1097 (audit 26 Dec): Aurora Desktop runs as the person of the PC where Aurora runs (the admin) and follows
+        # every manifest whose folder is in their home — another user naming «/home/<admin>/Downloads» got the admin's
+        # downloaded models moved into their own folder. Only the admin's choice is written (N177 will bind a desk to
+        # its person).
+        w = {**w, "dir": ""}
     if w["dir"]:
         body = {"dir": w["dir"], "keep": w["keep"], "kinds": list(KINDS), "limit": prt_library.LIMIT,
                 "user": user or "", "written": int(time.time())}

@@ -14,6 +14,9 @@
 #   bash sys/core/script/publish.sh --check                        # copy and checks, nothing signed or committed
 #
 # Run it as yourself, not with sudo: the mirror and its git keys are yours; only the signature needs root.
+# C1116 (owner, 27 Dec): nothing of the folder runs as you unless it is as signed, and then from a copy of the very
+# bytes checked (aurora-root verify --export, a private temporary folder): the services' account can write the
+# folder, never the copy. A release's new version is signed here too (one more «s»), no signature needed afterwards.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/../../.." && pwd)"
 MIRROR="${AURORA_PUBLISH_MIRROR:-$(dirname "$SRC")/Aurora_git}"
@@ -21,6 +24,22 @@ PY="$SRC/.venv/bin/python"
 # C556: the folder's bytecode is the services' to write: the owner's Python keeps its own, never loads theirs
 export PYTHONPYCACHEPREFIX="${XDG_CACHE_HOME:-$HOME/.cache}/aurora-pycache"
 ROOTCMD=/usr/local/sbin/aurora-root
+CODE="$SRC"; EXPORT=""; AGENT=0
+cleanup() {
+  [ -z "${KEEP:-}" ] || restore          # a failure before the commit leaves no version half made
+  [ -z "$EXPORT" ] || rm -rf -- "$EXPORT"
+  [ "$AGENT" = 0 ] || ssh-agent -k >/dev/null
+}
+trap cleanup EXIT
+# C1116: a fresh copy of the code as signed, CODE pointed at it; 1 when the folder is not as signed (nothing copied).
+# Before aurora-root exists (the first time) the folder itself, as before.
+fresh() {
+  [ -x "$ROOTCMD" ] || { CODE="$SRC"; return 0; }
+  [ -z "$EXPORT" ] || rm -rf -- "$EXPORT"
+  EXPORT="$(mktemp -d "${TMPDIR:-/tmp}/aurora-publish.XXXXXX")"
+  if "$ROOTCMD" verify --export "$EXPORT" >/dev/null; then CODE="$EXPORT"; return 0; fi
+  rm -rf -- "$EXPORT"; EXPORT=""; CODE="$SRC"; return 1
+}
 MSG=""; RELEASE=""; PUSH=1; CHECK=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -37,8 +56,9 @@ say() { echo -e "\e[1m$*\e[0m"; }
 [ "$(id -u)" != 0 ] || { echo "run it as yourself, not with sudo (sudo is asked only for the signature)"; exit 2; }
 [ -d "$MIRROR/.git" ] || { echo "no mirror at $MIRROR (AURORA_PUBLISH_MIRROR or --mirror)"; exit 2; }
 if [ "$CHECK" = 1 ]; then                # C556: the checks run the folder's code as the owner: only as signed
-  if [ -x "$ROOTCMD" ] && ! "$ROOTCMD" verify; then echo "sign first (sudo aurora-root sign), then --check"; exit 2; fi
-  exec bash "$SRC/sys/core/script/dev_publish.sh" "$MIRROR"
+  fresh || { "$ROOTCMD" verify || true; echo "sign first (sudo aurora-root sign), then --check"; exit 2; }
+  PUBLISH_SRC="$SRC" bash "$CODE/sys/core/script/dev_publish.sh" "$MIRROR"
+  exit $?
 fi
 [ -n "$MSG" ] || { echo 'a message: publish.sh "what changed"'; exit 2; }
 
@@ -47,7 +67,7 @@ fi
 KEY="$(git -C "$MIRROR" config user.signingkey || true)"
 KEY="${KEY%.pub}"
 if [ -n "$KEY" ] && [ -f "$KEY" ]; then
-  if [ -z "${SSH_AUTH_SOCK:-}" ]; then eval "$(ssh-agent -s)" >/dev/null; trap 'ssh-agent -k >/dev/null' EXIT; fi
+  if [ -z "${SSH_AUTH_SOCK:-}" ]; then eval "$(ssh-agent -s)" >/dev/null; AGENT=1; fi
   ssh-add -l >/dev/null 2>&1 || ssh-add -t 3600 "$KEY" || { echo "the SSH key was not unlocked"; exit 2; }
 fi
 
@@ -55,26 +75,29 @@ say "== the languages"
 # N181: every interface language aligned to English by itself — only what is new or changed, by the local model, at
 # most LANG_LIMIT keys each time (a backlog goes on at the next publish; English is shown meanwhile). Run only when the
 # folder is as signed (C556): its code runs as the owner; the files it writes are signed in the next step.
-if [ "${PUBLISH_LANGUAGES:-1}" = 1 ] && { [ ! -x "$ROOTCMD" ] || "$ROOTCMD" verify >/dev/null 2>&1; }; then
-  "$PY" "$SRC/sys/core/script/i18n_align.py" --limit "${LANG_LIMIT:-400}" | sed 's/^/  /' \
+if [ "${PUBLISH_LANGUAGES:-1}" = 1 ] && fresh; then
+  INSTALL_ROOT="$SRC" "$PY" "$CODE/sys/core/script/i18n_align.py" --limit "${LANG_LIMIT:-400}" | sed 's/^/  /' \
     || echo "  the languages were not aligned (English is shown where they lag): publishing anyway"
 else
   echo "  skipped: the folder is not as signed (or PUBLISH_LANGUAGES=0); next publish"
 fi
 
-say "== the code of conduct"
 # C556: asked to root's copy with the system's Python (no sudo), never to the folder's own code: until the owner has
 # seen the list and signed, nothing of the folder runs as him
-if [ -x "$ROOTCMD" ]; then
-  if STATE="$("$ROOTCMD" verify)"; then echo "  nothing changed since the last signature"
-  else
-    echo "$STATE" | sed 's/^/  /'
-    sudo "$ROOTCMD" sign                 # root signs (sys_root.py, 9 Nov): the list of what changed, then «s»
-    "$ROOTCMD" verify >/dev/null || { echo "  the code is not as signed: nothing published"; exit 2; }
+conduct() {
+  say "== the code of conduct"
+  if [ -x "$ROOTCMD" ]; then
+    if STATE="$("$ROOTCMD" verify)"; then echo "  nothing changed since the last signature"
+    else
+      echo "$STATE" | sed 's/^/  /'
+      sudo "$ROOTCMD" sign               # root signs (sys_root.py, 9 Nov): the list of what changed, then «s»
+      "$ROOTCMD" verify >/dev/null || { echo "  the code is not as signed: nothing published"; exit 2; }
+    fi
+  else                                   # the first time: the setup, from Aurora's folder
+    sudo /usr/bin/python3 -I "$SRC/sys/core/script/sys_root.py" setup
   fi
-else                                     # the first time: the setup, from Aurora's folder
-  sudo /usr/bin/python3 -I "$SRC/sys/core/script/sys_root.py" setup
-fi
+}
+conduct
 
 KEEP=""
 restore() {
@@ -88,8 +111,9 @@ if [ -n "$RELEASE" ]; then
   KEEP="$(mktemp -d)"
   cp "$SRC/pyproject.toml" "$KEEP/"
   [ ! -f "$SRC/CHANGELOG.md" ] || cp "$SRC/CHANGELOG.md" "$KEEP/"
-  trap restore ERR                       # a failure before the commit leaves no version half made
-  "$PY" "$SRC/sys/core/script/dev_changelog.py" "$MIRROR" "$RELEASE" "$MSG"
+  fresh || { echo "  the code is not as signed: nothing published"; exit 2; }
+  INSTALL_ROOT="$SRC" "$PY" "$CODE/sys/core/script/dev_changelog.py" "$MIRROR" "$RELEASE" "$MSG"
+  conduct                                # C1116: pyproject.toml's new version signed now, published only as signed
 fi
 
 say "== publish"
@@ -98,8 +122,8 @@ if [ "$(date +%H)" -ge 19 ]; then AT="$(date +%Y-%m-%d)"; else AT="$(date -d yes
 export GIT_AUTHOR_DATE="${AT}T19:00:00" GIT_COMMITTER_DATE="${AT}T19:00:00"
 ARGS=(--commit "$MSG")
 [ "$PUSH" = 0 ] || ARGS+=(--push)
-bash "$SRC/sys/core/script/dev_publish.sh" "$MIRROR" "${ARGS[@]}"
-trap - ERR
+fresh || { echo "  the code is not as signed: nothing published"; exit 2; }
+PUBLISH_SRC="$SRC" bash "$CODE/sys/core/script/dev_publish.sh" "$MIRROR" "${ARGS[@]}"
 KEEP=""
 
 if [ -n "$RELEASE" ]; then

@@ -40,6 +40,10 @@ async def ask(request: Request) -> dict:
     body = await request.json()
     question = body.get("question", "").strip()
     anon = body.get("anonymous") is True             # 🕶️ the anonymous chat (sys_anon): nothing remembered, no trace
+    if anon:                                          # C1109 (audit 26 Dec): the switch closed the page, not this door
+        from aurora import sys_users_groups
+        if not sys_users_groups.may_use_now(cfg.now(), "anonchat"):
+            raise HTTPException(status_code=403, detail="the anonymous chat is not open to you")
     remember = body.get("remember", True) is not False and not anon
     suggest = body.get("suggest") is True
     from aurora.kno_think import MODES

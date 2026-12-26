@@ -77,7 +77,28 @@ class UserPluginHost(PluginHost):
                         p.tools = self._tools(p, (p.folder / "plugin.json").stat().st_mtime)
                     except Exception as e:  # noqa: BLE001 — a broken plugin must not break the others
                         p.error = _explain(e)
+            from . import sys_age, sys_age_gate as A      # N197 F3a: a minor's band — level 0 not even offered
+            band = sys_age.of(base, who) if who else None
+            for p in out if band and band["minor"] else ():
+                if p.tools:
+                    p.tools = [t for t in p.tools if A.level_in(band, A.kind_of(
+                        p.name, getattr(p, "manifest", None), t["name"], t.get("effect", ""))) > 0]
         return out
+
+    def call(self, plugin: str, tool: str, args: dict, run_id: str | None = None) -> dict:
+        """N197 F3a: the door every plugin call of a non-admin passes (the agent, an approval decided, a post, an
+        invite, a story): a minor's band refuses what its level does not allow — 1 only once the parent decided."""
+        who = self.cfg.user
+        if who:
+            from . import sys_age_gate as A
+            p = self.get(plugin)
+            kind = A.kind_of(plugin, getattr(p, "manifest", None) if p else None, tool, p.effect(tool) if p else "")
+            if (why := A.refusal(kind, A.level(self.cfg.base or self.cfg, who, kind))):
+                self.log.warning("audit: call %s.%s REFUSED for %s: the age band (%s)", plugin, tool, who, kind)
+                return {"ok": False, "text": why, "seconds": 0}
+            if (plugin, tool) == ("web", "search") and (safe := A.safesearch(self.cfg, who)):
+                args = {**args, "safesearch": safe}       # F3b: a minor's band, whatever the model wrote
+        return super().call(plugin, tool, args, run_id)
 
 
 def plugin_on(host, name: str) -> bool:

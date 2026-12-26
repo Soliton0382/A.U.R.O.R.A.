@@ -95,7 +95,7 @@ def _project(cfg: sys_config.Config, project: str) -> Path:
     if not prj_policy.NAME.fullmatch(project or ""):
         raise ValueError("bad project name")
     p = cfg.path("AURORA_PROJECTS_DIR") / project
-    if not p.is_dir():
+    if not p.is_dir() or p.is_symlink():          # C1079: a project is a real folder, never a link
         raise ValueError("no such project")
     return p
 

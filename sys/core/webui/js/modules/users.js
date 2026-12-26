@@ -180,7 +180,9 @@ export default {
     try { a = await call("/v1/aurora/assist"); } catch (e) { box.replaceChildren(el("p", "result error", e.message)); return; }
     const when = (s) => new Date(s * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     box.replaceChildren(el("h4", "", `🛟 ${t("assist.title")}`), el("p", "muted", t("assist.disclaimer")));
-    if (a.grant) {
+    if (a.grant?.parental) {                            // F5c: a minor's parental control, the parent's to turn off
+      box.append(el("p", a.inside ? "warn" : "", t(a.inside ? "assist.parental_inside" : "assist.parental")));
+    } else if (a.grant) {
       box.append(el("p", a.inside ? "warn" : "", t(a.inside ? "assist.inside" : "assist.open", { until: when(a.grant.until) })));
       if (!a.session) {
         const stop = el("button", "danger", t("assist.revoke"));
@@ -285,7 +287,7 @@ export default {
         acts.append(pw, tt, del);
         if (u.assist) {                                // 🛟 the user opened the assistance: the admin may enter
           const go = el("button", "approve", t("assist.enter"));
-          go.title = t("assist.enter_until", { until: new Date(u.assist.until * 1000).toLocaleString() });
+          go.title = u.assist.parental ? t("assist.parental") : t("assist.enter_until", { until: new Date(u.assist.until * 1000).toLocaleString() });
           go.addEventListener("click", async () => {
             try { await call("/v1/aurora/assist/enter", { method: "POST", body: JSON.stringify({ user: u.name }) }); location.reload(); }
             catch (e) { alert(e.message); }

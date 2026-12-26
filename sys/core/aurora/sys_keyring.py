@@ -235,6 +235,11 @@ def seal_host(cfg: sys_config.Config) -> str:
         raise PermissionError("seal-host needs root")
     import pwd
     no_links(keys, f, marker, keys / "aurora.escrow", f.with_suffix(".tmp"), marker.with_suffix(".tmp"))   # C524
+    base = cfg.base or cfg                              # C1084 (audit 26 Dec): folder() is resolved, so no_links saw
+    written = base.root / str(base["AURORA_STATUS_DIR"]) / "keys"   # no link; the folder as written is checked too
+    no_links(written / "aurora.key")
+    if written.resolve() != keys:
+        raise PermissionError(f"{written} does not lead to {keys}: refused")
     if marker.exists() and cred.exists() and not f.is_file():   # a key file beside a seal is a key recovered (a new
         if bound(cfg) != "host+tpm2" and tpm():                 # machine, a new TPM): it replaces the seal, C492
             return _reseal_tpm(cfg, cred, marker, pwd.getpwnam(sys_config.service_user(cfg)))

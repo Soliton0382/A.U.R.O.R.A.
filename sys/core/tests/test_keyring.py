@@ -176,3 +176,18 @@ def test_root_never_follows_a_link_in_the_services_folder(tmp_path):
     link_dir.symlink_to(keys)
     with pytest.raises(PermissionError):
         sys_keyring.no_links(link_dir / "aurora.key")                    # a folder on the way that is a link
+
+
+def test_c1084_root_refuses_a_status_folder_reached_through_a_link(cfg, monkeypatch, tmp_path):
+    """C1084 (audit 26 Dec): folder() is resolved, so the C524 check saw no link when the status folder was one."""
+    import os
+    import shutil
+    from aurora import sys_keyring as K
+    status = cfg.root / str(cfg["AURORA_STATUS_DIR"])
+    moved = tmp_path / "elsewhere"
+    status.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(status), moved)
+    status.symlink_to(moved, target_is_directory=True)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    with pytest.raises(PermissionError, match="symbolic link"):
+        K.seal_host(cfg)

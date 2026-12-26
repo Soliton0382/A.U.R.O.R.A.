@@ -47,6 +47,8 @@ purge listing, not hidden.
 | plugins with `external` or `code_change` effects (Facebook, …) | ✅ | ❌ unless the admin grants it |
 | read another user's conversations | ❌ (only inside an assistance the user opened: 🛟 below) | ❌ |
 
+A user with a birth date under 18 is a minor (N197, docs/AGE_PROFILES.md): the same role «user», with the band's limits on actions, answers, hours and the cloud, parental control on by default in a family's Aurora, the admin's page 👪 Family; what a minor's profile cannot do: SECURITY.md «A minor's profile».
+
 ## 🪪 The people of this Aurora (30 Oct 2026, sys_people)
 
 - One card each (✨ Life → 🪪 Aurora's people): name, birthday, city, work, social pages, a biography. The person writes it and chooses per field what the others see; name, role and relations are seen by default, the rest is private until they say.
@@ -64,6 +66,8 @@ every request is the user's, the same pages under a banner with the way out, the
 leave. Never reached (403 before the route): the password, the Authenticator, the API keys, the devices, the logout,
 the window itself, the first-run screens. Each step (method and path, never a body) goes into the user's log, sealed
 with the user's key; the user is told when it begins and ends. The API key never enters. Tests: test_assist.
+
+For a minor (N197 F5c, decision 2, docs/AGE_PROFILES.md) it is «parental control»: open without an end, the minor neither opens nor closes it, the admin turns it off per profile from 👪 Family. Tests: test_n197_f5c_parental.
 
 ## Login
 

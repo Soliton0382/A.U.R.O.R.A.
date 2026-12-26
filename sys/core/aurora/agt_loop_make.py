@@ -116,6 +116,9 @@ class AgentMakers:
         # C711: the Models page may give pictures to a cloud provider: never in a run held to the local model (a
         # «models: local» project, a private plugin read) nor in one touching a «riservato» project — painted here
         local = bool(getattr(self, "local_only", False)) or bool(prj_policy.reserved_in(self))
+        from . import sys_age_gate, sys_context              # N197 F3b: a minor's picture here, a kid's in their style
+        local = local or sys_age_gate.pictures_local(self.cfg, sys_context.user())
+        prompt = sys_age_gate.picture_prompt(self.cfg, sys_context.user(), prompt)
         try:
             out = mdl_image.paint(prompt, name, self.cfg, emit, title=title, local_only=local)
         except Exception as e:                           # a failed painting is said, never hidden

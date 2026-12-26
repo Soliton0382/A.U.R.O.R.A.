@@ -142,9 +142,14 @@ def project_preview(name: str) -> dict:
 
 
 @router.get("/v1/preview/{token}/{path:path}")
-def preview(token: str, path: str = ""):
+def preview(request: Request, token: str, path: str = ""):
     """No login: the token is the key (one project, 10 minutes). The page runs sandboxed (opaque origin, no cookie)."""
     from fastapi import Response
+    # C1100 (audit 26 Dec): a project's file is Aurora's origin to the browser — loaded as a script, a worker or a style
+    # by a page of Aurora's (the sandboxed preview's opaque origin is cross-site) it passed «script-src 'self'»
+    if request.headers.get("sec-fetch-site") == "same-origin" and request.headers.get("sec-fetch-dest") in (
+            "script", "worker", "sharedworker", "serviceworker", "style", "audioworklet", "paintworklet"):
+        raise HTTPException(status_code=403, detail="a preview's file is never one of Aurora's scripts")
     from aurora import doc_artifact, prj_browse
     if token.startswith(doc_artifact.PREFIX):             # an artifact of Aurora's: inline only, no network (doc_artifact)
         try:

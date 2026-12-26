@@ -151,8 +151,12 @@ def _rem_run(task: str) -> dict:
             from aurora import kno_review
             out = kno_review.review(pipeline(), cfg, tell, kno_review.due(pipeline(), cfg), between=give_way)
         elif task == "morning":                           # the good morning (kno_morning)
-            from aurora import kno_morning
-            out = kno_morning.write(pipeline(), cfg, tell)
+            from aurora import kno_morning, mdl_remote
+            if mdl_remote.ready(cfg):
+                out = kno_morning.write(pipeline(), cfg, tell)
+            else:                                         # C1062: still due, aurora-rem asks again at its next round
+                log.warning("C1062: aurora-models not ready: the good morning waits for the next round")
+                out = {"skipped": "aurora-models not ready"}
         else:
             out = getattr(Rem(pipeline(), cfg), task)(tell)
         emit("rem.end", {"task": task, **out})

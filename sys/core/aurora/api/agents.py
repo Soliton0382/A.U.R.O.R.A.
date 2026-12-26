@@ -314,6 +314,9 @@ def decide(approval_id: str, decision: str) -> dict:
     from .core import _admin, me
     if item["kind"] in MACHINE_KINDS and me() != _admin():   # C422: a user approving a plugin for every user
         raise HTTPException(status_code=403, detail="only the admin decides on the machine's code and plugins")
+    from aurora import sys_age_gate, sys_context            # N197 F3a: a minor's held action is the parent's
+    if decision == "approve" and (why := sys_age_gate.decide_refusal(cfg, plugin_host(), item, sys_context.user())):
+        raise HTTPException(status_code=403, detail=why)
     now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     if decision == "reject":
         if store.claim(approval_id, status="rejected", decided=now) is None:     # C736: decided meanwhile

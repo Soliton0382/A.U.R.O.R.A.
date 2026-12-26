@@ -295,7 +295,9 @@ def main() -> int:
         if stale:
             print("docs/CALL_MAP.md is not the code's: python sys/core/script/doc_callmap.py")
         return 1 if bad or stale else 0
-    OUT.write_text(text, encoding="utf-8")
+    sys.path.insert(0, str(CORE))
+    from aurora import sys_owner_write                 # C1137: docs/ is written by the services' account too
+    sys_owner_write.write_text(OUT, text, root=ROOT)
     print(f"{OUT.relative_to(ROOT)}: {text.count(chr(10))} lines; not in MODULE_MAP.md: {len(unmapped())}")
     return 0
 

@@ -202,7 +202,9 @@ def mask_words() -> dict:
     auto = [w for w in p.private if w not in mine and w not in house]
     return {"rules": [{"kind": k, "it": i, "en": e, "example": x} for k, i, e, x in sec_mask.RULES],
             "mine": mine, "installation": house if admin else [], "installation_n": len(house), "admin": admin,
-            "automatic": auto, "secrets": len(p.secrets)}
+            # C1095 (audit 26 Dec): the automatic list is the installation's (the owner's name, domain, place,
+            # the other people's names): to a user, how many only — as the installation's words
+            "automatic": auto if admin else [], "automatic_n": len(auto), "secrets": len(p.secrets)}
 
 
 # ---- 🧠 my models: each step chosen by the user, if the admin's policy allows it (106, mdl_user_roles) -----------

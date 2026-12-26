@@ -114,18 +114,32 @@ def _snapshot_names() -> list[str]:
 
 
 def _status(out: dict) -> None:
+    """C1082 (audit 26 Dec): written as root in a folder others may write — through no link (dir fd, O_EXCL|O_NOFOLLOW,
+    fchmod/fchown on the open file, rename by fds)."""
     STATUS.parent.mkdir(exist_ok=True)
-    tmp = STATUS.with_suffix(".tmp")
-    tmp.write_text(json.dumps({k: out.get(k) for k in ("ok", "snapshot", "files", "bytes", "new_blobs", "bytes_written",
-                                                       "pruned_snapshots", "checked_blobs", "seconds", "error")}
-                              | {"at": time.time(), "snapshots": _snapshot_names()}))
-    os.chmod(tmp, 0o640)
+    body = json.dumps({k: out.get(k) for k in ("ok", "snapshot", "files", "bytes", "new_blobs", "bytes_written",
+                                               "pruned_snapshots", "checked_blobs", "seconds", "error")}
+                      | {"at": time.time(), "snapshots": _snapshot_names()})
+    tmp = f".{STATUS.name}.tmp"
+    d = os.open(STATUS.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        import grp
-        os.chown(tmp, 0, grp.getgrnam("evidentia-api").gr_gid)
-    except (KeyError, OSError):       # C968: EINVAL, not EPERM, where the ids are not mapped (a user namespace: the
-        pass                          # caged suite of a self-repair sandbox) — every backup test failed there
-    tmp.replace(STATUS)
+        for old in (tmp, STATUS.with_suffix(".tmp").name):   # unlink takes a link away, never its target
+            try:
+                os.unlink(old, dir_fd=d)
+            except FileNotFoundError:
+                pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640, dir_fd=d)
+        with os.fdopen(fd, "w") as h:
+            h.write(body)
+            os.fchmod(h.fileno(), 0o640)
+            try:
+                import grp
+                os.fchown(h.fileno(), 0, grp.getgrnam("evidentia-api").gr_gid)
+            except (KeyError, OSError):   # C968: EINVAL, not EPERM, where the ids are not mapped (a user namespace: the
+                pass                      # caged suite of a self-repair sandbox) — every backup test failed there
+        os.rename(tmp, STATUS.name, src_dir_fd=d, dst_dir_fd=d)
+    finally:
+        os.close(d)
 
 
 def run() -> dict:

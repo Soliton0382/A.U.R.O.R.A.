@@ -28,6 +28,9 @@ import numpy as np
 CHUNK = 8 << 20
 MOST = 12_000_000                                     # triangles read from one project
 PAINT_MOST = 400_000                                  # painted triangles decoded into their pieces; the rest: one state
+VERT_MOST = 3 * MOST                                  # C1101: vertices read from one project
+BUF_MOST = 64 << 20                                   # C1101: one tag or one block piece never longer than this
+PAINT_CODE_MOST = 4096                                # C1101: one triangle's paint code (its tree of pieces)
 TAG_OBJ = re.compile(rb'<object\b([^>]*?)(/?)>|</object>|<component\b([^>]*?)/?>|<item\b([^>]*?)/?>')
 ATTR = re.compile(rb'([\w:]+)="([^"]*)"')
 VERT = re.compile(rb'<vertex\b([^>]*?)/?>')
@@ -37,6 +40,18 @@ PAINT = (b"paint_color", b"slic3rpe:mmu_segmentation")
 
 class Unreadable(ValueError):
     """Not a slicer project this module can read."""
+
+
+ZIP_MOST = 2 << 30                                    # C1101: a project's members, uncompressed, all together
+ZIP_MEMBERS = 10_000
+
+
+def check_zip(z: zipfile.ZipFile) -> None:
+    """C1101 (audit 26 Dec): a zip bomb is refused before any member is read (ValueError) — the sizes the archive
+    declares (zipfile reads no more than that of a member, and fails when the data says otherwise)."""
+    items = z.infolist()
+    if len(items) > ZIP_MEMBERS or sum(i.file_size for i in items) > ZIP_MOST:
+        raise ValueError("an archive too large once uncompressed")
 
 
 @dataclass
@@ -94,12 +109,16 @@ class _Mesh:
         self.paint: dict[int, str] = {}
         self.nf = 0
 
-    def vertices(self, block: bytes) -> None:
+    def vertices(self, block: bytes, budget: list | None = None) -> None:
         a = _numbers(block, b"v", np.float32)
         if a is None:
             rows = [_attrs(r) for r in VERT.findall(block)]
             a = np.array([[float(r.get("x", 0)), float(r.get("y", 0)), float(r.get("z", 0))] for r in rows],
                          np.float32).reshape(-1, 3)
+        if budget is not None:                         # C1101 (audit 26 Dec): vertices had no ceiling
+            budget[1] -= len(a)
+            if budget[1] < 0:
+                raise ValueError("too many vertices")
         self.v.append(a)
 
     def triangles(self, block: bytes, budget: list) -> None:
@@ -112,7 +131,7 @@ class _Mesh:
                          np.int64).reshape(-1, 3)
             for k, r in enumerate(rows):
                 code = r.get("paint_color") or r.get("mmu_segmentation")
-                if code:
+                if code and len(code) <= PAINT_CODE_MOST:      # C1101: a longer one is a bomb, not a painting
                     self.paint[self.nf + k] = code
         a = a[: budget[0]]
         budget[0] -= len(a)
@@ -136,12 +155,14 @@ def _model(fh, budget: list) -> tuple[dict, list]:
     while True:
         chunk = fh.read(CHUNK)
         buf += chunk
+        if len(buf) > BUF_MOST:                          # C1101: a tag with no end grew the buffer without limit
+            raise ValueError("a tag too long")
         while True:
             if mode:                                         # inside a vertices or triangles block
                 end = buf.find(ends[mode])
                 cut = end if end >= 0 else buf.rfind(b">") + 1
                 if cut > 0:
-                    (mesh.vertices if mode == b"v" else lambda b: mesh.triangles(b, budget))(buf[:cut])
+                    (mesh.vertices(buf[:cut], budget) if mode == b"v" else mesh.triangles(buf[:cut], budget))
                 if end < 0:
                     buf = buf[cut:]
                     break
@@ -265,6 +286,7 @@ def read(path: Path, most: int = MOST) -> Painted:
     path = Path(path)
     try:
         with zipfile.ZipFile(path) as z:
+            check_zip(z)                                # C1101
             names = {n.lstrip("/"): n for n in z.namelist()}
             root = "3D/3dmodel.model"
             try:
@@ -274,7 +296,7 @@ def read(path: Path, most: int = MOST) -> Painted:
             except (KeyError, ET.ParseError):
                 pass
             files: dict = {}
-            budget = [most]
+            budget = [most, VERT_MOST]
 
             def load(name: str) -> tuple[dict, list]:
                 if name not in files:
@@ -287,8 +309,12 @@ def read(path: Path, most: int = MOST) -> Painted:
             V, F, E = [], [], []
             count = [0]
             painted = [0]
+            emitted = [0]
 
             def emit(v, f, paint, m, ext):
+                emitted[0] += len(f)                    # C1101 (audit 26 Dec): one mesh named by many components,
+                if emitted[0] > most:                   # 8 levels deep, multiplied the triangles past every budget
+                    raise ValueError("too many triangles placed")
                 v = (v.astype(np.float64) @ m[:3] + m[3]).astype(np.float32)
                 e = np.full(len(f), ext, np.uint8)
                 extra_v, extra_f, extra_e = [], [], []

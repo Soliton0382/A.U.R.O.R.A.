@@ -114,7 +114,7 @@ def sims(cfg: sys_config.Config, project: str) -> list[dict]:
     if not prj_policy.NAME.fullmatch(project or ""):
         raise ValueError("bad name")
     root = cfg.path("AURORA_PROJECTS_DIR") / project
-    if not root.is_dir():
+    if not root.is_dir() or root.is_symlink():          # C1079: a project is a real folder, never a link
         raise ValueError("no such project")
     folder = root / "sim"
     out = []

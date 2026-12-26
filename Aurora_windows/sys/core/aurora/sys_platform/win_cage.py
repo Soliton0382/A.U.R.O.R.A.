@@ -18,16 +18,21 @@ what its SID is granted (and what Windows gives every app container: the system'
                                                           failed» — _ssl, _hashlib, _ctypes, cryptography: the MCP
                                                           library, so every plugin (C231, the test VM, 9 Oct)
 The grants are kept in a marker (a grant on a big folder walks its files once); one whose right changed is removed
-first; the .env's grant is made at every start, as the file is written again (os.replace). The plugin runs in a Job object that kills it when this launcher goes
+first; the .env's grant is made at every start, as the file is written again (os.replace). One grant at a time on
+the machine (C1050: plugins starting together ran icacls on the same tree at once and lost each other's entries — a
+plugin then missed pyvenv.cfg, numpy or mcp\\server, for good, as its marker said granted); a plugin that ends with
+an error in its first seconds loses its marker, so the next start grants everything again. The plugin runs in a Job object that kills it when this launcher goes
 (the launcher dies with Aurora's pipe), with this launcher's stdin/stdout/stderr (the MCP pipe) and exit code.
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import json
 import os
 import subprocess
 import sys
+import time
 from ctypes import wintypes
 from pathlib import Path
 
@@ -228,6 +233,33 @@ def plan_grants(read: list[str], hide: list[str], write: list[str]) -> dict[str,
     return out
 
 
+GRANT_LOCK_S = 1800                                   # the longest icacls (timeout) waited for
+EARLY_S = 20.0                                        # an error exit sooner than this drops the marker (C1050)
+
+
+@contextlib.contextmanager
+def grant_lock(folder: Path, wait_s: float = GRANT_LOCK_S):
+    """C1050: one plugin's grants at a time on this machine — icacls on the same tree at once lost entries."""
+    import msvcrt
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / ".grant.lock", "a+b") as f:
+        end = time.monotonic() + wait_s
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() > end:
+                    raise OSError("win_cage: another plugin's grants did not end") from None
+                time.sleep(0.2)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def grant(spec: dict, sid: str) -> None:
     """The plan's grants, kept in a marker: a path whose right changed (a folder that now holds another user's data)
     has its old entry removed first — the removal of an inherited grant reaches what is below it."""
@@ -251,7 +283,9 @@ def grant(spec: dict, sid: str) -> None:
 def run(spec: dict, cmd: list[str]) -> int:
     k32, adv, env, ole = _dlls()
     sid, sid_text, home = container(spec["name"])
-    grant(spec, sid_text)
+    with grant_lock(Path(spec["marker"]).parent):
+        grant(spec, sid_text)
+    started = time.monotonic()
     window_access(sid)
     caps, keep = [], []
     for s in ([INTERNET_CLIENT, PRIVATE_NETWORK] if spec["network"] else []):
@@ -300,6 +334,8 @@ def run(spec: dict, cmd: list[str]) -> int:
     k32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
     for h in (pi.hThread, pi.hProcess):
         k32.CloseHandle(h)
+    if code.value != 0 and time.monotonic() - started < EARLY_S:   # C1050: maybe a grant lost: all again next time
+        Path(spec["marker"]).unlink(missing_ok=True)
     return code.value
 
 

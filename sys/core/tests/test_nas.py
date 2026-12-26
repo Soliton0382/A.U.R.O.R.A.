@@ -104,3 +104,27 @@ def test_the_certificates_share_is_written_with_its_own_user(cfg):
     cfg.values["AURORA_CERTS_NAS_USER"] = "media"
     assert N.certs_login(cfg) == ("AURORA_CERTS_NAS_USER", "AURORA_CERTS_NAS_PASSWORD")
     assert N.parse("smb://192.168.1.20/Media/Library/certificate/") == ("192.168.1.20", "Media", "Library/certificate")
+
+
+def test_c1130_the_write_probe_tries_again_and_its_unlink_never_fails_the_check(tmp_path, monkeypatch):
+    # a scanned share: the first touch fails as on the nights since 18 Dec, the second one writes
+    import subprocess
+    import types
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(cmd, 1, "", "touch: setting times of 'x': No such file or directory")
+        Path(cmd[-1]).touch()
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(N.subprocess, "run", run)
+    monkeypatch.setattr(N.time, "sleep", lambda s: None)
+    user = types.SimpleNamespace(pw_name="svc")
+    N.check(tmp_path / "backup", False, user)
+    assert len(calls) == 2 and not (tmp_path / "backup" / ".aurora-write-test").exists()
+    monkeypatch.setattr(Path, "unlink", lambda self, missing_ok=False: (_ for _ in ()).throw(OSError(5, "EIO")))
+    N.check(tmp_path / "backup", False, user)                       # written: an unlink that fails is not a failure
+    monkeypatch.setattr(N.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "EACCES"))
+    with pytest.raises(OSError, match=r"cannot write .*\(3 tries\): EACCES"):
+        N.check(tmp_path / "backup", False, user)

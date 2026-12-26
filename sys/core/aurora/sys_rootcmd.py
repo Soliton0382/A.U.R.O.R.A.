@@ -21,7 +21,8 @@ def command(args: str, root: Path | str | None = None) -> str:
 # to write: the venv (its site-packages run in every owner's Python), the installers and the publish command. Only the
 # owner writes them (no group write), and the folders that hold them are sticky (the services cannot rename or
 # delete a file of the owner's there, so cannot swap one in). Aurora's approved changes never touch them (agt_change).
-OWNER_ONLY = (".venv", "install.sh", "uninstall.sh", "sys/core/script/publish.sh")
+OWNER_ONLY = (".venv", "install.sh", "uninstall.sh", "sys/core/script/publish.sh",
+              "sys/core/script/dev_publish.sh", ".gitignore")   # C1116: what the publication runs and reads
 STICKY = (".", "sys/core/script")
 
 

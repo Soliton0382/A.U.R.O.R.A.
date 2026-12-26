@@ -110,11 +110,12 @@ def _part(text: str, max_chars: int, offset: int) -> str:
 
 
 @server.tool()
-def search(query: str, count: int = 8) -> str:
+def search(query: str, count: int = 8, safesearch: str = "") -> str:
     """Web search: Brave Search when its key is set, else the engines without a key (DuckDuckGo and the others of
-    ddgs): title, address, snippet of the best results."""
+    ddgs): title, address, snippet of the best results. safesearch: strict / moderate / off (a minor's profile: set by
+    Aurora, not by you)."""
     from aurora import kno_web
-    hits = kno_web.search(query, n=max(1, min(count, 20)))
+    hits = kno_web.search(query, n=max(1, min(count, 20)), safe=safesearch or None)
     if not hits:
         raise ToolError("search: no results (every engine refused or failed) — read the known sources with fetch_url")
     return "\n\n".join(f"{x['title']}\n{x['url']}\n{x['text']}" for x in hits)

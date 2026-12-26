@@ -175,11 +175,30 @@ PHONE_SAID_EN = {"ok": "Done.", "no_app": "There is no app on the phone to do it
                  "need_contacts": "Allow the access to the contacts and ask me again."}
 
 
+def phone_free() -> bool:
+    """C1146 (security audit 27 Dec): the fast path skips start_run, so it is only for whom nothing would stop there —
+    an adult, the parent inside (C1142: the words are the admin's), a minor whose band lets them send messages alone
+    (level 2) while their time is not up. Anyone else's command goes the normal way: the band's gate holds or refuses
+    phone_action (sys_age_gate), the hours answer «time to rest» (sec_minor.wrap). A store that cannot be read: the
+    normal way too."""
+    from . import sys_age_gate, sys_age_time, sys_assist, sys_context
+    user = sys_context.user()
+    if sys_assist.INSIDE.get() or not user:           # no user: the single-user install's owner (sys_age.of: adult)
+        return True
+    try:
+        cfg = sys_config.get()
+        return sys_age_gate.level(cfg, user, "messages") >= 2 and not sys_age_time.up_for(cfg, user)
+    except Exception:                                 # noqa: BLE001 — never guessed free
+        return False
+
+
 async def phone_now(ws, voice, text: str, lang: str, turn: int, log, model=None, guess=None) -> bool:
     """A command for the phone sent to the app at once: a plain one read by the patterns (agt_phone.quick), any other
     by the local reasoner in one short answer (agt_phone.understand); `guess`: already read while the owner paused
     (sys_call_ahead); said done, or why not. False when it is not one, or the app did not answer (a version without
-    phone actions): then Aurora answers as before."""
+    phone actions): then Aurora answers as before. C1146: only for whom the band and the hours let act alone."""
+    if not phone_free():
+        return False
     from . import agt_phone
     act = guess.act if guess is not None and guess.done else agt_phone.quick(text)
     if not act and model is not None and not (guess is not None and guess.done):

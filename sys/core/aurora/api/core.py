@@ -291,10 +291,10 @@ async def auth(request: Request) -> None:
         _assisting(request, dev)
     sys_context.CURRENT.set(request.state.user)
     if request.state.user != _admin():                 # N165: a feature the admin keeps from this person
-        from aurora import sys_users_groups
-        base = BASE.base or BASE
+        from aurora import sys_age_time, sys_users_groups
+        getattr(request.state, "assist", None) or sys_age_time.door(BASE.base or BASE, request.state.user, request.url.path)  # F5b; the parent inside: no hours
         f = sys_users_groups.of_path(request.url.path)
-        if f is not None and not sys_users_groups.may_use(base, request.state.user, f, _admin()):
+        if f is not None and not sys_users_groups.may_use(BASE.base or BASE, request.state.user, f, _admin()):
             raise HTTPException(status_code=403, detail=f"the admin keeps «{f}» from you (👥 Users → Access)")
 
 
@@ -310,7 +310,7 @@ def _assisting(request: Request, dev: dict) -> None:
     if not sys_assist.allowed(path, request.method):     # C535: reads, and the changes of sys_assist.WRITES only
         raise HTTPException(status_code=403, detail="assistance: the password, the Authenticator, the keys, the "
                                                     "devices and the settings stay the user's own")
-    request.state.assist = {"user": s["user"], "by": request.state.user, "until": s["until"]}
+    request.state.assist = sys_assist.inside_as({**s, "by": request.state.user})   # user, until, parental; the runs
     request.state.user = s["user"]
     try:
         sys_assist.step(sys_user_config.for_user(base, s["user"]), request.state.assist["by"], request.method, path)
@@ -421,14 +421,14 @@ def start_run(question: str, origin: str, job=None, lock: bool = True) -> dict:
     def emit(event: str, payload: dict) -> None:          # only the run's own end ends it (C166, sys_runs)
         sys_runs.emit(run, event, payload)
 
-    from aurora import sec_chat                           # level A in what she says too (N136): a person's runs
-    guard = sec_chat.Guard(question, emit) if origin in sec_chat.ORIGINS else None
+    from aurora import sec_chat, sec_minor                # level A (N136); N197 F4: a minor's check, the risk
+    guard = sec_minor.guard(question, emit, origin)
 
     def work() -> None:
         sys_busy.teller(cfg, origin in sec_chat.ORIGINS, lambda: lock and _run_lock.locked() and not run["done"], question, emit)
         with _run_lock if lock else threading.Lock():     # a fresh lock: nothing to wait for (C1026)
             try:
-                work_fn = job or (lambda q, emit, run_id: pipeline().run(q, emit=emit, run_id=run_id))
+                work_fn = sec_minor.wrap(guard, job or (lambda q, e, rid: pipeline().run(q, emit=e, run_id=rid)))
                 if guard and sec_chat.intent(question):  # a clear request for harm: no model is asked
                     run["answer"] = sec_chat.refused_answer(question, emit)
                 else:

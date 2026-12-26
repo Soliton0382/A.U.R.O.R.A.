@@ -131,12 +131,15 @@ def _system(cfg: sys_config.Config, project: str, lang: str) -> str:
 def _cli_turn(cfg: sys_config.Config, project: str, masked, system: str, text: str, s: dict) -> dict:
     """One turn on the Claude CLI session of this project and user, masked with the session's own map."""
     from .mdl_router import _cloud_call
-    from .sec_mask import KEEP, Pseudonymizer
+    from .sec_mask import KEEP, Pseudonymizer, checked
     cc = masked.inner
-    p = Pseudonymizer(cfg)
-    p.to_val.update(s.get("mask", {}))
-    p.to_ph.update({v: k for k, v in p.to_val.items()})
-    ms, mu = p.mask(sys_config.personal(system, cfg)), p.mask(text)
+
+    def fresh():
+        p = Pseudonymizer(cfg)
+        p.to_val.update(s.get("mask", {}))
+        p.to_ph.update({v: k for k, v in p.to_val.items()})
+        return p
+    p, (ms, mu) = checked(fresh, lambda p: (p.mask(sys_config.personal(system, cfg)), p.mask(text)))   # C1093
     if p.to_val:
         ms += KEEP
     sid = s.get("session") or ""

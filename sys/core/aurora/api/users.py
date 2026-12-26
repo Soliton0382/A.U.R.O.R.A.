@@ -67,7 +67,8 @@ def _name_recent(name: str) -> list[float]:
 
 
 def _name_locked(request: Request, name: str) -> None:
-    if len(_name_recent(name)) >= int(cfg["AURORA_AUTH_MAX_FAILS"]) * NAME_TIMES and not _at_home(request):
+    full = name not in _name_fails and len(_name_fails) >= NAMES_KEPT and all(_name_recent(k) for k in _name_fails)
+    if (full or len(_name_recent(name)) >= int(cfg["AURORA_AUTH_MAX_FAILS"]) * NAME_TIMES) and not _at_home(request):
         raise HTTPException(status_code=429, detail="too many failed attempts: try again later")
 
 
@@ -75,8 +76,10 @@ def _name_failed(name: str) -> None:
     import time
     name = name[:40]
     if name not in _name_fails and len(_name_fails) >= NAMES_KEPT:       # names are the caller's words: bounded
-        for k in [k for k in _name_fails if not _name_recent(k)] or [next(iter(_name_fails))]:
+        for k in [k for k in _name_fails if not _name_recent(k)]:     # C1129: never one still counting
             _name_fails.pop(k, None)
+        if len(_name_fails) >= NAMES_KEPT:
+            return
     _name_fails[name] = _name_recent(name) + [time.time()]
     if len(_name_fails[name]) == int(cfg["AURORA_AUTH_MAX_FAILS"]) * NAME_TIMES:
         log.warning("audit: %d failed logins for one account in the window: refused from outside the house",
@@ -351,7 +354,7 @@ async def access_put(feature: str, request: Request) -> dict:
 
 @router.get("/v1/aurora/users", dependencies=[Depends(admin_only)])
 def users_list() -> dict:
-    from aurora import kno_anger, mdl_budget, sys_assist, sys_user_config, sys_users_perm
+    from aurora import kno_anger, mdl_budget, sys_age, sys_assist, sys_user_config, sys_users_perm
     base = BASE.base or BASE
     used = mdl_budget.today(base).get("users", {})       # each user's cloud tokens today, every provider
     out = []
@@ -361,7 +364,7 @@ def users_list() -> dict:
                     "devices": sum(1 for d in devices.list() if d.get("user") == u["name"]),
                     "cloud_cap": sys_users_perm.cloud_cap(base, u["name"]), "cloud_today": used.get(u["name"], 0),
                     "conduct": kno_anger.card(sys_user_config.for_user(base, u["name"])),
-                    "assist": sys_assist.granted(base, u["name"])})
+                    "assist": sys_assist.granted(base, u["name"]), "band": sys_age.band(u["birth"], u["band_floor"])})
     return {"users": out, "admin": _admin(), "mode": str(cfg["AURORA_USER_MODE"])}
 
 
@@ -440,7 +443,7 @@ async def users_password(name: str, request: Request) -> dict:
         _users().set_password(u["id"], str((await request.json()).get("password", "")))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
-    out = devices.revoke_user(name, unowned=name == _admin())   # C428: whoever had a session of theirs is out
+    out = devices.revoke_user(u["name"], unowned=u["name"] == _admin())   # C428; C1121: the stored name
     log.info("audit: password of %s reset by %s; %d device(s) logged out", name, me(), out)
     return {"ok": True, "logged_out": out}
 
@@ -451,7 +454,7 @@ def users_totp_reset(name: str) -> dict:
     if u is None:
         raise HTTPException(status_code=404, detail="no such user")
     _users().totp_reset(u["id"])
-    out = devices.revoke_user(name, unowned=name == _admin())   # C428
+    out = devices.revoke_user(u["name"], unowned=u["name"] == _admin())   # C428; C1121
     log.info("audit: authenticator of %s reset by %s; %d device(s) logged out", name, me(), out)
     return {"ok": True, "logged_out": out}
 
