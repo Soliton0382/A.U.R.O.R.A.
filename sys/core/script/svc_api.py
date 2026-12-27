@@ -104,6 +104,9 @@ app.add_middleware(SameOrigin)                      # a change with the session 
 from aurora.api.core_guard import body_cap  # noqa: E402
 from aurora.sys_bodylimit import BodyLimit  # noqa: E402
 
+from aurora.sys_context import PageLang  # noqa: E402
+
+app.add_middleware(PageLang)                        # the page's language for the server's sentences (28 Dec)
 app.add_middleware(BodyLimit, cap=body_cap)         # outermost: a body counted before anything reads it (C535)
 
 for _name in MODULES:                               # each area of the API is its own module (aurora/api)

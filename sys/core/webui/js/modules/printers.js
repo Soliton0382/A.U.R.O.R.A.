@@ -8,11 +8,13 @@
 // pause/resume/stop), 3D models, timelapses, spools — long lists scrolling inside, never an endless page.
 import { call } from "../api.js";
 import { el, useCss } from "../dom.js";
-import { t } from "../i18n.js";
+import { t, lang } from "../i18n.js";
 import { bus } from "../bus.js";
 import { renderSpools } from "./printers_spools.js";
+import { manualBox } from "./printers_manual.js";
 import { renderLibrary } from "./printers_library.js";
 import { renderCommunity } from "./printers_community.js";
+import { renderDesign } from "./printers_design.js";
 import { printingNow, renderLive, renderTimelapses, startLive, stopLive } from "./printers_live.js";
 
 let count = null;
@@ -69,18 +71,20 @@ export default {
     if (!r.printers.length) list.append(el("p", "muted", t("prt.none")));
     const spools = el("div", "prt-spools");
     const library = el("div", "prt-library"), community = el("div", "prt-community-tab");
+    const design = el("div", "prt-design");              // 📐 «Progetta da foto» (N189 F1)
     const liveBox = el("div", "prt-live"), tlBox = el("div", "prt-timelapses");
     const slicer = el("p", "muted prt-slicer", `⏳ ${t("prt.slicer.wait")}`);
     const printersTab = el("div", "prt-printers");
     printersTab.append(el("p", "muted", t("prt.hint")), el("p", "muted", `🔓 ${t("prt.plain")}`), slicer, list,
       this.form(r.drivers));
-    this.panes = { printers: printersTab, live: liveBox, library, community, timelapses: tlBox, spools };
+    this.panes = { printers: printersTab, live: liveBox, library, design, community, timelapses: tlBox, spools };
     this.root.replaceChildren(el("h2", "", t("prt.title")), this.tabBar(), ...Object.values(this.panes));
     let tlShown = null, models = null, comShown = false;
     const showCommunity = () => { if (models && !comShown && this.tab === "community") { comShown = true; renderCommunity(community, models); } };
     this.onTab = (id, which) => {                       // the camera only while its tab is on screen
       if (id === "live") startLive(); else stopLive();
       if (id === "community") showCommunity();          // the site's frame only once its tab is opened
+      if (id === "design") renderDesign(design).catch((e) => design.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))));
       if (id === "timelapses" && (tlShown === null || (which && which !== tlShown))) {
         tlShown = which || "";
         renderTimelapses(tlBox, r.printers, which).catch((e) => tlBox.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))));
@@ -104,7 +108,7 @@ export default {
   // owner, 20 Dec: «non voglio scrolling infinito» — one section at a time; long lists scroll inside (.prt-scroll)
   tabBar() {
     const bar = el("div", "prj-tabs prt-tabs");
-    for (const id of ["printers", "live", "library", "community", "timelapses", "spools"]) {
+    for (const id of ["printers", "live", "library", "design", "community", "timelapses", "spools"]) {
       const b = el("button", "cat-chip", t(`prt.tab.${id}`)); b.type = "button"; b.dataset.tab = id;
       b.addEventListener("click", () => { this.tab = id; this.showTab(id); });
       bar.append(b);
@@ -212,7 +216,48 @@ export default {
       code.value = "";                                  // never left on the page
       await this.enter();
     });
-    box.append(reach, ...(warn ? [warn] : []), actions, state, files, field(t("prt.code"), code), saveCode, out);
+    // 🔧 N198: maintenance by printing hours — the maker's steps, the user's intervals, ✅ done / ⏰ later
+    const maint = el("details", "prt-maint");
+    maint.append(el("summary", "", `🔧 ${t("prt.maint")}`));
+    const maintBody = el("div");
+    maint.append(maintBody);
+    const drawMaint = (m) => {
+      const head = el("p", "", t("prt.maint_hours", { h: m.hours, n: m.counted_prints }));
+      const start = input("start", m.start_hours || "", "number"); start.min = 0; start.step = "1";
+      const rows = m.checks.map((c) => {
+        const row = el("div", `prt-maint-row${c.due ? " due" : ""}`);
+        const every = input(`every-${c.key}`, c.every_h ?? "", "number"); every.min = 1; every.placeholder = t("prt.maint_set"); every.dataset.key = c.key;
+        const name = lang.startsWith("it") ? c.it : c.en;
+        const how = lang.startsWith("it") ? c.how_it : c.how_en;
+        row.append(el("strong", "", `${c.due ? "⚠️ " : ""}${name}`),
+          el("span", "muted", c.every_h ? ` · ${t("prt.maint_since", { h: c.since_h, every: c.every_h })}` : ` · ${t("prt.maint_no_interval")}`));
+        if (how) row.append(el("p", "muted", how));
+        row.append(field(t("prt.maint_every"), every),
+          btn(`✅ ${t("prt.maint_done")}`, async () => drawMaint(await call(`${base}/maintenance/done`, { method: "POST", body: JSON.stringify({ key: c.key }) }))));
+        if (c.due) row.append(btn(`⏰ ${t("prt.maint_later")}`, async () => drawMaint(await call(`${base}/maintenance/later`, { method: "POST", body: JSON.stringify({ key: c.key, hours: 10 }) }))));
+        return row;
+      });
+      const save = btn(`💾 ${t("settings.save")}`, async () => {
+        const checks = {};
+        for (const x of maintBody.querySelectorAll("input[data-key]")) checks[x.dataset.key] = x.value === "" ? 0 : Number(x.value);
+        drawMaint(await call(`${base}/maintenance`, { method: "PUT", body: JSON.stringify({ start_hours: Number(start.value || 0), checks }) }));
+        say(`✅ ${t("prt.maint_saved")}`);
+      });
+      const lvl = input("level-every", "", "number"); lvl.min = 0; lvl.max = 100;
+      call(`${base}/level`).then((r) => { lvl.value = r.every || ""; }).catch(() => {});
+      const saveLvl = btn(`💾 ${t("prt.level_save")}`, async () => {
+        const r = await call(`${base}/level`, { method: "PUT", body: JSON.stringify({ every: Number(lvl.value || 0) }) });
+        say(r.every ? `✅ ${t("lib.level_plan", { n: r.every, since: r.since })}` : `✅ ${t("prt.level_each")}`);
+      });
+      maintBody.replaceChildren(head, field(t("prt.level_every"), lvl), saveLvl, field(t("prt.maint_start"), start), ...rows, save,
+        ...(m.source ? [el("p", "muted", t("prt.maint_source"))] : [el("p", "muted", t("prt.maint_none"))]),
+        manualBox(base, (st) => { drawMaint(st); say(`✅ ${t("man.added")}`); }));
+    };
+    maint.addEventListener("toggle", async () => {
+      if (!maint.open) return;
+      try { drawMaint(await call(`${base}/maintenance`)); } catch (e) { maintBody.replaceChildren(el("p", "error", e.message)); }
+    });
+    box.append(reach, ...(warn ? [warn] : []), actions, state, files, maint, field(t("prt.code"), code), saveCode, out);
     return box;
   },
 

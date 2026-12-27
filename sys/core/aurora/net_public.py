@@ -56,9 +56,16 @@ def _same_origin(a: str, b: str) -> bool:
     return (ua.scheme, (ua.hostname or "").lower(), port(ua)) == (ub.scheme, (ub.hostname or "").lower(), port(ub))
 
 
-def request(method: str, url: str, lan: bool = False, max_bytes: int = MAX_BYTES, timeout: float = 30, **kw) -> httpx.Response:
-    """One request to `url` checked (and each redirect, for GET), the body read up to `max_bytes` (Refused beyond)."""
+def request(method: str, url: str, lan: bool = False, max_bytes: int = MAX_BYTES, timeout: float = 30,
+            https_only: bool = False, deadline: float | None = None, **kw) -> httpx.Response:
+    """One request to `url` checked (and each redirect, for GET), the body read up to `max_bytes` (Refused beyond).
+    https_only: every hop https (C1162: a redirect may not downgrade); deadline: seconds for the whole answer (C1162:
+    `timeout` is per read, a server dripping bytes would hold the thread for ever)."""
+    import time
+    end = time.monotonic() + deadline if deadline else None
     for _ in range(REDIRECTS + 1):
+        if https_only and urlparse(url).scheme != "https":
+            raise Refused("only https:// (a redirect asked for plain http)")
         addr = check(url, lan)
         u = urlparse(url)
         host = f"[{addr}]" if ":" in addr else addr
@@ -73,13 +80,15 @@ def request(method: str, url: str, lan: bool = False, max_bytes: int = MAX_BYTES
                                      and (_same_origin(url, new) or k.lower() not in CREDENTIAL_HEADERS)}
                     url = new
                     continue
-                body = b""
+                body = bytearray()                      # C1162: bytes += chunk copied the whole body each time
                 for chunk in r.iter_bytes():
                     body += chunk
                     if len(body) > max_bytes:
                         raise Refused(f"the answer is larger than {max_bytes // 1024 // 1024} MB")
+                    if end is not None and time.monotonic() > end:
+                        raise Refused(f"the answer took more than {deadline:g} s")
                 keep = {k: v for k, v in r.headers.items() if k.lower() not in ("content-encoding", "content-length")}
-                return httpx.Response(r.status_code, headers=keep, content=body, request=r.request)
+                return httpx.Response(r.status_code, headers=keep, content=bytes(body), request=r.request)
     raise Refused("too many redirects")
 
 

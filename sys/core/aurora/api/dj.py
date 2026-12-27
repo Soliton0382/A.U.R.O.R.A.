@@ -92,6 +92,11 @@ async def dj_upload(request: Request) -> dict:
         raise HTTPException(status_code=422, detail="data is not valid base64") from None
     if not data or len(data) > 100 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="the file is empty or larger than 100 MB")
+    from aurora import sys_avscan                    # the machine's antivirus on what arrived (owner, 28 Dec)
+    try:
+        await in_thread(lambda: sys_avscan.guard(cfg, label=name, data=data))   # not on the event loop
+    except (sys_avscan.Threat, sys_avscan.Unscanned) as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
     f = _dir() / name
     f.write_bytes(data)
     f.chmod(0o600)

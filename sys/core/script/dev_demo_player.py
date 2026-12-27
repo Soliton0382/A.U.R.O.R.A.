@@ -19,6 +19,17 @@ def _base() -> str:
 
 
 # ---- a chapter's steps ------------------------------------------------------------------------------------------------
+def story_language(ctx, lang: str) -> None:
+    """This browser reads its user (GET /v1/aurora/me) in the story's language: the page would else adopt the
+    profile's and reload in a loop (the 10 Nov trap). The profile itself is never changed."""
+    def me(route):
+        r = route.fetch()
+        d = r.json()
+        d.setdefault("prefs", {})["lang"] = lang
+        route.fulfill(response=r, json=d)
+    ctx.route("**/v1/aurora/me", me)
+
+
 class Player:
     """Plays one chapter's steps in a page; every write the chapter did not allow is refused in the browser."""
 
@@ -35,7 +46,7 @@ class Player:
     def _guard(self, route, request):
         from urllib.parse import urlparse
         if request.method in ("GET", "HEAD", "OPTIONS"):
-            return route.continue_()
+            return route.fallback()                  # on to the context's routes (story_language's /me): continue_ skipped them
         what = f"{request.method} {urlparse(request.url).path}"
         body = request.post_data or ""
         if any(rx.fullmatch(what) and (need is None or need in body) for rx, need in self.allowed):

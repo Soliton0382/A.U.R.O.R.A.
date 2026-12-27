@@ -22,32 +22,76 @@ PLUGIN = Path(__file__).resolve().parents[3] / "plugins" / "astro"            # 
 SCRIPT, AGENT = PLUGIN / "astro_camera.ps1", PLUGIN / "astro_camera.py"
 README = {"LEGGIMI.txt": """Aurora - la camera del PC del telescopio
 
-1. Estrai questa cartella sul PC del telescopio (per esempio accanto allo script dell'inventario).
-2. Chiudi il programma del collimatore (tiene occupata la camera).
-3. Apri PowerShell in questa cartella e incolla il comando che ti dà la pagina di collimazione
-   (Astro > Collimazione > Collimazione dal vivo > Collega il PC). Contiene la tua chiave: tienila per te.
-4. La prima volta installa da solo, solo per il tuo utente: Python (con winget, se manca), poi OpenCV e pygrabber
-   in una cartella sua (.aurora-camera) accanto a questi file. Servono internet e qualche minuto.
-5. Nella pagina scegli la camera e premi Mostra: da li' regoli gain, esposizione, fuoco, zoom e risoluzione,
-   da qualsiasi dispositivo. Ctrl+C nella finestra di PowerShell lo ferma.
+Si fa UNA VOLTA SOLA. Poi parte da solo a ogni accesso a Windows, senza finestre, e manda i fotogrammi
+ad Aurora solo quando la camera (OCAL) e' attaccata.
 
+PRIMA VOLTA
+1. In Aurora: Astro > Collimazione > Collimazione dal vivo > Collega il PC. La pagina mostra il comando
+   (contiene la tua chiave: tienila per te) e il pulsante per scaricare questo zip.
+2. Estrai lo zip sul PC del telescopio (tasto destro > Estrai tutto).
+3. Chiudi il programma dell'OCAL: finche' e' aperto tiene occupata la camera.
+4. Apri la cartella estratta (aurora_camera), clicca sulla barra dell'indirizzo in alto, scrivi powershell
+   e premi Invio: si apre PowerShell gia' in questa cartella.
+5. Incolla il comando della pagina (tasto destro) e premi Invio. La prima volta installa da solo, solo per il
+   tuo utente, Python (con winget, se manca), OpenCV e pygrabber in una cartella sua (.aurora-camera):
+   servono internet e qualche minuto. Ha finito quando scrive "Done".
+6. Attacca l'OCAL. Nella pagina, quando compare "PC collegato", scegli la camera e premi Mostra (una volta:
+   la ricorda). Gain, esposizione, fuoco, zoom e risoluzione si regolano da li', da qualsiasi dispositivo.
+
+DOPO
+Niente da fare: accendi il PC, entra in Windows, attacca la camera. Se il PC si accende senza che nessuno
+entri in Windows, imposta l'accesso automatico: lo script parte all'accesso.
+
+COSA DICE LA PAGINA -> COSA FARE
+- "non collegato": manca la chiave. Collega il PC e rifai il passo 5 con il comando nuovo.
+- "il PC non manda niente": il PC e' spento o nessuno e' entrato in Windows; oppure la chiave e' cambiata
+  (rifai il passo 5). Guarda aurora-camera.log in questa cartella.
+- "la camera ... non e' collegata": attaccala; riparte da sola. Se resta cosi', il programma dell'OCAL e'
+  aperto: chiudilo.
+- "PC collegato": scegli la camera e premi Mostra.
+
+ALTRO
 Lo script non apre porte: manda soltanto. La chiave puo' solo mandare immagini, non legge niente di Aurora.
-Se Aurora ha un certificato che il PC non riconosce, aggiungi -Insecure al comando. Solo l'elenco delle camere: -List.
-Per togliere tutto: cancella questa cartella (e Python, se l'aveva installato lo script, da Impostazioni > App).
+Se Aurora ha un certificato che il PC non riconosce, aggiungi -Insecure al comando. Solo l'elenco delle
+camere: -List. Per provarlo a mano senza installarlo: lo stesso comando senza -Install.
+Per toglierlo: in questa cartella .\\astro_camera.ps1 -Uninstall, poi cancella la cartella (e Python, se
+l'aveva installato lo script, da Impostazioni > App).
 """, "README.txt": """Aurora - the telescope PC's camera
 
-1. Unzip this folder on the telescope PC (beside the inventory script, for one).
-2. Close the collimator's own program (it holds the camera).
-3. Open PowerShell in this folder and paste the command the collimation page gives
-   (Astro > Collimation > Live collimation > Link the PC). It holds your key: keep it to yourself.
-4. The first time it installs, for your user only: Python (with winget, if missing), then OpenCV and pygrabber in a
-   folder of its own (.aurora-camera) beside these files. It needs the internet and a few minutes.
-5. In the page choose the camera and press Show: gain, exposure, focus, zoom and resolution are set from there, from
-   any device. Ctrl+C in the PowerShell window stops it.
+It is done ONCE. Then it starts by itself at every Windows logon, without a window, and sends frames to
+Aurora only while the camera (the collimator's) is plugged in.
 
+THE FIRST TIME
+1. In Aurora: Astro > Collimation > Live collimation > Link the PC. The page shows the command (it holds
+   your key: keep it to yourself) and the button that downloads this zip.
+2. Unzip it on the telescope PC (right click > Extract all).
+3. Close the collimator's own program: while it is open it holds the camera.
+4. Open the unzipped folder (aurora_camera), click the address bar at the top, type powershell and press
+   Enter: PowerShell opens already in this folder.
+5. Paste the page's command (right click) and press Enter. The first time it installs, for your user only,
+   Python (with winget, if missing), OpenCV and pygrabber in a folder of its own (.aurora-camera): it needs
+   the internet and a few minutes. It is finished when it writes "Done".
+6. Plug the camera in. In the page, when "PC linked" shows, choose the camera and press Show (once: it
+   remembers). Gain, exposure, focus, zoom and resolution are set from there, from any device.
+
+AFTERWARDS
+Nothing to do: switch the PC on, sign in to Windows, plug the camera in. If the PC starts with nobody
+signing in, set up automatic sign-in: the script starts at logon.
+
+WHAT THE PAGE SAYS -> WHAT TO DO
+- "not linked": there is no key. Link the PC and run step 5 again with the new command.
+- "the PC sends nothing": the PC is off or nobody signed in to Windows; or the key changed (run step 5
+  again). See aurora-camera.log in this folder.
+- "the camera ... is not connected": plug it in; it starts by itself. If it stays so, the collimator's
+  program is open: close it.
+- "PC linked": choose the camera and press Show.
+
+MORE
 The script opens no port: it only sends. The key can only send pictures; it reads nothing of Aurora.
-If Aurora's certificate is not trusted by the PC, add -Insecure to the command. Only the cameras' list: -List.
-To remove it all: delete this folder (and Python, if the script installed it, from Settings > Apps).
+If Aurora's certificate is not trusted by the PC, add -Insecure to the command. Only the cameras' list:
+-List. To try it by hand without installing: the same command without -Install.
+To remove it: in this folder .\\astro_camera.ps1 -Uninstall, then delete the folder (and Python, if the
+script installed it, from Settings > Apps).
 """}
 STREAM_S = 1800                      # a page's stream ends after this; the page opens it again
 _relay = None
@@ -77,7 +121,7 @@ def camera_key(request: Request) -> dict:
     url = f"{proto}://{request.headers.get('host', '')}"
     log.info("audit: %s made a camera key", me())
     return {"key": key, "url": url,
-            "command": f"powershell -ExecutionPolicy Bypass -File .\\{SCRIPT.name} -Url {url} -Key {key}"}
+            "command": f"powershell -ExecutionPolicy Bypass -File .\\{SCRIPT.name} -Url {url} -Key {key} -Install"}
 
 
 @router.get("/v1/aurora/astro/camera/bundle", dependencies=[Depends(auth)])

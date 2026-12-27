@@ -75,9 +75,8 @@ def note(source: str, event: str, payload: dict | None = None, quiet: bool = Fal
     return item
 
 
-_TOLD = {"cloud.budget": "provider", "cloud.fallback": "provider", "plugin.refused": "plugin",
-         "security.honeypot": "site",      # the honeypot (sec_detonate): from the agent, the answers, the imports
-         "security.filecheck": "sha256"}   # a file the reputation services call malicious (sec_filecheck)
+_TOLD = {"cloud.budget": "provider", "cloud.fallback": "provider", "plugin.refused": "plugin", "security.honeypot": "site",
+         "security.filecheck": "sha256", "security.avscan": "name", "security.antivirus": "log"}   # sec_*, N200
 _told_at: dict = {}
 
 
@@ -102,7 +101,8 @@ def _from_trace(component: str, event: str, payload: dict) -> None:
             "cloud.fallback": lambda p: f"{p.get('provider')} ({p.get('role')}): {str(p.get('error', ''))[:120]}",
             "plugin.refused": lambda p: f"{p.get('plugin')}.{p.get('tool')}",
             "security.honeypot": lambda p: f"🍯 {p.get('site')}: {str(p.get('why', ''))[:160]}",
-            "security.filecheck": lambda p: f"🦠 {p.get('name')}: SHA-256 {str(p.get('sha256', ''))[:16]}…"}[event](payload)
+            "security.filecheck": lambda p: f"🦠 {p.get('name')}: SHA-256 {str(p.get('sha256', ''))[:16]}…"}.get(
+                event, lambda p: f"🦠 {p.get('name') or ''}{str(p.get('what', ''))[:200]}")(payload)   # N200
     with sys_context.acting_as(_admin()):            # the machine's news: the admin's, whoever's call it was
         note(component, event, {**payload, "text": text})
 
@@ -277,7 +277,7 @@ async def auth(request: Request) -> None:
     if _is_key(bearer) or (is_maintenance_key(bearer) and _from_this_machine(request)):
         request.state.device = None
         request.state.user = _admin()                    # the API key is the admin's (third-party clients)
-        sys_context.CURRENT.set(request.state.user)
+        sys_context.signed_in(request.state.user)
         return
     dev = devices.check(bearer) or devices.check(request.cookies.get(COOKIE, ""))
     if dev is None:
@@ -289,7 +289,7 @@ async def auth(request: Request) -> None:
     request.state.user = dev.get("user") or _admin()   # a device made before multi-user is the admin's
     if request.state.user == _admin():
         _assisting(request, dev)
-    sys_context.CURRENT.set(request.state.user)
+    sys_context.signed_in(request.state.user)          # C1163: the page's language is this person's only
     if request.state.user != _admin():                 # N165: a feature the admin keeps from this person
         from aurora import sys_age_time, sys_users_groups
         getattr(request.state, "assist", None) or sys_age_time.door(BASE.base or BASE, request.state.user, request.url.path)  # F5b; the parent inside: no hours

@@ -157,7 +157,7 @@ def available(cfg: sys_config.Config, refresh: bool = False) -> dict:
 
 
 def values(o: dict | None) -> dict:
-    """Overrides {pattern, density, walls, top, bottom, supports, purge} checked → the slicer's own keys and strings."""
+    """Overrides {pattern, density, walls, top, bottom, supports, purge, brim} checked → the slicer's own keys and strings."""
     out = {}
     for k, v in (o or {}).items():
         if v in (None, ""):
@@ -167,6 +167,11 @@ def values(o: dict | None) -> dict:
                 raise Refused(f"supports: one of {', '.join(SUPPORTS)}")
             out.update({"enable_support": "0" if v == "off" else "1", "support_type": "tree(auto)",
                         "support_on_build_plate_only": "1" if v == "plate" else "0"})
+            continue
+        if k == "brim":                                  # N196: a brim around a small foot (the slicer's brim_type)
+            if v not in ("on", "off"):
+                raise Refused("brim: on or off")
+            out["brim_type"] = "outer_only" if v == "on" else "no_brim"
             continue
         if k == "purge":
             if v not in PURGES:

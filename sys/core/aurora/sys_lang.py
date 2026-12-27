@@ -38,6 +38,10 @@ def _prefs(path) -> dict:
 
 def reader(cfg: sys_config.Config | None = None) -> str:
     """"it" or "en": the language chosen by the person `cfg` belongs to (default: the request's user)."""
+    from . import sys_context
+    page = sys_context.page_lang()                    # the page the reader is looking at, when it is theirs
+    if page and (cfg is None or getattr(cfg, "user", None) in (None, sys_context.user())):
+        return "it" if page.startswith("it") else "en"
     if cfg is None:
         if sys_config._cached is None:                # no configuration loaded (a pure function in a script or a
             return "it"                               # test): never load one just to choose a word

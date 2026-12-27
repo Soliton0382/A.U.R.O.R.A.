@@ -39,6 +39,7 @@ import secDefence from "./modules/security_defence_page.js";
 import secWatch from "./modules/security_watch_page.js";
 import secOut from "./modules/security_out_page.js";
 import secEgress from "./modules/security_egress_page.js";
+import secAv from "./modules/security_av.js";
 import secTrace from "./modules/security_trace.js";
 import secFirewalls from "./modules/security_firewalls.js";
 import expenses from "./modules/expenses.js";
@@ -82,7 +83,7 @@ try {
   }
 } catch { /* not signed in yet, or no add-on */ }
 
-export const views = [today, advanced, chat, anonchat, interpret, approvals, reports, secFirewalls, secEdge, security, ciso, firewall, aurorafw, secDefence, secWatch, secOut, secEgress, secTrace, autonomy, diary, dreams, memory, social, dj, care, expenses, astro, home, consoles, calendar, projects, routines, models, accounts, plugins, importDocs, manuals, uploads, harvester, synapses, runs, status, notifications, updates, users, family, usage, settings, https, ups, hosts, guide, bugreport, ideas, phoneApp, keys, people, backup, printers];
+export const views = [today, advanced, chat, anonchat, interpret, approvals, reports, secFirewalls, secEdge, security, ciso, firewall, aurorafw, secDefence, secWatch, secOut, secEgress, secAv, secTrace, autonomy, diary, dreams, memory, social, dj, care, expenses, astro, home, consoles, calendar, projects, routines, models, accounts, plugins, importDocs, manuals, uploads, harvester, synapses, runs, status, notifications, updates, users, family, usage, settings, https, ups, hosts, guide, bugreport, ideas, phoneApp, keys, people, backup, printers];
 // the public pages this installation's own replace (local.hides: ids), out of the menu
 const shownKinds = homeKinds.filter((v) => !(local.hides || []).includes(v.id));
 views.push(...shownKinds, ...local.views);
@@ -106,7 +107,7 @@ export const groups = [
   // the security area (owner, 2026-10-08: «sotto menù specifici CISO, etc… separate e pulite»); defence, checks and
   // what was shared are tabs of 🚨 Incidenti e difesa, one entry (owner, 27 Oct: «sono già tutti accorpati… basta una
   // voce sola del menù»): their own ids still open the page on their tab
-  { id: "security", icon: "🛡️", title: "nav.g.security", views: ["firewalls", "edge", "security", "ciso", "firewall", "aurorafw", "secegress", "sectrace"] },
+  { id: "security", icon: "🛡️", title: "nav.g.security", views: ["firewalls", "edge", "security", "ciso", "firewall", "aurorafw", "secegress", "secav", "sectrace"] },
   // ⚙️ the system, with how free Aurora is and the phone app (owner, 27 Oct: «app per il telefono lo metterei sotto la
   // voce sistema… anche autonomia»)
   // N165 F3 (owner, 27 Nov): ⚙️ the system was 14 pages — split: 💻 the machine, 🗝️ the people and the rules
@@ -122,6 +123,6 @@ for (const g of groups) if (g.id !== "home") g.views.push(...local.views.filter(
 groups.splice(groups.findIndex((g) => g.id === "help"), 0, ...(local.groups || []));
 
 for (const v of [anonchat, interpret]) v.menu = false;      // tabs of 💬 (chat_tabs.js)
-export const adminOnly = new Set(["backup", "firewalls", "edge", "security", "ciso", "firewall", "aurorafw", "secdefence", "secwatch", "secout", "secegress", "sectrace", "models", "harvester", "synapses", "status", "updates", "import", "https"]);
+export const adminOnly = new Set(["backup", "firewalls", "edge", "security", "ciso", "firewall", "aurorafw", "secdefence", "secwatch", "secout", "secegress", "secav", "sectrace", "models", "harvester", "synapses", "status", "updates", "import", "https"]);
 // a page may say it is the admin's alone (adminOnly: true), e.g. an installation's own pages about the house
 for (const v of views) if (v.adminOnly) adminOnly.add(v.id);

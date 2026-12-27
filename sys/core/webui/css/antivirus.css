@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* 🦠 The antivirus page (security_av.js) */
+.av-refresh { margin-left: auto; }
+.prj-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.av-tab { margin-top: .8rem; display: flex; flex-direction: column; gap: .7rem; }
+.av-tab[hidden] { display: none; }            /* display:flex above would override the hidden attribute */
+.av-stats { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.av-stats .td-stat { padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; }
+.av-stats .td-stat.bad strong { color: var(--bad, #e66); } .av-stats .td-stat.warn strong { color: var(--warn); }
+.av-stats .td-stat.ok strong { color: var(--ok); }
+.av-try input[type=file] { margin: .4rem .6rem .4rem 0; }
+.av-det { border-left: 4px solid var(--ok); } .av-det.open { border-left-color: var(--bad, #e66); }
+.av-det-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; }
+.av-what { margin: .4rem 0; word-break: break-word; }
+.av-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.av-table th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--line); padding: .35rem .5rem; }
+.av-table td { border-bottom: 1px solid var(--line); padding: .35rem .5rem; vertical-align: top; word-break: break-word; }
+.av-table tr.bad td { color: var(--bad, #e66); }
+.av-mono { font-family: ui-monospace, monospace; font-size: .85rem; }
+.av-news { padding: .3rem 0; border-bottom: 1px solid var(--line); word-break: break-word; }
+.av-news.hit { border-left: 3px solid var(--bad, #e66); padding-left: .5rem; }
+.av-logo { width: 1.3em; height: 1.3em; vertical-align: -.2em; margin-right: .4em; border-radius: 4px; }

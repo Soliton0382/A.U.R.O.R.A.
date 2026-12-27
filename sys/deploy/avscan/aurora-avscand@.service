@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# One request from aurora-avscand.socket: one file of Aurora's inbox scanned by the antivirus — nothing else
+# (aurora-avscan checks the name). Read-only everywhere but the antivirus' own folders (their logs; «-»: when there).
+[Unit]
+Description=Aurora's antivirus request
+
+[Service]
+ExecStart=/usr/local/sbin/aurora-avscan --serve
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+User=root
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/opt/sophos-spl -/var/log/clamav
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+# C1165: what a scanner parsing untrusted archives as root never needs (capabilities and network: the product's
+# own needs not measured, left as they are)
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RuntimeMaxSec=300
+# C1165: root's copies of the inbox's files are scanned here; kept between the instances (Accept=yes: one per request)
+RuntimeDirectory=aurora-avscan
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes

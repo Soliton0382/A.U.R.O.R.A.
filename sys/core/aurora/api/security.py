@@ -357,3 +357,4 @@ def geo_update() -> dict:
     out = net_geo.update(cfg)
     log.info("audit: geolocation databases updated: %s", out["updated"])
     return out
+

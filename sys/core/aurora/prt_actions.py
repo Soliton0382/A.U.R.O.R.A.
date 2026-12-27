@@ -214,6 +214,8 @@ def approved_start(cfg: sys_config.Config, user: str | None, action: dict) -> di
     except (PrinterError, prt_net.Refused, ValueError) as e:
         return {"ok": False, "error": str(e)}
     log.info("audit: printer %s started (approved)", pid)
+    from . import prt_maint                                  # 📏 N192: prints since the last levelling
+    prt_maint.level_counted(cfg, user, pid, bool((action.get("options") or {}).get("level")))
     try:                                                     # C1027: Aurora's own frames of it, from the start
         from . import prt_tlcap
         prt_tlcap.begin(cfg, user, pid, str(action.get("file") or ""))

@@ -22,7 +22,7 @@ _lock = threading.Lock()
 SEVERITY = {"ips_alert": "high", "auth_fail": "high", "port_scan": "medium", "deny_burst": "low", "honeypot": "high",
             "behaviour:new_country": "medium", "behaviour:new_port": "medium", "behaviour:upload": "high",
             "behaviour:new_device": "medium",
-            "syslog_flood": "medium"}                   # C566: the sentinel's caps reached (sec_sentinel.flood_incident)
+            "syslog_flood": "medium", "antivirus": "high"}   # N200: a file refused, or found on the machine                   # C566: the sentinel's caps reached (sec_sentinel.flood_incident)
 SYS_REPORT = ("You are Aurora, defending %OWNER%'s network. Write, in Italian, a short incident report from the facts "
               "below: what happened (kind, source, how many events, when), what the public registry says about the "
               "source network, how serious it is and why, and the defensive actions you recommend (e.g. block the "

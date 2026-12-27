@@ -101,7 +101,9 @@ export function page(tab, meta) { const { title } = meta; return {
         + `${i.count} ${t("sec.events")}${i.repeats ? ` · ${t("sec.repeats", { n: i.repeats })}` : ""}${i.known ? " · 🏠" : ""} · ${clock(i.received)}`));
     c.append(head);
     if (i.intel) for (const [k, v] of Object.entries(i.intel)) c.append(el("div", "muted", `${k}: ${v}`));
-    c.append(i.report ? renderMarkdown(i.report) : el("p", "muted", t("sec.pending")));
+    // 🦠 the antivirus' own words (N200): no investigation to wait for — what it found, and where to look
+    if (i.kind === "antivirus") c.append(el("p", "", `🦠 ${i.detail?.what || ""}`), el("p", "muted", t("av.in_incidents")));
+    else c.append(i.report ? renderMarkdown(i.report) : el("p", "muted", t("sec.pending")));
     if (i.samples?.length) {
       const d = el("details");
       d.append(el("summary", "", t("sec.samples")), el("pre", "sec-samples", i.samples.join("\n")));

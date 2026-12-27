@@ -24,7 +24,7 @@ from pathlib import Path
 from . import prt_job, prt_library, prt_onecolour, prt_slice, prt_spools, sys_config
 from .sys_lang import say as _t   # the reader's language (C955)
 
-KEEP = 5                                               # jobs kept per user (the oldest goes)
+KEEP = 10                                              # jobs kept per user (the oldest goes; a comparison makes 4)
 Invalid = prt_job.Invalid
 
 
@@ -37,7 +37,8 @@ def licence_line(lic: dict | None) -> str:
     if not lic or lic.get("kind") in (None, "", "unknown"):
         return _t("sconosciuta: controllala sulla pagina del modello prima di stampare",
                   "unknown: check it on the model's page before printing")
-    parts = [str(lic["kind"]).upper() if lic["kind"].startswith("cc") else lic["kind"]]
+    parts = [str(lic["kind"]).upper() if lic["kind"].startswith("cc")
+             else _t("progetto tuo", "your own design") if lic["kind"] == "own" else lic["kind"]]   # own: N189
     if lic.get("author"):
         parts.append(_t("di", "by") + f" {lic['author']}")
     if lic.get("source"):

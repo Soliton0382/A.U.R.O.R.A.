@@ -5049,6 +5049,24 @@
    ]
   },
   {
+   "key": "AURORA_AVSCAN",
+   "type": "enum",
+   "choices": [
+    "auto",
+    "required",
+    "off"
+   ],
+   "recommended": "auto",
+   "category": "security",
+   "optional": true,
+   "evidence": "owner, 2026-12-28",
+   "en": "The machine's antivirus, whichever it is (a driver per product: Sophos Protection for Linux, ClamAV; through root's helper: sudo aurora-root install avscan) on the files Aurora receives: chat attachments, imported documents, 3D models, music. auto: scanned when the helper is installed, a file it could not check still accepted (logged); required: only files found clean are kept; off: no scan. A threat is always refused.",
+   "it": "L'antivirus della macchina, qualunque sia (un driver per prodotto: Sophos Protection for Linux, ClamAV; tramite l'helper di root: sudo aurora-root install avscan) sui file che Aurora riceve: allegati della chat, documenti importati, modelli 3D, musica. auto: scansione se l'helper è installato, un file che non ha potuto controllare è accettato lo stesso (scritto nel log); required: si tengono solo i file trovati puliti; off: nessuna scansione. Una minaccia è sempre rifiutata.",
+   "services": [
+    "aurora-api"
+   ]
+  },
+  {
    "key": "AURORA_SENTINEL_ALLOW",
    "type": "list",
    "category": "security",

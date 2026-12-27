@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Aurora's way to the machine's antivirus (owner, 28 Dec): her services are hardened (NoNewPrivileges) and cannot use
+# sudo; they write the name of one file of their inbox on this socket, which only their group may open.
+[Unit]
+Description=Aurora's antivirus requests (one file of her inbox)
+
+[Socket]
+ListenStream=/run/aurora-avscand.sock
+SocketUser=root
+SocketGroup=@GROUP@
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

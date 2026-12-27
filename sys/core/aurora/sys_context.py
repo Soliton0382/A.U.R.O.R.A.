@@ -10,10 +10,15 @@ Background work (aurora-rem, the harvester) has none: it is the admin's.
 from __future__ import annotations
 
 import contextvars
+import re
 import threading
 
 CURRENT: contextvars.ContextVar[str | None] = contextvars.ContextVar("aurora_user", default=None)
 ANON: contextvars.ContextVar[bool] = contextvars.ContextVar("aurora_anonymous", default=False)
+PAGE_LANG: contextvars.ContextVar[str] = contextvars.ContextVar("aurora_page_lang", default="")
+# C1163: who drew the page (auth sets it): its language is theirs, not that of a person told something by them
+PAGE_USER: contextvars.ContextVar[str | None] = contextvars.ContextVar("aurora_page_user", default=None)
+_LANG_RX = re.compile(r"[a-z]{2}(?:_[A-Z]{2})?")
 
 
 def user() -> str | None:
@@ -58,3 +63,35 @@ class anonymous:
     def __exit__(self, *exc):
         ANON.reset(self._token)
         return False
+
+
+def signed_in(who: str | None) -> None:
+    """The request's user, and the person who drew its page (auth): the same at sign-in, apart under acting_as."""
+    CURRENT.set(who)
+    PAGE_USER.set(who)
+
+
+def page_lang() -> str:
+    """The language the page that made this request is drawn in ("" for a client that does not say) — only while
+    the request acts as the person who drew it (C1163: acting_as(another) reads that person's own language)."""
+    who = CURRENT.get()
+    return PAGE_LANG.get() if who is not None and who == PAGE_USER.get() else ""
+
+
+class PageLang:
+    """ASGI: the page's language (header X-Aurora-Lang, sent by webui/js/api.js) kept for the request — the server's
+    sentences in the language the reader sees, not only the one saved in their profile (a page in English with
+    sentences in Italian: the owner, 28 Dec, on the firewall page)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.app(scope, receive, send)
+        raw = dict(scope.get("headers") or []).get(b"x-aurora-lang", b"").decode("latin-1")[:12]
+        token = PAGE_LANG.set(raw if _LANG_RX.fullmatch(raw) else "")
+        try:
+            return await self.app(scope, receive, send)
+        finally:
+            PAGE_LANG.reset(token)

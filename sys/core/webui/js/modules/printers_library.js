@@ -6,7 +6,9 @@
 // library: the page only links to the one the admin set (the library's terms forbid automated access, R1).
 import { call } from "../api.js";
 import { el } from "../dom.js";
-import { t } from "../i18n.js";
+import { t, lang } from "../i18n.js";
+import { compareTable } from "./printers_compare.js";
+import { lithoForm } from "./printers_litho.js";
 
 const enc = encodeURIComponent;
 // the tiles' drawing: raised when Aurora draws them differently, so a browser drops the pictures it kept a day (C1034)
@@ -80,6 +82,16 @@ function sent(box, job, printers) {
   try { lv.checked = localStorage.getItem("aurora.print.level") === "1"; } catch { lv.checked = false; }
   lv.addEventListener("change", () => { try { localStorage.setItem("aurora.print.level", lv.checked ? "1" : "0"); } catch { /* private mode */ } });
   const lvLabel = el("label", "prt-tl-toggle"); lvLabel.append(lv, document.createTextNode(` 📏 ${t("lib.level")}`));
+  // 📏 N192: a printer set to level every N prints ticks it when this print is the Nth (the user may still change it)
+  const lvPlan = el("p", "muted");
+  const plan = async () => {
+    try {
+      const r = await call(`/v1/aurora/printers/${enc(which.value)}/level`);
+      if (r.every) { lv.checked = r.due; lvPlan.textContent = t("lib.level_plan", { n: r.every, since: r.since }); }
+      else lvPlan.textContent = "";
+    } catch { lvPlan.textContent = ""; }
+  };
+  which.addEventListener("change", plan); plan();
   const said = el("p", "result");
   send.addEventListener("click", async () => {
     send.disabled = true; said.textContent = t("pj.sending"); said.className = "result";
@@ -104,7 +116,7 @@ function sent(box, job, printers) {
     send.disabled = false;
   });
   box.append(field(t("pj.printer"), which), ...(job.plates.length > 1 ? [field(t("lib.plate"), plate)] : []), tlLabel, lvLabel,
-    el("p", "muted", t("lib.level_hint")), send, said);
+    lvPlan, el("p", "muted", t("lib.level_hint")), send, said);
 }
 
 // C1036: spools loaded in a printer first (by slot), then the others; the loaded one nearest a colour (CIE Lab)
@@ -245,8 +257,50 @@ function prepare(o, m) {
       temp = author.nozzle_temp;
     }
     if (fixes.length && keep.checked) { Object.assign(ov, last.overrides || {}); temp = last.nozzle_temp || temp; }
+    for (const f of chosen()) { Object.assign(ov, f.overrides || {}); if (f.nozzle_temp) temp = f.nozzle_temp; }   // 🔍 N196
     return { ...(Object.keys(ov).length ? { overrides: ov } : {}), ...(temp ? { nozzle_temp: temp } : {}) };
   };
+  // 🔍 N196: the model checked before slicing — each finding a fix, ticked by default; the slice and the comparison
+  // take the ticked ones; «measure» slices the choice and each fix side by side (the cost in minutes and grams)
+  const checkBox = el("div", "prt-precheck");
+  let found = [];
+  const chosen = () => found.filter((f) => f.fix && f.box.checked).map((f) => f.fix);
+  const chk = el("button", "", `🔍 ${t("lib.precheck")}`); chk.type = "button";
+  chk.addEventListener("click", async () => {
+    chk.disabled = true; checkBox.replaceChildren(el("p", "muted", t("lib.prechecking")));
+    try {
+      found = [];
+      const before = bodyFixes();
+      const r = await call(`/v1/aurora/models3d/${enc(m.id)}/precheck`, { method: "POST", body: JSON.stringify(before) });
+      const fa = r.facts;
+      const parts = [el("p", "muted", t("lib.pre_facts", { c: fa.contact_mm2, o: fa.overhang_mm2, h: fa.height_mm, n: fa.parts ?? "—" }))];
+      if (!r.findings.length) parts.push(el("p", "ok", `✅ ${t("lib.pre_none")}`));
+      for (const f of r.findings) {
+        const box = el("input"); box.type = "checkbox"; box.checked = !!f.fix; box.disabled = !f.fix;
+        const lab = el("label", "prt-pre-row"); lab.append(box, ` ${lang.startsWith("it") ? f.it : f.en}`);
+        found.push({ ...f, box }); parts.push(lab);
+      }
+      if (found.some((f) => f.fix)) {
+        const cost = el("button", "", `⚖️ ${t("lib.pre_cost")}`); cost.type = "button";
+        cost.addEventListener("click", async () => {
+          cost.disabled = true; out.replaceChildren(el("p", "muted", t("lib.comparing")));
+          const baseOv = before.overrides || {};
+          const variants = [{ label: t("lib.cmp_v_base"), key: "base", overrides: baseOv }]
+            .concat(found.filter((f) => f.fix && f.fix.overrides).slice(0, 3).map((f) => ({ label: f.key, key: f.key, overrides: { ...baseOv, ...(f.fix.overrides || {}) } })));
+          try {
+            const r2 = await call(`/v1/aurora/models3d/${enc(m.id)}/compare`, { method: "POST", body: JSON.stringify({
+              nozzle: noz.value, process: proc.value, spools: [...fils.querySelectorAll("select")].map((x) => x.value),
+              ...(before.nozzle_temp ? { nozzle_temp: before.nozzle_temp } : {}), overrides: {}, variants }) });
+            out.replaceChildren(compareTable(r2, o.printers, sent));
+          } catch (e) { out.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))); }
+          cost.disabled = false;
+        });
+        parts.push(cost, el("p", "muted", t("lib.pre_hint")));
+      }
+      checkBox.replaceChildren(...parts);
+    } catch (e) { checkBox.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))); }
+    chk.disabled = false;
+  });
   const go = el("button", "", t("pj.slice")); go.type = "button"; go.disabled = !o.slicer.ok;
   const out = el("div", "prj-print-result");
   go.addEventListener("click", async () => {
@@ -278,8 +332,20 @@ function prepare(o, m) {
     } catch (e) { out.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))); }
     go.disabled = false;
   });
+  // ⚖️ the same model sliced in a few ways, time and grams side by side (owner, 26 Dec: «2–3 varianti… ore e grammi»)
+  const cmp = el("button", "", `⚖️ ${t("lib.compare")}`); cmp.type = "button"; cmp.disabled = !o.slicer.ok;
+  cmp.addEventListener("click", async () => {
+    box.dataset.busy = "1";
+    cmp.disabled = go.disabled = true; out.replaceChildren(el("p", "muted", t("lib.comparing")));
+    try {
+      const r = await call(`/v1/aurora/models3d/${enc(m.id)}/compare`, { method: "POST", body: JSON.stringify({
+        nozzle: noz.value, process: proc.value, spools: [...fils.querySelectorAll("select")].map((x) => x.value), ...bodyFixes() }) });
+      out.replaceChildren(compareTable(r, o.printers, sent));
+    } catch (e) { out.replaceChildren(el("p", "error", t("ev.error", { m: e.message }))); }
+    cmp.disabled = go.disabled = !o.slicer.ok;
+  });
   box.append(el("p", "muted", t("lib.fil_hint")), field(t("pj.nozzle"), noz), field(t("pj.process"), proc), pic, picNote,
-    fils, more, less, authorLabel, ...(fixes.length ? [keepLabel] : []), go, out);
+    fils, more, less, authorLabel, ...(fixes.length ? [keepLabel] : []), chk, checkBox, go, cmp, out);
   return box;
 }
 
@@ -333,10 +399,49 @@ function detail(o, m, back, redraw, slicing) {
   lic.append(el("summary", "", t("lib.licence_edit")), licenceForm(o, m, redraw));
   const file = el("a", "button", `⬇️ ${t("lib.download")}`);       // the model's own file (owner, 20 Dec)
   file.href = `/v1/aurora/models3d/${enc(m.id)}/file`; file.download = m.name;
+  // 🗑️ to the trash (prt_trash): moved, never deleted; back from «Cestino» below the models
+  const bin = el("button", "", `🗑️ ${t("trash.move")}`); bin.type = "button";
+  const binOut = el("p", "result");
+  bin.addEventListener("click", async () => {
+    bin.disabled = true;
+    try { await call(`/v1/aurora/models3d/${enc(m.id)}`, { method: "DELETE", quiet: true }); back(); await redraw(); }
+    catch (e) { binOut.textContent = t("ev.error", { m: e.message }); binOut.className = "result error"; bin.disabled = false; }
+  });
   box.append(b, el("h3", "", `📦 ${m.name}`), pic, el("p", "", `${t("lib.licence")}: ${m.licence_line}`),
-    el("p", "muted", `${m.rel} · ${mb(m.bytes)}`), file, lic, el("h4", "", t("lib.prepare")), prepare(o, m));
+    el("p", "muted", `${m.rel} · ${mb(m.bytes)}`), file, bin, binOut, lic, el("h4", "", t("lib.prepare")), prepare(o, m));
   if (slicing) setTimeout(() => box.querySelector(".prj-print-job")?.scrollIntoView({ block: "nearest" }), 50);
   return box;
+}
+
+// 🗑️ «Cestino»: models and designs moved there, «Ripristina», and «Elimina per sempre» only after a second click on
+// the same button (no browser dialog: it would stop the page)
+export async function renderTrash(box, done) {
+  const { items } = await call("/v1/aurora/models3d/trash");
+  const sum = el("summary", "", `🗑️ ${t("trash.title", { n: items.length })}`);
+  const rows = items.map((it) => {
+    const row = el("div", "row prt-trash-row");
+    const what = it.kind === "design" ? "📐" : "📦";
+    const back = el("button", "", `↩️ ${t("trash.restore")}`); back.type = "button";
+    const gone = el("button", "", `❌ ${t("trash.purge")}`); gone.type = "button";
+    const out = el("span", "muted");
+    back.addEventListener("click", async () => {
+      back.disabled = true;
+      try { await call(`/v1/aurora/models3d/trash/${enc(it.id)}/restore`, { method: "POST", quiet: true }); await done(); }
+      catch (e) { out.textContent = t("ev.error", { m: e.message }); back.disabled = false; }
+    });
+    gone.addEventListener("click", async () => {
+      if (!gone.dataset.sure) { gone.dataset.sure = "1"; gone.textContent = `⚠️ ${t("trash.sure")}`; return; }
+      gone.disabled = true;
+      try { await call(`/v1/aurora/models3d/trash/${enc(it.id)}`, { method: "DELETE", quiet: true }); await done(); }
+      catch (e) { out.textContent = t("ev.error", { m: e.message }); gone.disabled = false; }
+    });
+    row.append(el("span", "", `${what} ${it.name} · ${new Date(it.at * 1000).toLocaleDateString()}`), back, gone, out);
+    if (it.files?.length) row.append(el("div", "muted", t("trash.with", { files: it.files.join(", ") })));   // C1154
+    return row;
+  });
+  const d = el("details", "prt-trash");
+  d.append(sum, ...(rows.length ? rows : [el("p", "muted", t("trash.empty"))]));
+  box.replaceChildren(d);
 }
 
 // `onLoad(o)`: the same answer for the «Community» tab (its address, the Downloads watcher)
@@ -367,17 +472,20 @@ export async function renderLibrary(box, onLoad) {
       pager.append(prev, el("span", "muted", `${page + 1} / ${pages}`), next);
     }
   };
+  const bin = el("div", "");
   async function draw() {
     o = await call("/v1/aurora/models3d");
     onLoad?.(o);
     drawPage();
+    renderTrash(bin, draw).catch(() => bin.replaceChildren());
     const still = opened && o.models.find((m) => m.id === opened);
     if (still) open(still, false);
   }
   const more = el("details");
   more.append(el("summary", "", `📥 ${t("lib.new")}`));
-  list.append(el("p", "muted", t("lib.hint")), scroll, pager, more);
+  list.append(el("p", "muted", t("lib.hint")), scroll, pager, more, bin);
   box.replaceChildren(el("h3", "setting-cat", `📥 ${t("lib.title")}`), list, one);
   await draw();
   more.append(upload(o, draw));
+  list.insertBefore(lithoForm(draw), bin);                // 🖼️ N191
 }

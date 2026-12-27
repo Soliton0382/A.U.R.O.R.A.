@@ -4,6 +4,9 @@
 // server sets an HttpOnly cookie, sent automatically; page scripts never hold a credential.
 import { said } from "./i18n.js";
 
+// the language this page is drawn in, for the server's own sentences (sys_context.PageLang)
+const pageLang = () => { try { return localStorage.getItem("aurora.lang") || ""; } catch { return ""; } };
+
 const OLD_KEY = "aurora.key";
 try { localStorage.removeItem(OLD_KEY); } catch { /* storage unavailable */ }
 
@@ -38,7 +41,7 @@ export async function call(path, options = {}) {
     try {
       res = await fetch(path, {
         ...options, credentials: "same-origin",
-        headers: { "Content-Type": "application/json", ...(key ? { "X-Aurora-Request": key } : {}), ...(options.headers || {}) },
+        headers: { "Content-Type": "application/json", "X-Aurora-Lang": pageLang(), ...(key ? { "X-Aurora-Request": key } : {}), ...(options.headers || {}) },
       });
       if (res.status === 401) throw Object.assign(new Error(said("unauthorized")), { status: 401 });
       if (!res.ok) {

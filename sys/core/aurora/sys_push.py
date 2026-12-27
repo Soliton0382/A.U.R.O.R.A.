@@ -39,6 +39,8 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
     "defence.release": ("incident", "security", {"it": "🛡️ Blocco scaduto e tolto", "en": "🛡️ Block expired and lifted"}),
     "security.honeypot": ("incident", "security", {"it": "🍯 Tentativo di prompt injection fermato", "en": "🍯 Prompt injection stopped"}),
     "security.filecheck": ("incident", "security", {"it": "🦠 File malevolo rifiutato", "en": "🦠 Malicious file refused"}),
+    "security.avscan": ("incident", "security", {"it": "🦠 L'antivirus ha rifiutato un file", "en": "🦠 The antivirus refused a file"}),
+    "security.antivirus": ("incident", "security", {"it": "🦠 L'antivirus ha trovato qualcosa", "en": "🦠 The antivirus found something"}),
     "shared.denied": ("incident", "security", {"it": "☁️ Traffico già rifiutato da una rete condivisa", "en": "☁️ Shared network's traffic, already refused"}),
     "quiet.propose": ("incident", "security", {"it": "🔇 Silenzio questo allarme su questo dispositivo?", "en": "🔇 Quiet this alert on this device?"}),
     "egress.learnt": ("incident", "security", {"it": "🌐 Aurora ha imparato una nuova uscita", "en": "🌐 Aurora learnt a new way out"}),
@@ -69,6 +71,7 @@ TEXTS = {   # event -> (kind the owner chooses, view to open, {lang: title})
                                                "en": "📥 New 3D model: shall I prepare and print it?"}),
     # N194: the camera saw a print going wrong (told, and paused when that printer's mode says so)
     "printer.problem": ("printer", "printers", {"it": "🍝 Stampa 3D: qualcosa non va", "en": "🍝 3D print: something is wrong"}),
+    "printer.maintenance": ("printer", "printers", {"it": "🔧 Stampante: è ora di una manutenzione", "en": "🔧 Printer: maintenance due"}),
     "update.available": ("update", "approvals", {"it": "⬆️ Aggiornamento di Aurora disponibile", "en": "⬆️ Aurora update available"}),
     # N195: a pinned package with a known vulnerability; the text carries the one command (sys_venv_cve.py)
     "update.cve": ("update", "status", {"it": "🛡️ Pacchetto con vulnerabilità: aggiornamento pronto da provare",

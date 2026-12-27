@@ -78,15 +78,16 @@ def test_c643_a_folder_swapped_for_a_link_never_lets_a_write_out(cfg, proj, tmp_
     t = threading.Thread(target=swap, daemon=True)
     t.start()
     run = A.Run(cfg, "lungo", Pseudonymizer(cfg), "g")
-    end = time.time() + 2.0
+    # C1147: 2 s and at least 60 rounds, whichever is later (a 4-core CI runner made 43 in 2 s); 30 s at most
+    end, cap = time.time() + 2.0, time.time() + 30.0
     n = 0
-    while time.time() < end:
+    while (time.time() < end or n < 60) and time.time() < cap:
         A.call(run, "write_file", {"path": "d/x.txt", "content": "x"})
         A.call(run, "read_file", {"path": "d/x.txt"})
         n += 1
     stop.set()
     t.join(5)
-    assert n > 50 and not (outside / "x.txt").exists() and not list(outside.iterdir())
+    assert n >= 60 and not (outside / "x.txt").exists() and not list(outside.iterdir())
 
 
 def test_c643_the_safe_opener_refuses_links_dots_and_pipes(proj, tmp_path):

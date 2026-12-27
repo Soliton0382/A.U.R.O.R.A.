@@ -34,7 +34,8 @@ def _run(tmp_path, conf: str | None, lib: bool, verify: str, code: int):
              .replace("/usr/local/lib/aurora", str(tmp_path / "lib")))
     here = tmp_path / "here"
     here.mkdir(exist_ok=True)
-    script = f'set -euo pipefail\nROOT={here}\nIT=0\nt() {{ echo "$2"; }}\n{block}\necho PASSED\n'
+    # C1116's hold of the services is its own test (test_c1116_install_hold): never the real units from a test
+    script = f'set -euo pipefail\nROOT={here}\nIT=0\nt() {{ echo "$2"; }}\nhold_services() {{ :; }}\n{block}\necho PASSED\n'
     r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30)
     return r.returncode, r.stdout, here
 

@@ -18,7 +18,7 @@ try:
 except ImportError:
     sys.exit("OpenCV missing: run astro_camera.ps1, it installs what is needed")
 
-VERSION = 2
+VERSION = 4                      # 4: a config with a BOM read; 3: started by itself (--config), the cameras looked at again when one goes or comes
 PROPS = {"brightness": cv2.CAP_PROP_BRIGHTNESS, "contrast": cv2.CAP_PROP_CONTRAST, "saturation": cv2.CAP_PROP_SATURATION,
          "sharpness": cv2.CAP_PROP_SHARPNESS, "gamma": cv2.CAP_PROP_GAMMA, "gain": cv2.CAP_PROP_GAIN,
          "exposure": cv2.CAP_PROP_EXPOSURE, "focus": cv2.CAP_PROP_FOCUS, "zoom": cv2.CAP_PROP_ZOOM}
@@ -136,21 +136,25 @@ class Agent:
     def run(self) -> None:
         print(f"cameras: {', '.join(self.names) or 'none seen'}")
         threading.Thread(target=self.poll, daemon=True).start()
+        looked = time.time()
         while True:
             self.reopen.clear()                   # before reading the choice: a change after it reopens
             with self.lock:
                 name, size = self.wanted, self.settings.get("size", [1920, 1080])
+            if time.time() - looked > 5 and (not name or name not in self.names):
+                self.names, looked = cameras(), time.time()      # a camera plugged in or out: Aurora told at the next round
             if not name:
                 time.sleep(1)
                 continue
-            if name not in self.names:
-                self.names = cameras()
+            if name not in self.names:            # not plugged in: nothing sent, Aurora says «not connected»
+                self.state = {"agent": VERSION, "absent": name}
                 time.sleep(2)
                 continue
             cap = cv2.VideoCapture(self.names.index(name), cv2.CAP_DSHOW)
             if not cap.isOpened():
                 self.state = {"agent": VERSION, "error": f"{name} does not open: is another program using it?"}
                 print(self.state["error"])
+                self.names, looked = cameras(), time.time()      # unplugged since the last look?
                 time.sleep(3)
                 continue
             cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))   # the big sizes come only as MJPG
@@ -169,6 +173,8 @@ class Agent:
             finally:
                 c.close()
                 cap.release()
+            if self.state.get("error"):           # the picture stopped: unplugged? looked at again before reopening
+                self.names, looked = cameras(), time.time()
 
 
 def main() -> None:
@@ -177,7 +183,20 @@ def main() -> None:
     a.add_argument("--key")
     a.add_argument("--insecure", action="store_true", help="accept a certificate this PC does not trust")
     a.add_argument("--list", action="store_true", help="only list the cameras")
+    a.add_argument("--config", help="aurora-camera.json written by astro_camera.ps1 -Install: url, key, insecure")
     x = a.parse_args()
+    if x.config:                                  # started by itself at logon, without a window: its words to a file
+        if sys.stdout is None:                    # the log first, so that a bad config is written down too
+            import os
+            log = os.path.join(os.path.dirname(os.path.abspath(x.config)), "aurora-camera.log")
+            if os.path.exists(log) and os.path.getsize(log) > 1 << 20:
+                os.replace(log, log + ".1")
+            sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
+            print(time.strftime("%Y-%m-%d %H:%M:%S"), "started")
+        # utf-8-sig: Windows PowerShell 5.1's Set-Content -Encoding UTF8 puts a BOM first, and json refused it: the
+        # task died at every logon without a word (owner's mini PC, 28 Dec)
+        cfg = json.loads(open(x.config, encoding="utf-8-sig").read())
+        x.url, x.key, x.insecure = cfg.get("url"), cfg.get("key"), bool(cfg.get("insecure"))
     if x.list:
         print("\n".join(cameras()))
         return

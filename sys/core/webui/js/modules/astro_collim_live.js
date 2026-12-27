@@ -282,9 +282,32 @@ export function liveCard(scope) {
     d.append(el("summary", "", `${icon} ${t(key)}`), ...rows);
     return d;
   };
-  c.append(src, pc.row, pc.how, pc.controls, stage, said, analyse, verdict,
-    group("⭕", "col.g_circles", [which, sizes, move, rotate], true), group("🔭", "col.g_tube", [tube]),
-    group("👁️", "col.g_view", [view, code]), el("p", "muted", t("col.live_legend")));
+  // the source chosen once and only its controls in sight; the picture on the left, what moves the circles beside it,
+  // so the circles are seen while they are set (owner, 28 Dec: «così è un po' troppo incasinata»); the PC's linking
+  // and the legend folded at the bottom
+  const tabs = el("div", "col-row col-src");
+  const panes = { pc: [pc.row, pc.controls], here: [src] };
+  const choose = (k) => {
+    st.src = k;
+    for (const [n, list] of Object.entries(panes)) for (const p of list) p.classList.toggle("col-off", n !== k);
+    for (const b of tabs.children) b.classList.toggle("on", b.dataset.k === k);
+    keep(st);
+  };
+  for (const [k, label] of [["pc", `📡 ${t("col.pc")}`], ["here", `📷 ${t("col.src_here")}`]]) {
+    const b = el("button", "cat-chip", label);
+    b.dataset.k = k;
+    b.addEventListener("click", () => choose(k));
+    tabs.append(b);
+  }
+  const main = el("div", "col-main"), left = el("div", "col-left"), side = el("div", "col-side");
+  const act = el("div", "col-row");
+  act.append(analyse);
+  left.append(stage, said, act, verdict);
+  side.append(group("⭕", "col.g_circles", [which, sizes, move, rotate], true), pc.controls,
+    group("👁️", "col.g_view", [view, code]), group("🔭", "col.g_tube", [tube]));
+  main.append(left, side);
+  c.append(tabs, pc.row, src, main, pc.setup, group("🎨", "col.g_legend", [el("p", "muted", t("col.live_legend"))]));
+  choose(st.src || "pc");
 
   function circle(ctx, x, y, r, color, dashed) {
     ctx.setLineDash(dashed ? [10, 8] : []);

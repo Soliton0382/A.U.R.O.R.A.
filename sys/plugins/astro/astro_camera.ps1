@@ -7,12 +7,26 @@
 # choose in the page, and sets on it what you ask there (gain, exposure, focus, zoom, resolution). Nothing listens on
 # this PC: it only sends. Close the collimator's own program first (it holds the camera). Ctrl+C stops it.
 # -Insecure: accept a certificate this PC does not trust (Aurora reached by its LAN address). -List: only the cameras.
+# -Install (owner, 28 Dec: "pronti via"): once, and then it starts by itself at every logon, without a window, and
+# starts again if it stops - the address and the key kept in aurora-camera.json beside it; the chosen camera sent
+# when it is plugged in, nothing when it is not (Aurora says "not connected"). -Uninstall: that removed.
 param(
   [string]$Url = "",
   [string]$Key = "",
   [switch]$Insecure,
-  [switch]$List
+  [switch]$List,
+  [switch]$Install,
+  [switch]$Uninstall
 )
+$task = "Aurora camera"
+$cfg = Join-Path $PSScriptRoot "aurora-camera.json"
+if ($Uninstall) {
+  Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
+  Remove-Item $cfg -ErrorAction SilentlyContinue
+  Write-Host "Removed: it no longer starts by itself (this folder can be deleted)."
+  exit 0
+}
 # "Continue", not "Stop": Windows PowerShell 5.1 turns any line a program writes on stderr into an error, and with
 # "Stop" the expected failure of the first check (OpenCV not installed yet) ended the script (owner's PC, 20 Oct)
 $ErrorActionPreference = "Continue"
@@ -64,6 +78,26 @@ if ($LASTEXITCODE -ne 0) {
 $agent = Join-Path $here "astro_camera.py"
 if ($List) { & $vpy $agent --list; exit 0 }
 if (-not $Url -or -not $Key) { Write-Host "Give -Url and -Key: the command is in Aurora's collimation page."; exit 1 }
+if ($Install) {
+  # without a BOM (Set-Content -Encoding UTF8 in Windows PowerShell 5.1 writes one)
+  $json = @{ url = $Url; key = $Key; insecure = [bool]$Insecure } | ConvertTo-Json
+  [IO.File]::WriteAllText($cfg, $json, (New-Object System.Text.UTF8Encoding $false))
+  $vpyw = Join-Path $venv "Scripts\pythonw.exe"            # pythonw: no window
+  $action = New-ScheduledTaskAction -Execute $vpyw -Argument "`"$agent`" --config `"$cfg`"" -WorkingDirectory $here
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $set -Force `
+    -Description "Sends the chosen camera to Aurora when it is plugged in (astro_camera.ps1 -Uninstall removes it)" | Out-Null
+  if ($LASTEXITCODE -ne 0 -and -not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) {
+    Write-Host "The automatic start could not be registered."; exit 1
+  }
+  Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+  Start-ScheduledTask -TaskName $task
+  Write-Host "Done: it runs now and at every logon, without a window. Plug the camera in; Aurora's page shows it."
+  Write-Host "Its messages: aurora-camera.log in this folder. To remove: .\astro_camera.ps1 -Uninstall"
+  exit 0
+}
 $a = @($agent, "--url", $Url, "--key", $Key)
 if ($Insecure) { $a += "--insecure" }
 & $vpy @a

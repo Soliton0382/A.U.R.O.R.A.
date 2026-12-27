@@ -424,6 +424,25 @@ dialog.welcome p { margin: 0; }
 .col-night .col-stage { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(.65); }
 .col-pc-controls { margin: .4rem 0; } .col-pc-controls summary { cursor: pointer; font-weight: 600; }
 .col-pc-controls .col-row label small { min-height: 1em; }
+/* the live collimation: the source as two tabs, the picture beside what moves the circles on a wide screen */
+.col-live .col-off { display: none !important; }
+.col-src .cat-chip { font-size: .95rem; padding: .35rem .9rem; }
+.col-src .cat-chip.on { background: var(--accent); color: #fff; }
+.col-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; align-items: start; }
+.col-side .col-group:first-child { margin-top: 0; }
+/* the camera's values as sliders, each with its box (exact value) and ↺ (back to the camera's own) */
+.col-sliders { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .5rem 1rem; margin: .5rem 0; }
+.col-slide-head { display: flex; justify-content: space-between; gap: .5rem; font-size: .85rem; }
+.col-slide-line { display: flex; align-items: center; gap: .4rem; }
+.col-slide-line .col-slide { flex: 1 1 auto; min-width: 0; }
+.col-slide-line .col-num { width: 4.5rem; }
+.col-slide-line .col-back { padding: .1rem .45rem; }
+.col-slide-line :disabled { opacity: .45; }
+@media (min-width: 1100px) {
+  .col-main { grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); }
+  .col-side { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
+  .col-live .col-stage { max-width: none; }
+}
 .col-steps { margin: .4rem 0 .4rem 1.2rem; }
 
 /* on a touch screen the small marks get a finger's target (the phone check, 20 Oct: «i» 18×18, ticks 13×13) */

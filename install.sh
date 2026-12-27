@@ -60,6 +60,40 @@ die() { echo -e "\n\e[31m✗ $*\e[0m"; echo "$(t 'Dettagli in' 'Details in') $RO
 # C1046: aurora-root checks the folder written in root's /etc/aurora/root.conf, not necessarily this one: a launcher of
 # another installation, or one whose root copy is gone (an old uninstall), is said as such with the step that brings
 # it here; a launcher older than `verify` (it answers «con sudo…») is told to update. The check is never skipped.
+# C1116 (audits 26–27 Dec): an update runs this folder's scripts and tests as you, and the services' account can write
+# the folder — from the check below until step 12 starts them again, none of its processes runs: its units and timers
+# are stopped first, any other process of it (a long job, a shell as it) is a reason to stop here, untouched. What was
+# stopped is started again whenever this script ends (step 12 restarts them too: starting twice changes nothing).
+HELD=""
+release_services() {
+  [ -n "$HELD" ] || return 0
+  # shellcheck disable=SC2086
+  sudo -n systemctl start $HELD 2>/dev/null || sudo systemctl start $HELD \
+    || echo "$(t 'Riavvia i servizi a mano:' 'Start the services again by hand:') sudo systemctl start$HELD"
+}
+hold_services() {
+  getent passwd aurora >/dev/null || return 0
+  local u svc others i
+  for u in $(systemctl list-units --state=active --no-legend --plain 'aurora*.service' 'aurora*.timer' | awk '{print $1}'); do
+    svc="$u"; case "$u" in *.timer) svc=$(systemctl show -p Unit --value "$u") ;; esac
+    if [ "$(systemctl show -p User --value "$svc")" = aurora ]; then HELD="$HELD $u"; fi
+  done
+  others=$(ps -u aurora -o unit= 2>/dev/null | sort -u | grep -vxF -f <(echo "$HELD" | tr ' ' '\n' | grep . || true) || true)
+  if [ -n "$others" ]; then
+    HELD=""
+    echo "$(t "L'account «aurora» sta eseguendo qualcosa fuori dai suoi servizi:" "The «aurora» account is running something outside its services:") $(echo "$others" | tr '\n' ' ')"
+    echo "$(t 'Aspetta che finisca (o fermalo), poi rilancia ./install.sh: durante un aggiornamento niente di suo deve girare.' 'Wait for it to end (or stop it), then run ./install.sh again: during an update nothing of it may run.')"
+    exit 1
+  fi
+  [ -n "$HELD" ] || return 0
+  echo "$(t 'Aggiornamento: i servizi di Aurora si fermano fino al passo 12' "Update: Aurora's services stop until step 12"):$HELD"
+  trap release_services EXIT
+  # shellcheck disable=SC2086
+  sudo systemctl stop $HELD
+  for i in $(seq 30); do ps -u aurora >/dev/null 2>&1 || return 0; sleep 1; done
+  echo "$(t "Processi dell'account «aurora» ancora vivi dopo 30 s:" "Processes of the «aurora» account still alive after 30 s:") $(ps -u aurora -o pid=,comm= | tr '\n' ' ')"
+  exit 1
+}
 if [ -x /usr/local/sbin/aurora-root ]; then
   AR_REPO=$(cat /etc/aurora/root.conf 2>/dev/null || true)
   AR_HERE=$(cd "$ROOT" && pwd -P)
@@ -70,6 +104,7 @@ if [ -x /usr/local/sbin/aurora-root ]; then
     echo "    sudo mv /usr/local/sbin/aurora-root /usr/local/sbin/aurora-root.old && ./install.sh"
     exit 1
   fi
+  hold_services
   if ! AR_SAID=$(/usr/local/sbin/aurora-root verify 2>&1); then
     echo "$AR_SAID" | tail -20
     case "$AR_SAID" in

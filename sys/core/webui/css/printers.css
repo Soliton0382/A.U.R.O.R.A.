@@ -64,3 +64,26 @@
   .prt-ring-pct { font-size: 1.3rem; }
   .prt-live-btns button { min-width: 0; flex: 1; }
 }
+
+/* 📐 «Progetta da foto» (N189 F1): the photos in a row, the designer's notes, each version's preview */
+.des-photos { display: flex; gap: .5rem; overflow-x: auto; padding: .25rem 0; }
+.des-photo { height: 96px; border-radius: 6px; object-fit: cover; }
+.des-notes { white-space: pre-wrap; font-size: .9em; max-height: 16rem; overflow: auto; }
+.des-preview { max-width: 320px; width: 100%; }
+.des-item { display: block; width: 100%; text-align: left; margin-bottom: .4rem; }
+.des-param-list .plug-field span { font-size: .9em; }
+.des-review, .des-weight { margin: .5rem 0; padding-top: .4rem; border-top: 1px solid var(--border, #8884); }   /* N189 F2–F3 */
+.des-lighten input, .des-slice input { max-width: 6rem; }
+/* 🗑️ the models' trash */
+.prt-trash { margin-top: 1rem; }
+.prt-trash-row { gap: .5rem; align-items: center; flex-wrap: wrap; padding: .25rem 0; }
+.prt-compare-table { width: 100%; border-collapse: collapse; margin: .5rem 0; }
+.prt-compare-table th, .prt-compare-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+.prt-maint-row { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.prt-maint-row.due strong { color: var(--warn); }
+
+/* 📘 the printer's manual (prt_manual) */
+.prt-manual { margin-top: .8rem; border-top: 1px solid var(--border, #333); padding-top: .6rem; }
+.prt-manual-url { width: min(36rem, 100%); }
+.prt-manual-row { display: block; margin: .4rem 0; }
+.prt-manual-quote { display: block; font-size: .85em; opacity: .8; margin: .15rem 0 0 1.6rem; }

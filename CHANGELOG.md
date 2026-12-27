@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.102 — 2026-12-28
+
+1 publications since v0.3.101.
+
+- 2026-12-28 3D printers: variant comparison, model check before printing with proposed fixes (N196), maintenance by printing hours (N198), bed levelling every N prints (N192), lithophanes (N191), the printer's manual read for checks; the machine's antivirus driven by Aurora, received files scanned from a private copy (N200); the telescope PC's camera starts by itself at logon, collimation page tidied with sliders (N34, C1168); security audit second pass (C1162-C1165); OpenSCAD binary STL and output limits (C1167, C1169)
+
 ## v0.3.101 — 2026-12-27
 
 1 publications since v0.3.100.

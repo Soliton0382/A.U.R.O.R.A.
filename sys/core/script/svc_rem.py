@@ -243,6 +243,10 @@ def main() -> int:
                     log.warning("certificate copy: %s", c.json()["error"][:300])
             except (httpx.HTTPError, ValueError) as e:
                 log.warning("certificate copy look failed: %s", e)
+        try:                                          # 🛡️ N200: the antivirus' own news, even while she sleeps
+            client.post(f"{BASE}/v1/aurora/security/antivirus/events", timeout=120).raise_for_status()
+        except httpx.HTTPError as e:
+            log.warning("antivirus news not read: %s", e)
         from aurora import sys_sleep
         if sys_sleep.asleep(cfg):                     # 😴 N183: the GPUs lent — routines, the daily round, the
             if not said_asleep:                       # autonomic tasks wait; what fell due runs after waking (N139)

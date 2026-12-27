@@ -412,7 +412,7 @@ machine's own firewall letting in 8443 and 22 only.
 
 ## Known limits
 
-- 26 Dec 2026 audit (C1075–C1116): what is still open or partial — C1116, the owner's scripts (publish, install, uninstall) run files from the live tree after `verify` (a race the services' account could try); aurora-llm writes the whole installation (C1113: narrowing needs new units); root installs the polkit rule and install.sh as signed rather than from its own template (C1114); the print approval is bound to the file's size, the printer gives no hash (C1098); the context block and device names do not narrow «asked» (C1104).
+- 26 Dec 2026 audit (C1075–C1116): what is still open or partial — C1116 closed 27 Dec (publication from a verified copy, install.sh holds the services' account during an update, uninstall.sh runs no tree file as the owner); aurora-llm writes the whole installation (C1113: narrowing needs new units); root installs the polkit rule and install.sh as signed rather than from its own template (C1114); the print approval is bound to the file's size, the printer gives no hash (C1098); the context block and device names do not narrow «asked» (C1104).
 
 - After the audit of 12 Nov 2026 (C593), sealed data: a sealed file is bound to its path inside the user's folder
   (not to its bare name), so a file of the same name from another folder does not open in its place; a file sealed
@@ -618,7 +618,9 @@ rebinds an old one (C802); applied only onto the very file the diff was made fro
 paths the backup takes, never the owner's .venv, install.sh or publish.sh (C804). Root refuses Aurora's folder before
 importing anything of it (C805). PROTECTED now covers the seal, the backup's cipher, the masker, plugins' access, the
 API's access map and every script root keeps (C806). The weather plugin's feed, a user's setting, goes through
-net_public (C807). Aurora Desktop never keeps a launch argument other than a bare flag (C808) and pauses a password
+net_public (C807). A printer's manual link (28 Dec, prt_manual) goes through net_public too: https only, never this
+machine nor the LAN, at most 80 MB, only a PDF kept; its text read by the local model, whose checks are held to the
+manual's own words. Aurora Desktop never keeps a launch argument other than a bare flag (C808) and pauses a password
 field already focused at start (C809). A plugin never runs a compiled file of the tree (C810); a forged plugin gets no
 devices and never runs without its cage (C811); the plugins' bin checks the name it restores (C812); facebook's
 redirects only from facebook.com, no name patterns (C813); a new plugin's cloud writer sees the plugins' descriptions
@@ -783,6 +785,8 @@ go at once, because they make things safer. A forged plugin never gets a printer
 one MQTT connection per printer (the family accepts about 4 clients) and closes it after two idle minutes.
 
 **Phase B (M418): slicing and sending.** The slicer is a program Aurora starts: its command line is a machine setting (AURORA_SLICER_CMD, the admin's alone — like any program path, whoever sets it chooses what runs), given only files (the job's temporary folder and the presets' folder, read-only), no shell; the default runs the system-wide Flatpak with `--unshare=network`, so the slicer has no network. On the Mac and Windows ports a native slicer's path has no such switch (said in the setting). A job lives in the user's own state folder, never in the project's folder (whose files the agent writes); its names are checked (project and model names, an 8-hex job id), the parts are copied into the job's folder under fixed names. A spool, a printer and a job are the user's own (another user's: «not found» or «not yours»). Sending uploads the file, then asks the print through the same Approvals card: never started before it.
+
+**N189 F1: OpenSCAD written by the local model.** «Progetta da foto» builds code that a model wrote from the user's photos and words, so the code is untrusted. OpenSCAD cannot start a program, but it can read files: `include`, `use`, `import` and `surface` are refused before the run (also inside a comment: strict on purpose), and the file is at most 40 000 characters. OpenSCAD runs in a cage of its own (bwrap, like git's in prj_browse): no network, the homes, `/mnt`, `/run`, `/etc/aurora`, Aurora's code, folder and state hidden, the groups' sockets hidden (C1077), only the version's folder writable, a cleared environment; for at most 180 s, with 3 GB of address space and no core dump. A test reads a real STL outside the version with the check bypassed: refused in the cage, read without it. The photos are re-encoded (upright, at most 2048 px, JPEG) so their EXIF — GPS position, camera serial — is never kept; decoding is refused above 60 megapixels. The photos go to the local model only (`pipeline().llm`: a picture cannot be masked). C1149: when the local model fails 3 tries, the written measures, the corrections and what the photos showed in words go once to the cloud model the owner assigned to the agent, masked (mdl_router: MaskedLLM, only when the owner lifted rule 9 for it); never a photo, and the page says ☁️ on such a version. A design, its files and its versions are the user's own (another user's id: 404); ids are 12 hex characters and the files served are a fixed list (photo, preview, stl, scad by version number). **Known and kept:** where no cage starts (the Mac and Windows ports, a container without user namespaces) only the check and the limits hold; the version's record says `caged`. **N189 F3:** the fit-test slice is OpenSCAD written by Aurora (not by a model) that imports the version's own STL, copied beside it in the new version's folder: built with the check skipped (`trusted`) but in the same cage, which sees only that folder; the copy is removed after the build. The axis, start and thickness are checked numbers. The slicer's weighing uses Aurora's presets (prt_slice: no network), in a folder of the design removed afterwards. The reviewer (F2) is the local model: it sees the photos, so it is never the cloud's.
 
 **Phase C (M432): the slicer installed and updated.** Installed by root only, from root's signed copy (`sudo
 aurora-root install slicer`, asked by install.sh): the release page of the version (by default the last one known to
@@ -952,7 +956,7 @@ live machine (sockets, modes, the unauthenticated API, secrets in the tree, unit
 | C1143 | the judges' texts unfenced (injection) | closed: random markers; measured on injected cases |
 | C1144 | a parent named in passing silenced the parents' alert | closed: the model asked who hurts |
 | C1145 | 8 forged plugins and .gitignore published unsigned | closed (owner: sign them): signed like the code, still run under their contract |
-| C1116 | the publication runs files the services' account can rewrite (wider: dev_publish.sh read in pieces) | publication closed: it runs from `verify --export`'s copy, the mirror's code checked against the signature; install/uninstall still open |
+| C1116 | the publication runs files the services' account can rewrite (wider: dev_publish.sh read in pieces) | closed: the publication runs from `verify --export`'s copy, the mirror's code checked against the signature; an update by install.sh holds the services' account (no process of it) from `verify` to step 12; uninstall.sh runs no tree file as the owner |
 
 Sound: every write route of the age data is admin-only (also for the admin inside a minor's account); a minor cannot
 grant, revoke or decide parental control nor a parent's approval; INSIDE only from the admin's device session; the
@@ -962,6 +966,63 @@ credentials, no /docs nor /openapi.json; the services' internals on 127.0.0.1 on
 «aurora» with NoNewPrivileges, ProtectSystem=strict, PrivateTmp, no capabilities; root's units run root-owned copies;
 no real key, token or private key in the tree. Known and kept by design: the code tree is writable by the services'
 account (Aurora's approved changes, the forge, i18n write it; the signature covers the protected files and the code
-manifest; the publication runs from a verified copy, C1116-P; install and uninstall still from the tree); a minor's message with a play word («nel gioco…») is left to the judge
+manifest; the publication runs from a verified copy, C1116-P; an update by install.sh holds the services' account from the check to step 12, C1116); a minor's message with a play word («nel gioco…») is left to the judge
 (decision 9: weigh a child's words). Not measured: the dependencies' CVEs (pip-audit would send the list online:
 the versions are in requirements.lock), Caddy's answers on the LAN, the nft rule set.
+
+## The security audit of 28 Dec (after N189 F1–F3 and the 3D trash; C1151–C1156)
+
+One independent read-only review of the new code (the design pages, the OpenSCAD cage, the checks, the reviewer, the
+slice and the weighing, the trash), each finding reproduced before its fix; and the live machine from the LAN.
+
+| | finding | state |
+|---|---|---|
+| C1151 medium | a comment between `import`/`surface` and its bracket passed the check of the model's OpenSCAD | closed: also checked on the code without comments |
+| C1152 medium | OpenSCAD's messages read whole into the API's memory | closed: into a file under a size limit, the tail read |
+| C1153 medium | no size limit on the STL, read whole afterwards; builds in parallel without bound | closed: 64 MB per file, at most 2 runs at once |
+| C1154 low | trashing a model could take its folder's subfolders and notes along, unlisted | closed: only a model's own folder, what goes along named |
+| C1155 low | restore trusted the names in a hand-editable record | closed: bare names, the place resolved inside the folder |
+| C1156 low | design.json written without one lock: lost versions, one number taken twice | closed: one lock, the claim marked «working» |
+
+Sound: every route of the designs and the trash behind the login and the user's own folder (another's id: 404);
+design, trash and version ids checked by pattern or as integers, files served from a fixed list, no link followed;
+the slice's numbers checked and written as numbers; the photos capped before decoding and kept without EXIF; the two
+pages build everything with textContent. From the LAN: the site answers 401 to every data path without credentials,
+404 to /docs and /openapi.json, port 80 redirects; asked by bare IP address Caddy answers an empty page (no site
+matches). Not measured: the nft rule set (needs root), the slicer's own resource use (it runs with a time limit), the
+dependencies' CVEs.
+
+## The security audit of 28 Dec, second pass (after N189 F4, N191, N192, N196, N198, N200; C1162–C1165)
+
+Three independent read-only reviews: the printer code of the day, the antivirus, the whole API surface (603 routes
+behind the login, admin or a feature's access; the 12 without are public on purpose and carry their own proof).
+
+| | finding | state |
+|---|---|---|
+| C1165 medium | root scanned the inbox's file by path: the services' account could swap it for a link before the scan | closed: one descriptor, no link, one name, the inbox owner's plain file, root's own copy scanned |
+| C1165 medium | a fifth file while four archives were scanned was refused by the socket and let in | closed: the client waits for one of four slots |
+| C1162 high | a stretched picture made into a lithophane, or a model of many loose pieces checked, could exhaust the memory | closed: the picture checked on its header, the pieces counted before any mask, passes bounded |
+| C1162 medium | the manual reader: no memory or page-size ceiling, any number at once | closed: limits per program, 2 500 px pages, one read at a time |
+| C1163 low | a notification to another person written in the sender's page language | closed: the page's language only for the person who drew it |
+| C1164 low | a user given Evidentia could list the admin's source folders | closed: admin-only |
+| C1165 low | lost or forged log news, an icon redirect followed before its check, a broad helper unit | closed: first 200 and the offset reached, rotation read, names taken out, net_public, unit hardened |
+| C1162 low | a quote's first 60 letters enough, a redirect to http, comparisons in parallel, a quadratic download | closed |
+
+Sound: SSRF in net_public (every hop checked, the connection pinned to the address checked, the name verified by TLS);
+no command line built from a user's text; names stripped and checked; every printer route in the user's own records;
+the three new pages with textContent only; the root helper's request line (anchored patterns, quoted values, no glob);
+policy XML through expat (no external entities); the icon a bitmap served with CSP none. Not measured: the helper's
+copy live (needs `sudo aurora-root install avscan`), the system's expat version, whether the product logs newlines in
+names, a reduced capability set for the scanner, the add-on routers other than Evidentia's.
+
+**N200 F1: the antivirus on received files (28 Dec).** The antivirus' command line runs only as root and Aurora's
+services cannot use sudo, so root's helper (aurora-avscan, installed by `sudo aurora-root install avscan` from the signed
+copy) answers on a socket only the services' group opens, one request per connection: it reads one name of 32 hex
+characters, never a path, and scans that file of Aurora's inbox (`sys/status/avscan`, its place written by root in
+/etc/aurora/avscan-inbox; inbox and file refused when they are links). The helper's unit is read-only everywhere but the
+antivirus' own folder and stops after 300 s. The worst a compromised services' account gets from it: «clean» or
+«threat» about a file it already had. No sudoers rule. Aurora writes the copy herself (0640, O_EXCL, no link followed)
+and removes it after the answer. A threat is refused before anything is kept and traced (security.avscan); a file the
+antivirus could not check (password-protected, an error, the helper missing) is let in and logged with AURORA_AVSCAN=auto,
+refused with «required». The console's exclusions do not apply to command-line scans (the vendor's documentation).
+Live 28 Dec: installed by the owner, a harmless file «clean». F2 (the logs, option A; product-neutral on the owner's word: a driver per product, Sophos and ClamAV, each from its documentation): the helper also reads the antivirus' own logs from an inode and offset Aurora gives (three fixed files, no path from her), answering only the new lines that speak of a detection or a quarantine, printable and cut; a compromised services' account learns what the antivirus found on this machine, nothing else. F3 (the page): the helper also answers «health», «exclusions» (the values under any element or key that names an exclusion in the product's policy files — read by name, the format being the vendor's) and «scans»; nothing written. The vendor's icon is the one outgoing request: a plain GET of the driver's fixed home page and of the icon it declares, weekly, a generic browser name, bitmap only (an SVG could carry a script; served with CSP none and nosniff). A file tried from the page is scanned like a received one and never kept. Measured live: M501 (EICAR refused in 0.22 s). Not measured: the page's figures on this machine before the helper is installed again.

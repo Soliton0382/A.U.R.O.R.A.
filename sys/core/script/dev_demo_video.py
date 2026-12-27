@@ -238,7 +238,7 @@ class Frames:
                         "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p", str(out)], check=True)
 
 
-from dev_demo_player import Player  # noqa: E402 — the steps, in their own file
+from dev_demo_player import Player, story_language  # noqa: E402 — the steps, in their own file
 
 
 # ---- recording --------------------------------------------------------------------------------------------------------
@@ -253,22 +253,21 @@ def cmd_record(args) -> int:
     wanted = args.only.split(",") if args.only else None     # a later chapter (recorded days after) only when named
     chapters = [c for c in story["chapters"] if (c["id"] in wanted if wanted else not c.get("later"))]
     opts = {"viewport": {"width": W, "height": H}, "device_scale_factor": 1, "locale": story.get("locale", "en-US"),
-            "color_scheme": story.get("scheme", "dark")}
+            "color_scheme": story.get("scheme", "dark"), "bypass_csp": True}   # this recorder's browser only: its waits are JS
     made = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome", headless=True, args=["--hide-scrollbars", "--force-color-profile=srgb"])
+        lang = story.get("lang", "en_US")                # Chrome's own controls («Choose file») in it too
+        browser = pw.chromium.launch(channel="chrome", headless=True, args=["--hide-scrollbars", "--force-color-profile=srgb", f"--lang={lang.replace('_', '-')}"])
         for i, ch in enumerate(story["chapters"]):
             if ch not in chapters:
                 continue
             print(f"chapter {ch['id']}: {ch.get('title', '')}")
             wait_idle()
-            if ch.get("user", "admin") == "admin":
-                ctx = admin_context(browser, opts)
-            else:
-                ctx = user_context(browser, opts)
+            ctx = admin_context(browser, opts) if ch.get("user", "admin") == "admin" else user_context(browser, opts)
             ctx.add_init_script(script=f"window.__DEMO_MASK = {json.dumps(mask)};"   # the interface's language: this browser's own
                                 f"try {{ localStorage.setItem('aurora.lang', {json.dumps(story.get('lang', 'en_US'))}); }} catch (e) {{}}")
             ctx.add_init_script(path=str(HERE / "dev_demo_overlay.js"))
+            story_language(ctx, lang)                    # the user read in the story's language, the profile untouched
             page = ctx.new_page()
             player = Player(page, ch)
             if ch.get("keep_runs"):                      # this chapter's questions are what a later one recalls

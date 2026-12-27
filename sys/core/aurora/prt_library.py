@@ -36,7 +36,7 @@ MODELS = (".stl", ".3mf", ".obj", ".step", ".stp")   # what the slicer reads (OB
 LIMIT = 300 * 1024 * 1024                              # a model file (community 3MF files measured up to ~55 MB, R1)
 MOST = 500                                             # files listed per user
 KINDS = ("unknown", "personal", "cc0", "cc-by", "cc-by-sa", "cc-by-nd", "cc-by-nc", "cc-by-nc-sa", "cc-by-nc-nd",
-         "other")
+         "other", "own")                               # own: designed by the user with Aurora (prt_design, N189)
 COMMERCIAL_NO = {"personal", "cc-by-nc", "cc-by-nc-sa", "cc-by-nc-nd"}
 FILE = re.compile(r"[^/\\\x00-\x1f]{1,120}")
 MID = re.compile(r"[0-9a-f]{12}")
@@ -146,6 +146,7 @@ class Incoming:
         if not FILE.fullmatch(name) or name.startswith(".") or Path(name).suffix.lower() not in MODELS:
             raise Invalid("name: a .3mf, .stl, .obj or .step file name")
         self.lic = licence(lic)
+        self.cfg = cfg
         self.root = ensure(cfg, user)
         stem, k = _slug(Path(name).stem), 1
         while (self.root / (stem if k == 1 else f"{stem}-{k}")).exists():
@@ -177,6 +178,12 @@ class Incoming:
         if self.name.lower().endswith(".3mf") and head[:4] != b"PK\x03\x04":
             self.tmp.unlink(missing_ok=True)
             raise Invalid("not a 3MF file (a 3MF is a zip)")
+        from . import sys_avscan                         # the machine's antivirus on what arrived (owner, 28 Dec)
+        try:
+            sys_avscan.guard(self.cfg, path=self.tmp, label=self.name)
+        except (sys_avscan.Threat, sys_avscan.Unscanned) as e:
+            self.tmp.unlink(missing_ok=True)
+            raise Invalid(str(e)) from None
         self.dir.mkdir(mode=0o770); prt_dirs.shared(self.dir)  # setgid inherited from the parent; see ensure() (C1024)
         dst = self.dir / self.name
         os.replace(self.tmp, dst)

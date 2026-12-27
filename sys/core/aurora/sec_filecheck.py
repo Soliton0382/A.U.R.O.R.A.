@@ -112,3 +112,18 @@ def gate(cfg, name: str, data: bytes) -> None:
         sys_log.trace("security", "security.filecheck", {"name": name[:120], "sha256": v["sha256"],
                                                          "title": f"🦠 {name[:80]}: file malevolo rifiutato"})
         raise ValueError(refusal(v))
+    avscan(cfg, name, data)
+
+
+def avscan(cfg, name: str, data: bytes) -> None:
+    """The machine's antivirus on the file itself, on this machine (owner, 28 Dec; sys_avscan: root's helper, nothing
+    leaves): ValueError on a threat, or with AURORA_AVSCAN=required when it was not found clean."""
+    from . import sys_avscan
+    try:
+        sys_avscan.guard(cfg, data=data, label=name)
+    except sys_avscan.Threat as e:
+        sys_log.trace("security", "security.avscan", {"name": name[:120], "sha256": hashlib.sha256(data).hexdigest(),
+                                                      "title": f"🦠 {name[:80]}: l'antivirus l'ha rifiutato"})
+        raise ValueError(str(e)) from None
+    except sys_avscan.Unscanned as e:
+        raise ValueError(str(e)) from None

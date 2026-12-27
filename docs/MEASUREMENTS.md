@@ -8682,3 +8682,177 @@ load; children's real words.
 
 Live 27 Dec after the owner's signature (with F7 and the audit's fixes): health ok, no tracebacks, an adult's
 question answered (9 × 8 = 72), the family page's new files served.
+
+## M497 — N189 F1: the designer on a first invented part (27 December 2026)
+
+The local model as designer (prt_design_scad.design, after C1148), an invented plate written in Italian: «60 x 35 mm,
+spessa 4 mm, due fori passanti da 6 mm a 10 mm dai bordi corti, centrati in altezza», no photo; three tries, OpenSCAD
+in its cage, the local model idle. Before (the live API, the first prompt, with one synthetic photo of the plate drawn
+with its measures): the photo read right (60.0, 35.0, hole 6.0 mm), the part wrong (holes as pegs, 5 mm tall) and the
+notes in English — C1148.
+
+| try | size (mm) | difference() | volume (mm³) | repaired | time |
+|---|---|---|---|---|---|
+| 1 | 60.0 × 35.0 × 4.0 | yes | 8151.0 | no | 11.4 s |
+| 2 | 60.0 × 35.0 × 4.0 | yes | 8151.0 | no | 9.3 s |
+| 3 | 60.0 × 35.0 × 4.0 | yes | 8151.0 | no | 11.1 s |
+
+Expected volume with the 0.3 mm clearance: 8400 − 2·π·3.15²·4 ≈ 8151 mm³. One simple part only: the two real cases
+(the bracket, the cradle) are F4's measure; a photo of a real caliper is not yet measured.
+
+## M498 — N189 F1: the designer checked on the geometry (C1149, 27 December 2026)
+
+The same invented plate as M497 (60 × 35 × 4 mm, two 6 mm through holes 10 mm from the short edges), the local model
+idle, up to 3 tries each with what the check found wrong (prt_design_scad.designed), no cloud. «fix»: a correction
+(«I fori devono essere da 8 mm») over the values of a wrong first version (holes as pegs), designed from the measures
+without the old file. Expected volume: 8150.6 mm³ (holes 6.3 mm), 7967.2 mm³ (8.3 mm).
+
+| case | verified | tries | volume (mm³) | time |
+|---|---|---|---|---|
+| new 1 | yes | 2 | 8151.0 | 32.8 s |
+| new 2 | yes | 1 | 8166.7 (holes ≈ 6.1 mm: the check does not measure a diameter) | 13.4 s |
+| new 3 | **no** — kept «not verified» (the cloud would have been asked) | 3 | 8213.3 | 62.3 s |
+| fix 1–3 | yes | 1 each | 7967.8 each | 10.3–11.6 s |
+
+Before the centre of a hole was given in 3-D, the checks were right on the geometry but the declarations wrong: the
+model wrote the axis x for a vertical hole, 2 tries out of 3 (new designs then needed 3 tries each, all verified at the
+third). Before the check (C1149): corrections 0/3 from the old file, 1/3 from scratch. The cloud designer is not
+measured: from the owner's shell `claude -p` is not logged in (the Fallback gave the local model, 0/3 in one try);
+the service's own calls to it answer.
+
+Live through the API after the signature (another invented plate, 50 × 30 × 5 mm, two 5 mm holes 8 mm from the short
+edges): v1 verified at the first try in 9 s; the correction «Aggiungi un terzo foro da 5 mm al centro» verified at the
+second try in 18 s, its volume 7169.6 mm³ (expected 7500 − 3·π·2.65²·5 ≈ 7169).
+
+## M499 — N189 F2: holes, slots and pockets measured on the mesh (28 December 2026)
+
+An invented block 50 × 30 × 10 mm (tests/test_n189_f2_f3.py: BLOCK) built by OpenSCAD, checked by
+prt_design_check.verify: a 5 mm hole at $fn = 64, a 5 mm hole with 6 sides, a closed slot 4 × 10 mm, a round pocket
+3 mm deep.
+
+| check | measured | verdict |
+|---|---|---|
+| size 50 × 30 × 10 | 50.0 × 30.0 × 10.0 mm | ✅ |
+| hole ⌀5, 64 sides | ⌀5.00 | ✅ |
+| hole ⌀5, 6 sides | ⌀4.33 (5 · cos 30°: a screw would not pass) | ❌ as it should |
+| slot 4 × 10 | 4.00 × 10.00 | ✅ |
+| pocket 3 mm | 3.00 mm deep | ✅ |
+
+All five in 14 ms. Tolerance on a diameter, a side or a depth: 0.3 mm or 5 %. Not measured: the reviewer and the
+lightening with the local model (live after the owner's signature), a real caliper photo.
+
+## M500 — N189 F2–F3 live (28 December 2026)
+
+Through the API after the owner's signature and an API restart, one invented plate 60 × 40 × 6 mm: two 5 mm through
+holes 10 mm from the short sides, a closed slot 6 × 16 mm in the middle, a round pocket ⌀10 mm 3 mm deep at x 30, y 32.
+
+| step | result | time |
+|---|---|---|
+| design v1 | verified at the **4th** try — the local model failed 3, the cloud designer (claude_code, masked) passed: first time the cloud is seen designing live; holes ⌀5.30, slot 6.30 × 16.30, pocket 3.00 mm measured | 96 s |
+| reviewer on v1 | «matches» (no photos: words only) — it did not notice that the slot (to y 28.15) and the pocket (from y 27) overlap by about 1 mm, a fault of the invented measures | — |
+| fit slice z 0–2 mm | 60 × 40 × 2 mm | < 1 s |
+| weighed (0.4, 0.20 mm Standard, PLA Basic) | 8.08 g, 13 min 45 s | 1 s |
+| lighter −30 % | marked verified at the 3rd local try, but **wrong**: slot and pocket gone with their CHECK lines, 8.13 g (+0.6 %); the reviewer said «differs: the slot and the pocket are missing» → C1157 | 138 s |
+
+After C1157's fix, live (same day, after the signature): the lighter try on v3 is kept **not verified** after 4 tries (the cloud's included): holes and slot filled, the pocket flat, 7.67 g for at most 6.91 g — the reviewer said the same. Lightening stays beyond both designers on this part; the check now says so.
+
+## M501 — N200: the antivirus on a received file, live (28 December 2026)
+
+Root's helper installed by the owner (engine found: Sophos Protection for Linux); the EICAR test string, built in
+memory, imported as a document through the API (sec_filecheck → sys_avscan → the helper → avscanner).
+
+| step | result | time |
+|---|---|---|
+| a harmless file (the installer's own check) | clean, code 0 | — |
+| a 3D model uploaded through the API | scanned (one helper request seen in the journal), kept | 0.23 s for the whole upload |
+| the EICAR string imported | refused 422: «EICAR-AV-Test infection discovered (sophos) — not kept»; nothing kept | 0.22 s |
+| the antivirus' news on the next look | 5 lines (main 3, quarantine 2), each traced «security.antivirus» | — |
+
+The news showed C1158: the antivirus' quarantine of the copy failed (Aurora had already removed it) and it reported
+the machine «suspicious» to its console — fixed, not yet measured again.
+
+## M502 — N200: C1158's fix, live (28 December 2026)
+
+After the owner's signature and a reboot: the EICAR test string, built in memory, tried from the 🦠 page's «try a file»
+(POST /v1/aurora/security/antivirus/scan). Refused «EICAR-AV-Test infection discovered», 464 ms for the scan (0.51 s
+for the request); the antivirus' log then: «Attempting to quarantine … with threat 'EICAR-AV-Test'», «Quarantined …
+successfully», «Threat cleaned up»; its health stayed «good» (the first test had turned it «suspicious», C1158). Two
+incidents of kind «antivirus» opened (Aurora's refusal and the antivirus' own quarantine), one scan recorded.
+
+## M503 — N193: the first real llama.cpp update (22 December 2026, read 28 December)
+
+From sys/status/llama_update.json: the default branch's new commit built apart, both engines tried with svc_llm's
+flags on a free loopback port (warm-up + 3 repeats, 3,137 prompt tokens, a known-answer question): old 5,070.4
+prompt tok/s, 115.92 gen tok/s; new 5,153.7 (+1.6 %) and 115.62 (−0.3 %, inside the 3 % tolerance); both answered
+right («391»); load 6.0 s → 5.0 s. Verdict «promoted», the old engine kept as bin.<date>, Aurora woken (aurora-models,
+aurora-llm started, healthy). Weekly: the next look due one week after.
+
+
+## M504 — Evidentia (an installation's archive): the external disk's PDFs on the NAS (28 December 2026)
+
+The installation's larger collection holds 1,370,344 documents (540,690 still pointing at the external disk, root 0;
+829,654 at the NAS, root 1); the smaller one 33,276, all on the NAS. `find -iname '*.pdf' | wc -l` on the NAS copy: **1,370,344** — the same
+number. A sample of 150 files matched in size, 40 of 40 in SHA-256. The ingest of 26 Dec had stopped at the money step
+(money.db read-only for the service: files 644, the owner's); group write given to money.db and its -shm/-wal, the
+ingest started again on the NAS path. Not measured yet: its end, the counts after it, a page opened from the NAS.
+
+## M505 — 28 Dec printer work, on invented cases only
+
+Variant comparison (3 tests), maintenance and levelling every N prints (4), model check (6: cube nothing, mushroom
+supports from the plate, needle brim, floating piece, nested pieces, the author's settings; brim → brim_type),
+lithophane (6: dark half ≥ 2.9 mm, light half < 0.9 mm on 0.8–3 mm, a closed solid — every edge shared by two
+triangles, limits refused). Not measured: any of them live (they wait for the signature), a real print of a
+lithophane, the check on the owner's real models.
+
+## M506 — A printer's manual read by Aurora; N189 F4, the two cases done by hand (28 December 2026)
+
+**The manual (prt_manual).** The Centauri Carbon 2 Combo user manual, English V3.0 from the maker's download site:
+16.7 MB, 24 pages, pictures only (no text layer) → tesseract at 150 dpi, 8 s for the whole manual. 5 maintenance
+passages kept (assembly steps left out: a first filter kept 2 of them, «wiper» read as «wipe» — fixed), the local model
+6 s: 5 checks — nozzle residue after a print, the body with a dry cloth, the cooling fans, oil on the Z lead screws,
+the build plate with warm water and soap; each with its page (3, 21) and the manual's words. **No interval in the
+manual** («regular», «as needed»): none proposed. The maker's online guide (6 steps) gives none either.
+
+**N189 F4.** The designer (local model) given the measures of the two pieces done by hand, written as text, no photo:
+
+| | by hand | Aurora's designer |
+|---|---|---|
+| dishwasher bracket: size | 48.15 × 35.09 × 10.25 mm (v5) | 48.2 × 35.1 × 10.2 mm, < 6 min |
+| dishwasher bracket: holes | ⌀ 4.38 | ⌀ 4.68 measured on its mesh (0.3 mm of play added, said) |
+| dishwasher bracket: grams, time (PLA, 0.20 Standard) | 9.92 g, 31 min — the file holds the bracket **and** its receiver | 4.06 g, 10 min — the bracket alone |
+| cradle: size | 225 × 235 × 78.8 mm | 235 × 225 × 99.7 mm, < 4 min |
+| cradle: grams, time | 370.8 g, 8 h 41 min | 441.1 g, 8 h 29 min |
+| cradle: screws | 6 | 6 holes ⌀ 4.8 measured, corners and centre as asked |
+
+The designer's assumptions written beside each version (the pocket read as a channel across the plate, the block as
+wide as the plate; the cradle's arms solid down to the base to print without supports, hence taller and heavier).
+Not measured: either printed, a fit on the real dishwasher or telescope.
+
+**🔍 The model check on the owner's 11 models** after C1161: cradle and the test slice clean; dishwasher pieces:
+supports (293 mm² of overhang); the articulated dolphin, octopus, gecko: «printed in place»; a low-poly dolphin
+resting on no face: brim. 0.0–18.8 s each (the 52-piece octopus the slowest; > 2 M triangles: pieces not read).
+
+## M507 — The second audit of 28 December: the ceilings measured (28 December 2026)
+
+| what | before | after |
+|---|---|---|
+| model check, 100 000 loose triangles | one mask each (≈ 10 GB, not run) | 0.1 s, past MOST_PARTS: no pieces read |
+| pieces, new numpy labelling vs plain union-find | — | 0 differences on 200 random meshes |
+| the printer's manual (24 pages, pictures only) | 8 s OCR, 5 passages | 22.5 s (tesseract on one thread), the same 5 passages |
+| antivirus news, a fake log of 250 news | the last 200 kept, 50 lost | 200, then the other 50 at the next look |
+| the same after a rotation | the old file's tail lost | 50 from «.1» + 3 from the new file |
+| helper's copy rule | — | a plain file copied; a link, a second name, another owner's file and a pipe refused |
+
+Not measured: the helper's copy and the hardened unit live (after `sudo aurora-root install avscan`), memory peaks
+(the ceilings are computed, not profiled), the manual's ceilings on a hostile PDF.
+
+## M508 — The antivirus' protected copy live, EICAR included (28 December 2026)
+
+After `sudo aurora-root install avscan` (C1165): a harmless file from the page «clean»; the EICAR test file
+«threat», «EICAR-AV-Test infection discovered» (sophos), refused, nothing kept, the incident «antivirus · Aurora»
+open in 🚨. The answer in 15.5 s: the helper waits up to 15 s for a quarantine of its copy, and on the copy in
+/run/aurora-avscan the product attempted none (no new line in its logs, the inbox empty after). The machine's own
+state stayed «good» — the EICAR test of the morning, on the inbox's file, had left it «suspicious» (a quarantine that
+failed). Not measured: a quarantine of the copy by the product in another configuration; the 15 s wait could be
+shortened once that is known.
+

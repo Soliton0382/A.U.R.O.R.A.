@@ -13,7 +13,7 @@ answers «s» to sign it: one command, one question.
 
     sudo aurora-root                    what is signed, what changed, the root copy
     sudo aurora-root sign               sign what changed (the list first), then root's copy follows
-    sudo aurora-root install systemd    the units, polkit, Aurora's sealed key (also: nft, tunnel [status|remove], evidentia, slicer [--version X])
+    sudo aurora-root install systemd    the units, polkit, Aurora's sealed key (also: nft, avscan, tunnel [status|remove], evidentia, slicer [--version X])
     sudo aurora-root exempt | private-cloud | verify-key | keygen [--rotate]
     sudo aurora-root restore --plan latest | --apply latest [--parts config]   a backup back (C538)
     sudo aurora-root account [--dry-run]  the services on their own account (C556: never sudo .venv/bin/python)
@@ -41,7 +41,7 @@ LIB = Path("/usr/local/lib/aurora")
 CONF = Path("/etc/aurora/root.conf")
 SHIM = Path("/usr/local/sbin/aurora-root")
 HERE = Path(__file__).resolve()
-STEPS = {"systemd": "sys/deploy/systemd", "nft": "sys/deploy/nft", "tunnel": "sys/deploy/cloudflared"}
+STEPS = {k: f"sys/deploy/{v}" for k, v in (("systemd",) * 2, ("nft",) * 2, ("tunnel", "cloudflared"), ("avscan",) * 2)}
 # what root keeps of the code: the package and the scripts root runs (its units', this launcher's own)
 LIB_SCRIPTS = ("sys_nas_mount.py", "sys_backup_retime.py", "sys_cert_perms.py", "sys_ethics_sign.py", "sys_root.py",
                "sys_root_sync.py", "sys_key_seal.py", "sys_restore.py", "sys_env_sync.py",

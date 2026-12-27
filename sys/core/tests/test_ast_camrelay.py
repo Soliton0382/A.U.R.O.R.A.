@@ -234,3 +234,30 @@ def test_the_package_for_the_pc(server):
     assert r.headers["content-type"] == "application/zip"
     assert sorted(names) == ["aurora_camera/LEGGIMI.txt", "aurora_camera/README.txt", "aurora_camera/astro_camera.ps1",
                              "aurora_camera/astro_camera.py"]
+
+
+@pytest.mark.skipif(__import__("importlib").util.find_spec("cv2") is None, reason="OpenCV not installed")
+def test_the_config_written_by_windows_powershell_is_read(tmp_path, monkeypatch):
+    # Set-Content -Encoding UTF8 in Windows PowerShell 5.1 puts a BOM first: the task died at every logon (28 Dec);
+    # the installer now writes none, and the agent reads either
+    import importlib.util
+    import sys
+    assert "UTF8Encoding $false" in _plugin("astro_camera.ps1").read_text()
+    spec = importlib.util.spec_from_file_location("astro_camera", _plugin("astro_camera.py"))
+    agent = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agent)
+    got = []
+
+    class Fake:
+        def __init__(self, url, key, insecure):
+            got.append((url, key, insecure))
+
+        def run(self):
+            pass
+
+    monkeypatch.setattr(agent, "Agent", Fake)
+    cfg = tmp_path / "aurora-camera.json"
+    cfg.write_bytes(b"\xef\xbb\xbf" + '{"url": "https://aurora.test", "key": "k1", "insecure": false}'.encode())
+    monkeypatch.setattr(sys, "argv", ["astro_camera.py", "--config", str(cfg)])
+    agent.main()
+    assert got == [("https://aurora.test", "k1", False)]

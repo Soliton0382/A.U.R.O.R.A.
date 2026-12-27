@@ -1,0 +1,196 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 A.U.R.O.R.A. Project
+#
+# Aurora's antivirus check of a file she received (owner, 28 Dec: «esecuzione command line di scansioni… utile per
+# upload di file»; «av agnostica: rilevato l'av si adatta alle caratteristiche dell'AV rilevato»): whatever antivirus
+# this machine has, through a driver per product below, reached by Aurora's hardened services through
+# aurora-avscand.socket (they cannot use sudo, C194). One request per connection, one line in:
+#   32 hex characters   ONE file of Aurora's inbox (/etc/aurora/avscan-inbox says where), never a path she gives
+#                       → «clean» | «threat <what the antivirus said>» | «encrypted» | «error <why>»
+#   engine              → «engine <driver> <its name>» (none: «engine none»)
+#   events <main|quarantine|onaccess> <inode> <offset>
+#                       → «at <inode> <size>», then the lines of that log of the antivirus written since that offset
+#                         that speak of a detection or a quarantine (≤ 200, printable, 400 characters); -1: «at …» only
+#   exclusions          → «exclusion <where> <what>» per line: what the antivirus' own policy leaves out (≤ 200)
+#   health              → «health <good|suspicious|…|unknown> <since>»: the antivirus' own word on this machine
+#   scans               → «scan <epoch> <name> | <its last line about the result>»: the antivirus' own scans (≤ 50)
+# and last «#rc <the scanner's code>». The driver: /etc/aurora/avscan-engine when root wrote one (several products),
+# else the first found. Adding a product: one block in driver() — its scanner, its codes, its logs — from its own
+# documentation, never guessed.
+set -uo pipefail
+INBOX_FILE=/etc/aurora/avscan-inbox
+SPOOL=/run/aurora-avscan                 # root's own copy of the file is scanned here (the unit's RuntimeDirectory, 0700)
+# C1165: the inbox is the service user's: between a check of the path and the scan it could swap the file for a link
+# to any file of the machine. The file is opened once, never through a link, must be a plain file of that user with
+# one name, and is copied through that descriptor into root's spool: the scanner only ever sees the copy.
+COPY_PY='
+import os, shutil, stat, sys
+src, dst, uid = sys.argv[1], sys.argv[2], int(sys.argv[3])
+fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+st = os.fstat(fd)
+if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != uid:
+    sys.exit(3)
+out = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(fd, "rb") as a, os.fdopen(out, "wb") as b:
+    shutil.copyfileobj(a, b, 1 << 20)
+'
+NEWS='detect|threat|infect|quarantin|malicious|malware|virus|PUA|restor|clean.?up|FOUND'
+answer() { printf '%s\n#rc %s\n' "$1" "$2"; exit 0; }
+
+clean_out() { tr -c '[:print:]\n' ' ' | cut -c1-300; }
+# the values under any element or key whose name speaks of an exclusion, in XML or JSON files (a policy's format
+# is the product's own and changes between versions: read by name, not by position)
+EXCL_PY='
+import json, sys, xml.etree.ElementTree as ET
+from pathlib import Path
+seen = []
+def put(where, v):
+    v = " ".join(str(v).split())
+    if v and (where, v) not in seen:
+        seen.append((where, v))
+def walk_xml(e, where, inside=False):
+    inside = inside or "xclu" in e.tag.lower()
+    if inside and e.text and e.text.strip():
+        put(where, e.text)
+    if inside:
+        for k, v in e.attrib.items():
+            if k.lower() in ("path", "value", "name", "type"): put(where, f"{k}={v}")
+    for c in e:
+        walk_xml(c, where, inside)
+def walk_json(o, where, inside=False):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            walk_json(v, where, inside or "xclu" in str(k).lower())
+    elif isinstance(o, list):
+        for v in o: walk_json(v, where, inside)
+    elif inside and o not in (None, "", True, False):
+        put(where, o)
+for d in sys.argv[1:]:
+    p = Path(d)
+    for f in sorted(p.glob("*.xml")) + sorted(p.glob("*.json")) if p.is_dir() else []:
+        if f.is_symlink() or not f.is_file() or f.stat().st_size > 4 << 20: continue
+        try:
+            walk_xml(ET.parse(f).getroot(), f.name) if f.suffix == ".xml" else walk_json(json.loads(f.read_text()), f.name)
+        except Exception: continue
+for where, v in seen[:200]:
+    print("exclusion", where, v)
+'
+
+driver() {   # sets ENGINE NAME, scan(), exclusions(), health(), scans() and LOG_main / LOG_quarantine / LOG_onaccess
+  local want
+  want=$(head -n 1 /etc/aurora/avscan-engine 2>/dev/null || true)
+  # Sophos Protection for Linux (docs.sophos.com, «On-demand scan return codes»): avscanner, root only;
+  # 0 clean, 8 survivable error, 16 password-protected, 24 malicious file found (cleanup attempted), 36 aborted, 40 interrupted
+  if [[ ( -z "$want" || "$want" == sophos ) && -x /opt/sophos-spl/plugins/av/bin/avscanner ]]; then
+    ENGINE=sophos; NAME="Sophos Protection for Linux"
+    LOG_main=/opt/sophos-spl/plugins/av/log/av.log
+    LOG_quarantine=/opt/sophos-spl/plugins/av/log/safestore.log
+    LOG_onaccess=/opt/sophos-spl/plugins/av/log/soapd.log
+    scan() { OUT=$(timeout 240 /opt/sophos-spl/plugins/av/bin/avscanner "$1" --scan-archives 2>&1); RC=$?
+             case "$RC" in 0) V=clean ;; 24) V=threat ;; 16) V=encrypted ;; *) V=error ;; esac; }
+    # its policy as Sophos Central sent it (base/mcs/policy) and the av plugin's own settings (plugins/av/var)
+    exclusions() { /usr/bin/python3 -I -c "$EXCL_PY" /opt/sophos-spl/base/mcs/policy /opt/sophos-spl/plugins/av/var | clean_out; }
+    # «Threat health changed to <word>» in av.log (seen live 28 Dec), the newest of av.log and its rotations
+    health() { local l; l=$(ls -tr /opt/sophos-spl/plugins/av/log/av.log* 2>/dev/null | xargs -r -d '\n' grep -ah "Threat health changed to" | tail -n 1)
+               if [[ "$l" =~ \[([0-9T:.-]+)\].*changed\ to\ ([A-Za-z]+) ]]; then echo "health ${BASH_REMATCH[2],,} ${BASH_REMATCH[1]}"; else echo "health unknown"; fi; }
+    # every other log of the av plugin is a scan of its own (scheduled from the console, «Scan Now»)
+    scans() { local f n; for f in /opt/sophos-spl/plugins/av/log/*.log; do
+                n=$(basename "$f"); case "$n" in av.log|safestore.log|soapd.log|sophos_threat_detector.log|onaccess*.log) continue ;; esac
+                [[ -f "$f" && ! -L "$f" ]] || continue
+                printf 'scan %s %s | %s\n' "$(stat -c %Y "$f")" "${n%.log}" "$(grep -aiE 'scan|detect|infect|summary|complete|finish' "$f" | tail -n 1)"
+              done | clean_out | sort -n -k2 | tail -n 50; }
+    return 0
+  fi
+  # ClamAV (clamscan/clamdscan manual pages): 0 no virus, 1 virus found, 2 error; a detection «<file>: <name> FOUND».
+  # The daemon when it runs (--fdpass: it reads the file through the helper's descriptor), else clamscan.
+  if [[ ( -z "$want" || "$want" == clamav ) ]] && command -v clamscan >/dev/null 2>&1; then
+    ENGINE=clamav; NAME="ClamAV $(clamscan --version 2>/dev/null | head -n 1 | cut -d/ -f1 | cut -c1-40)"
+    LOG_main=/var/log/clamav/clamav.log; LOG_quarantine=/var/log/clamav/clamav.log; LOG_onaccess=/var/log/clamav/clamonacc.log
+    scan() { if command -v clamdscan >/dev/null 2>&1 && clamdscan --ping 1 >/dev/null 2>&1; then
+               OUT=$(timeout 240 clamdscan --fdpass --no-summary "$1" 2>&1); RC=$?
+             else OUT=$(timeout 240 clamscan --no-summary --scan-archive=yes "$1" 2>&1); RC=$?; fi
+             case "$RC" in 0) V=clean ;; 1) V=threat ;; *) V=error ;; esac; }
+    # clamd.conf(5): ExcludePath, OnAccessExcludePath, OnAccessExcludeUname, OnAccessExcludeUID
+    exclusions() { grep -hE '^[[:space:]]*(ExcludePath|OnAccessExcludePath|OnAccessExcludeUname|OnAccessExcludeUID)[[:space:]]' \
+                     /etc/clamav/clamd.conf 2>/dev/null | sed -E 's/^[[:space:]]*/exclusion clamd.conf /' | clean_out | head -n 200; }
+    health() { echo "health unknown"; }
+    scans() { :; }
+    return 0
+  fi
+  ENGINE=none; NAME=""
+  return 1
+}
+
+[ "${1:-}" = "--serve" ] || { echo "usage: aurora-avscan --serve (from aurora-avscand.socket)"; exit 2; }
+IFS= read -r -t 5 req || answer "error no request" 2
+driver; have=$?
+if [ "$req" = "engine" ]; then
+  [ "$have" -eq 0 ] && answer "engine $ENGINE $NAME" 0
+  answer "engine none" 0
+fi
+if [[ "$req" =~ ^(exclusions|health|scans)$ ]]; then
+  [ "$have" -eq 0 ] || answer "error no antivirus found" 2
+  "$req"
+  printf '#rc 0\n'
+  exit 0
+fi
+if [[ "$req" =~ ^events\ (main|quarantine|onaccess)\ ([0-9]{1,20})\ (-1|[0-9]{1,12})$ ]]; then
+  [ "$have" -eq 0 ] || answer "error no antivirus found" 2
+  key=${BASH_REMATCH[1]}; ino=${BASH_REMATCH[2]}; off=${BASH_REMATCH[3]}
+  var="LOG_$key"; lf="${!var}"
+  [[ -f "$lf" && ! -L "$lf" ]] || answer "error no log $key" 2
+  read -r cur size < <(stat -c '%i %s' "$lf")
+  [ "$off" = "-1" ] && answer "at $cur $size" 0
+  old=""
+  if [ "$cur" != "$ino" ]; then          # rolled over: the rest of the old file (now «.1», when it is), then the new one
+    [[ -f "$lf.1" && ! -L "$lf.1" && "$(stat -c %i "$lf.1")" == "$ino" ]] && old="$lf.1"
+    [ -n "$old" ] || off=0
+  fi
+  (( off > size )) && [ -z "$old" ] && off=0
+  # C1165: the first 200 news and the offset reached after them, never the last 200 (the rest: at the next look)
+  tmp=$(mktemp); trap 'unlink -- "$tmp" 2>/dev/null' EXIT
+  if [ -n "$old" ]; then
+    osz=$(stat -c %s "$old"); (( off > osz )) && off=$osz
+    tail -c "+$((off + 1))" "$old" | head -c "$((osz - off))" | grep -abiE "$NEWS" | head -n 201 > "$tmp"
+    if [ "$(wc -l < "$tmp")" -gt 200 ]; then
+      printf 'at %s %s\n' "$ino" "$((off + $(sed -n '201s/:.*//p' "$tmp")))"
+      head -n 200 "$tmp" | cut -d: -f2- | tr -c '[:print:]\n' ' ' | cut -c1-400; printf '#rc 0\n'; exit 0
+    fi
+    head -n 200 "$tmp" | cut -d: -f2- | tr -c '[:print:]\n' ' ' | cut -c1-400 > "$tmp.o"
+    off=0
+  fi
+  left=$((200 - $( [ -f "$tmp.o" ] && wc -l < "$tmp.o" || echo 0 )))
+  tail -c "+$((off + 1))" "$lf" | head -c "$((size - off))" | grep -abiE "$NEWS" | head -n "$((left + 1))" > "$tmp"
+  reached=$size
+  [ "$(wc -l < "$tmp")" -gt "$left" ] && reached=$((off + $(sed -n "$((left + 1))s/:.*//p" "$tmp")))
+  printf 'at %s %s\n' "$cur" "$reached"
+  [ -f "$tmp.o" ] && cat "$tmp.o" && unlink -- "$tmp.o"
+  head -n "$left" "$tmp" | cut -d: -f2- | tr -c '[:print:]\n' ' ' | cut -c1-400
+  printf '#rc 0\n'
+  exit 0
+fi
+[[ "$req" =~ ^[0-9a-f]{32}$ ]] || answer "error not a name of the inbox" 2
+inbox=$(head -n 1 "$INBOX_FILE" 2>/dev/null)
+[[ "$inbox" == /* && -d "$inbox" && ! -L "$inbox" ]] || answer "error no inbox ($INBOX_FILE)" 2
+f="$inbox/$req"
+[[ -f "$f" && ! -L "$f" ]] || answer "error no such file in the inbox" 2
+[ "$have" -eq 0 ] || answer "error no antivirus found on this machine" 2
+[[ -d "$SPOOL" && ! -L "$SPOOL" ]] || answer "error no spool $SPOOL (reinstall: sudo aurora-root install avscan)" 2
+copy="$SPOOL/$req.$$"
+/usr/bin/python3 -I -c "$COPY_PY" "$f" "$copy" "$(stat -c %u "$inbox")" 2>/dev/null \
+  || { unlink -- "$copy" 2>/dev/null; answer "error not a plain file of the inbox" 2; }
+scan "$copy"
+if [ "$V" = threat ]; then              # its quarantine takes the copy a moment after the answer (28 Dec): wait for it
+  for _ in $(seq 60); do [ -e "$copy" ] || break; sleep 0.25; done
+fi
+unlink -- "$copy" 2>/dev/null
+[ "$RC" -eq 124 ] && answer "error the scan took more than 240 s" 124
+said=$(printf '%s' "$OUT" | tr -c '[:print:]\n' ' ' | sed -e "s#$inbox/##g" -e "s#$SPOOL/##g")     # Aurora names the file herself
+what=$(printf '%s\n' "$said" | grep -aiE "$NEWS" | tail -n 1 | cut -c1-300)
+case "$V" in
+  clean) answer "clean" "$RC" ;;
+  threat) answer "threat ${what:-malicious file found} ($ENGINE)" "$RC" ;;
+  encrypted) answer "encrypted" "$RC" ;;
+  *) answer "error $ENGINE $(printf '%s\n' "$said" | tail -n 1 | cut -c1-200)" "$RC" ;;
+esac

@@ -141,6 +141,35 @@ async def models_add(request: Request, name: str, kind: str = "unknown", source:
     return {"model": _public(it)}
 
 
+@router.post("/v1/aurora/models3d/lithophane", dependencies=[Depends(auth)])
+async def models_lithophane(request: Request) -> dict:
+    """🖼️ N191: a photo made into a lithophane (prt_lithophane), kept among the user's models as their own design.
+    {name, data: base64, width_mm?, thin_mm?, thick_mm?, frame_mm?}"""
+    import base64
+    import re as _re
+    from aurora import prt_library, prt_lithophane
+    try:
+        body = await request.json()
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="{name, data: base64 of the photo}") from None
+    try:
+        model, facts = await in_thread(prt_lithophane.stl, data, body.get("width_mm", 100), body.get("thin_mm", 0.8),
+                                       body.get("thick_mm", 3.0), body.get("frame_mm", 3.0))
+    except prt_lithophane.Invalid as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
+    stem = _re.sub(r"[^\w .-]+", "", str(body.get("name") or "photo"))[:50].strip() or "photo"
+    inc = _errors(prt_library.Incoming, cfg, me(), f"lithophane {stem}.stl",
+                  {"kind": "own", "title": f"lithophane {stem}", "notes": "made by Aurora from the user's photo (N191)"})
+    try:
+        _errors(inc.write, model)
+        it = _errors(inc.commit)
+    except BaseException:
+        inc.abort()
+        raise
+    return {"model": _public(it), "facts": facts}
+
+
 @router.put("/v1/aurora/models3d/{mid}/licence", dependencies=[Depends(auth)])
 async def models_licence(mid: str, request: Request) -> dict:
     from aurora import prt_library
@@ -198,6 +227,34 @@ async def models_job(mid: str, request: Request) -> dict:
     return {"job": await in_thread(_errors, prt_library_job.make, cfg, me(), mid, body)}
 
 
+@router.post("/v1/aurora/models3d/{mid}/precheck", dependencies=[Depends(auth)])
+async def models_precheck(mid: str, request: Request) -> dict:
+    """🔍 N196: the model checked before slicing (prt_precheck): the findings, each with its fix, nothing changed."""
+    from aurora import prt_precheck, prt_thumb
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="a JSON object") from None
+    try:
+        return await in_thread(_errors, prt_precheck.check, cfg, me(), mid, body)
+    except prt_thumb.Unreadable as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
+
+
+@router.post("/v1/aurora/models3d/{mid}/compare", dependencies=[Depends(auth)])
+async def models_compare(mid: str, request: Request) -> dict:
+    """⚖️ The model sliced in a few ways (prt_library_compare): time and grams side by side, each a job to send."""
+    from aurora import prt_library_compare, prt_slice
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="a JSON object") from None
+    ok = await in_thread(prt_slice.available, cfg)
+    if not ok["ok"]:
+        raise HTTPException(status_code=503, detail=ok["why"])
+    return await in_thread(_errors, prt_library_compare.compare, cfg, me(), mid, body)
+
+
 @router.post("/v1/aurora/models3d/jobs/{jid}/send", dependencies=[Depends(auth)])
 async def models_send(jid: str, request: Request) -> dict:
     """Upload a plate to the user's printer, then an approval card: the print starts only when the user approves it."""
@@ -213,3 +270,29 @@ async def models_send(jid: str, request: Request) -> dict:
         raise HTTPException(status_code=422, detail="plate: a number") from None
     return await in_thread(_errors, prt_library_job.send, cfg, me(), jid, str(body.get("printer") or ""), plate,
                            body.get("options") if isinstance(body.get("options"), dict) else None)
+
+
+# 🗑️ the trash (prt_trash; owner, 27 Dec: «eliminare i modelli… spostarlo nel cestino»): moved, never deleted, until
+# the user's own «Elimina per sempre»
+@router.delete("/v1/aurora/models3d/{mid}", dependencies=[Depends(auth)])
+async def models_trash(mid: str) -> dict:
+    from aurora import prt_trash
+    return {"trashed": await in_thread(_errors, prt_trash.model, cfg, me(), mid)}
+
+
+@router.get("/v1/aurora/models3d/trash", dependencies=[Depends(auth)])
+async def trash_list() -> dict:
+    from aurora import prt_trash
+    return {"items": await in_thread(prt_trash.items, cfg, me())}
+
+
+@router.post("/v1/aurora/models3d/trash/{tid}/restore", dependencies=[Depends(auth)])
+async def trash_restore(tid: str) -> dict:
+    from aurora import prt_trash
+    return {"restored": await in_thread(_errors, prt_trash.restore, cfg, me(), tid)}
+
+
+@router.delete("/v1/aurora/models3d/trash/{tid}", dependencies=[Depends(auth)])
+async def trash_purge(tid: str) -> dict:
+    from aurora import prt_trash
+    return {"purged": await in_thread(_errors, prt_trash.purge, cfg, me(), tid)}

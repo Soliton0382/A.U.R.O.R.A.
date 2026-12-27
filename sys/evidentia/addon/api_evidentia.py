@@ -30,6 +30,10 @@ async def _call(method: str, path: str, request: Request):
         from aurora.api.core import _admin, me
         if me() != _admin():
             raise HTTPException(status_code=403, detail="only the admin reads a folder into the archive")
+    if path.startswith("sources"):                      # C1164: the admin's folders on the NAS, their names and counts
+        from aurora.api.core import _admin, me
+        if me() != _admin():
+            raise HTTPException(status_code=403, detail="the source folders are the admin's")
     body = await request.body() if method in ("POST", "PATCH", "DELETE", "PUT") else None
     if path.endswith("/members") and method == "PUT" and body:   # the admin among the members: Evidentia's owner («»)
         import json as _j

@@ -166,6 +166,8 @@ def account(cfg: sys_config.Config, user: str | None, pid: str, history: list[di
             _save(cfg, user, prints)
     if out["counted"]:
         sys_log.get_logger("printers").info("printer %s: %d print(s) taken off the spools", pid, len(out["counted"]))
+    from . import prt_maint                              # 🔧 N198: the same history, its printing hours
+    prt_maint.after_history(cfg, user, pid, history)
     return out
 
 

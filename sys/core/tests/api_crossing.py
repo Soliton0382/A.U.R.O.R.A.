@@ -28,6 +28,8 @@ for n in ("boss", "guest"):
 C._cached = C._view(base)
 
 import svc_api  # noqa: E402
+from aurora import sys_age_time as _T0  # noqa: E402
+_T0.quiet = lambda rules, now: False     # C1150: a fixed clock — an invented child is never in its quiet hours by chance
 from aurora import sys_context, sys_uploads  # noqa: E402
 from aurora.api import core  # noqa: E402
 from aurora.sol_schema import Soliton  # noqa: E402
