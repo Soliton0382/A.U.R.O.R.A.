@@ -4735,5 +4735,10 @@
  "col.pc_setup": "PC verknüpfen (einmalig)",
  "col.src_here": "Dieses Gerät oder ein Bild",
  "col.g_legend": "Was die Farben bedeuten",
- "col.pc_back": "Zurück zum Originalwert der Kamera"
+ "col.pc_back": "Zurück zum Originalwert der Kamera",
+ "sh.cool_off": "Der Kühler ist ausgeschaltet: Schalten Sie ihn in N.I.N.A. vor den guten Aufnahmen ein.",
+ "sh.cool_far": "Die Kamera hat noch nicht die Temperatur der Dunkelbilder erreicht.",
+ "sh.preview": "Das letzte Bild von N.I.N.A. (Klick: vergrößert)",
+ "col.live_ratio_native": "Das eigene Lichtverhältnis des Tubus, ohne Koma-Korrektor oder Feldglätter: Der Kollimator arbeitet ohne diese (bei einem 200/800, f/4, nicht f/3,8)",
+ "col.live_ratio_short": "natürlich, ohne den Korrektor"
 }

@@ -82,8 +82,11 @@ export function liveCard(scope) {
   if (scope?.secondary_mm && !localStorage.getItem(KEY)) {        // the person's own tube, the first time
     st.secondary_mm = scope.secondary_mm;
     st.aperture = scope.aperture_mm || st.aperture;
-    st.ratio = scope.focal_mm && scope.aperture_mm ? Math.round((scope.focal_mm / scope.aperture_mm) * 10) / 10 : st.ratio;
   }
+  // the focal ratio always the tube's own, as saved (owner, 28 Dec: «ocal lo uso senza spianatore quindi il rapporto
+  // focale non deve tenere conto di quel 0.95 che dà il correttore di coma»): the browser's old choice (f/3.8 = the
+  // imaging train's 760 mm) no longer wins over it
+  if (scope?.focal_mm && scope?.aperture_mm) st.ratio = Math.round((scope.focal_mm / scope.aperture_mm) * 100) / 100;
   let pick = "drawtube";
   const c = el("section", "astro-card wide col-live");
   c.append(el("h4", "", `🎯 ${t("col.live")}`), el("p", "muted", t("col.live_hint")));
@@ -133,9 +136,8 @@ export function liveCard(scope) {
   };
 
   // the scope: focal ratio, aperture, secondary; the offset automatic or typed
-  const ratio = el("select");
-  for (const r of RATIOS) { const o = el("option", "", `f/${r}`); o.value = r; ratio.append(o); }
-  ratio.value = String(st.ratio);
+  const ratio = num(st.ratio, 0.01, 2, 12);                // typed, native: without the coma corrector
+  ratio.title = t("col.live_ratio_native");
   const ap = num(st.aperture, 1, 50, 2000);
   const sec = num(st.secondary_mm, 1, 10, 600);
   const auto = el("input");
@@ -146,11 +148,13 @@ export function liveCard(scope) {
   const saveScope = el("button", "btn", `💾 ${t("col.live_save_scope")}`);
   const tube = el("div", "col-row");
   const lab = (k, ...x) => { const l = el("label", "", t(k)); l.append(...x); return l; };
-  tube.append(lab("col.live_ratio", ratio), lab("col.live_aperture", ap), lab("col.live_secondary", sec),
+  tube.append(lab("col.live_ratio", ratio, el("small", "muted", t("col.live_ratio_short"))), lab("col.live_aperture", ap), lab("col.live_secondary", sec),
     lab("col.live_auto", auto), lab("col.live_manual", manual), saveScope);
   ratio.addEventListener("change", () => {
+    if (!(Number(ratio.value) >= 2 && Number(ratio.value) <= 12)) { ratio.value = st.ratio; return; }
     st.ratio = Number(ratio.value);
-    if (!scope?.secondary_mm) { st.secondary_mm = Math.round(st.aperture * TYPICAL[st.ratio]); sec.value = st.secondary_mm; }
+    const near = RATIOS.reduce((a, b) => (Math.abs(b - st.ratio) < Math.abs(a - st.ratio) ? b : a));
+    if (!scope?.secondary_mm) { st.secondary_mm = Math.round(st.aperture * TYPICAL[near]); sec.value = st.secondary_mm; }
     draw();
   });
   ap.addEventListener("input", () => { st.aperture = Number(ap.value); draw(); });
@@ -179,40 +183,48 @@ export function liveCard(scope) {
   radius.min = 0.002;
   const px = el("input", "col-num");                       // the radius in the picture's pixels, typed or stepped
   Object.assign(px, { type: "number", step: 1, min: 1 });
-  const step = (d) => { const [w] = size(); st.rad[pick] = Math.max(1, st.rad[pick] * w + d) / w; mark(); draw(); };
+  const step = (d) => { const [w] = size(); st.rad[pick] = Math.max(1, st.rad[pick] * w + d * fine()) / w; mark(); draw(); };
   const less = el("button", "btn", "−"), more = el("button", "btn", "+");
   less.addEventListener("click", () => step(-1));
   more.addEventListener("click", () => step(1));
   const mark = () => {
     which.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.c === pick));
     radius.value = st.rad[pick];
-    px.value = Math.round(st.rad[pick] * size()[0]);
+    px.value = (st.rad[pick] * size()[0]).toFixed(1);
   };
-  radius.addEventListener("input", () => { st.rad[pick] = Number(radius.value); px.value = Math.round(st.rad[pick] * size()[0]); draw(); });
+  radius.addEventListener("input", () => { st.rad[pick] = Number(radius.value); px.value = (st.rad[pick] * size()[0]).toFixed(1); draw(); });
   px.addEventListener("change", () => { if (Number(px.value) > 0) { st.rad[pick] = Number(px.value) / size()[0]; mark(); draw(); } });
   // the train turned to the collimator's view, by degrees (owner, 20 Oct: «non posso ruotare la disposizione dei cerchi
   // per farli combaciare con la visuale dell'ocal»): slider, typed degrees, ±1°, the mouth's side flipped
   const angle = el("input");
-  Object.assign(angle, { type: "range", min: 0, max: 359, step: 1, value: st.angle });
-  const deg = num(st.angle, 1, 0, 359);
-  const turnTo = (v) => { st.angle = ((Math.round(v) % 360) + 360) % 360; angle.value = st.angle; deg.value = st.angle; draw(); };
+  Object.assign(angle, { type: "range", min: 0, max: 359.9, step: 0.1, value: st.angle });
+  const deg = num(st.angle, 0.1, 0, 359.9);
+  const turnTo = (v) => { st.angle = ((Math.round(v * 10) / 10 % 360) + 360) % 360; angle.value = st.angle; deg.value = st.angle.toFixed(1); draw(); };
   angle.addEventListener("input", () => turnTo(Number(angle.value)));
   deg.addEventListener("change", () => turnTo(Number(deg.value)));
   const ccw = el("button", "btn", "↺ 1°"), cw = el("button", "btn", "↻ 1°");
   ccw.addEventListener("click", () => turnTo(st.angle - 1));
   cw.addEventListener("click", () => turnTo(st.angle + 1));
+  const ccwF = el("button", "btn", "↺ 0.1°"), cwF = el("button", "btn", "↻ 0.1°");
+  ccwF.addEventListener("click", () => turnTo(st.angle - 0.1));
+  cwF.addEventListener("click", () => turnTo(st.angle + 0.1));
   const flip = el("button", "btn", "⇄ 180°");
   flip.title = t("col.live_flip");
   flip.addEventListener("click", () => { st.side = -st.side; draw(); });
 
   // the train moved by pixels on X and Y (owner, 20 Oct: «i classici + e − degli spostamenti su assi x e y»): arrows
   // on screen and on the keyboard (the picture clicked first), the step chosen, the centre typed
+  // the step down to a tenth of a pixel (owner, 28 Dec: «gli spostamenti dei cerchi più fini così che possa
+  // posizionarli correttamente con il draw tube»): it moves the set, steps the radius (±) and is kept
   const stepPx = el("select");
-  for (const v of [1, 5, 20]) { const o = el("option", "", `${v} px`); o.value = v; stepPx.append(o); }
-  const cxIn = num(0, 1, 0, 20000), cyIn = num(0, 1, 0, 20000);
-  const showCentre = () => { const [w, h] = size(); cxIn.value = Math.round(st.cx * w); cyIn.value = Math.round(st.cy * h); };
+  for (const v of [0.1, 0.25, 0.5, 1, 5, 20]) { const o = el("option", "", `${v} px`); o.value = v; stepPx.append(o); }
+  stepPx.value = String(st.step || 1);
+  stepPx.addEventListener("change", () => { st.step = Number(stepPx.value); keep(st); });
+  const fine = () => Number(stepPx.value);
+  const cxIn = num(0, 0.1, 0, 20000), cyIn = num(0, 0.1, 0, 20000);
+  const showCentre = () => { const [w, h] = size(); cxIn.value = (st.cx * w).toFixed(1); cyIn.value = (st.cy * h).toFixed(1); };
   const nudge = (ix, iy) => {
-    const [w, h] = size(), d = Number(stepPx.value);
+    const [w, h] = size(), d = fine();
     st.cx += (ix * d) / w;
     st.cy += (iy * d) / h;
     showCentre();
@@ -229,7 +241,7 @@ export function liveCard(scope) {
   move.append(el("strong", "", `✥ ${t("col.live_move")}`), ...arrows, lab("col.live_step", stepPx), lab("col.live_cx", cxIn),
     lab("col.live_cy", cyIn));
   const rotate = el("div", "col-row");
-  rotate.append(el("strong", "", `🔄 ${t("col.live_axis")}`), angle, deg, ccw, cw, flip);
+  rotate.append(el("strong", "", `🔄 ${t("col.live_axis")}`), angle, deg, ccw, ccwF, cwF, cw, flip);
   const reset = el("button", "btn", t("col.live_reset"));
   reset.addEventListener("click", () => { Object.assign(st, { ...FIRST, rad: { ...FIRST.rad, v: 2 }, code: st.code, ratio: st.ratio, aperture: st.aperture, secondary_mm: st.secondary_mm, manual: st.manual }); mark(); draw(); });
   const sizes = el("div", "col-row");
@@ -239,7 +251,7 @@ export function liveCard(scope) {
   // own program does): the centre spot marked, the collimator turned 180° in the focuser, marked again — the middle is
   // where the focuser's axis is at the reflections' depth, whatever the camera's own tilt or play
   const zoom = el("input");
-  Object.assign(zoom, { type: "range", min: 1, max: 4, step: 0.05, value: st.zoom });
+  Object.assign(zoom, { type: "range", min: 1, max: 8, step: 0.05, value: st.zoom });
   zoom.addEventListener("input", () => { st.zoom = Number(zoom.value); draw(); });
   const night = el("input");
   night.type = "checkbox";
@@ -401,7 +413,8 @@ export function liveCard(scope) {
   });
   canvas.addEventListener("wheel", (ev) => {
     ev.preventDefault();
-    const f = ev.deltaY < 0 ? 1.01 : 1 / 1.01;
+    const r = ev.shiftKey ? 1.01 : 1.002;                    // a fifth of the old step; Shift: the old one
+    const f = ev.deltaY < 0 ? r : 1 / r;
     st.rad[pick] *= f;
     mark();
     draw();

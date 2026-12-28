@@ -13,7 +13,9 @@ ellipticity and the angle of its long axis. Then the field:
                          the centre; a tilt or a primary off its axis moves it, and one side swells
   radial or tangential   in the corners, along the radius or across it: the spacing of the corrector (back focus) when
                          it is the same in the four corners
-  one direction          the same angle everywhere and a field otherwise even: tracking or guiding, not the optics
+  one direction          the same angle everywhere and a field otherwise even: tracking or guiding — or astigmatism
+                         (C1173: a pinched primary or a tilted secondary stretches every star the same way, no tail);
+                         a pair of frames just inside and outside focus tells: astigmatism turns the stretch by 90°
 Sizes in arcseconds with the frame's scale (2 × the camera's: a cell is two pixels). The thresholds are what the night's
 own scatter allows: a difference within it is said to be the seeing's."""
 from __future__ import annotations
@@ -246,8 +248,12 @@ def verdict(f: dict) -> list[dict]:
                     f"(the core moved by {f['tail']:.2f} FWHM): uniform coma, the sign of a primary out of collimation")})
     if f["one_direction"] > 0.6 * f["e_median"] and f["e_median"] > 0.08 and not coma:
         out.append({"code": "tracking", "text": _t(f"le stelle sono allungate tutte nello stesso verso ({f['one_direction_deg']}° "
-                    f"sul fotogramma, ellitticità mediana {f['e_median']:.2f}) senza coda: inseguimento o guida, non l'ottica", f"the stars are all stretched the same way ({f['one_direction_deg']}° "
-                    f"on the frame, median ellipticity {f['e_median']:.2f}) with no tail: tracking or guiding, not the optics")})
+                    f"sul fotogramma, ellitticità mediana {f['e_median']:.2f}) senza coda: inseguimento o guida, oppure astigmatismo (secondario "
+                    "inclinato, primario pizzicato). Per distinguerli: una posa poco dentro e una poco fuori fuoco — se l'allungamento "
+                    "ruota di 90° è l'ottica, se resta uguale è la guida", f"the stars are all stretched the same way ({f['one_direction_deg']}° "
+                    f"on the frame, median ellipticity {f['e_median']:.2f}) with no tail: tracking or guiding, or astigmatism (a tilted "
+                    "secondary, a pinched primary). To tell them apart: one frame just inside focus and one just outside — if the "
+                    "stretch turns by 90° it is the optics, if it stays it is the guiding")})
     if not out:
         out.append({"code": "ok", "text": _t(f"campo uniforme: FWHM {f['fwhm_median']:.2f}″, angoli fra loro entro "
                     f"{f['corner_spread']:.2f}″ — oltre è il seeing", f"uniform field: FWHM {f['fwhm_median']:.2f}″, the corners within "
@@ -334,10 +340,10 @@ def night_text(n: dict) -> str:
     words = _t({"one_side": f"un lato peggiore, quasi sempre {n['worse_side']}: tilt del treno (o collimazione, se c'è coda)",
              "best_off": "il punto migliore fuori dal centro", "spacing": "gli angoli allungati allo stesso modo: distanza "
              "correttore-sensore", "coma": "coda uniforme: primario scollimato", "tracking": "mosso nello stesso verso: "
-             "inseguimento o guida", "ok": "campo uniforme: niente da correggere oltre il seeing"}, {"one_side": f"one worse side, nearly always {n['worse_side']}: tilt of the train (or collimation, if there is a tail)",
+             "inseguimento o guida, oppure astigmatismo (prova dentro e fuori fuoco)", "ok": "campo uniforme: niente da correggere oltre il seeing"}, {"one_side": f"one worse side, nearly always {n['worse_side']}: tilt of the train (or collimation, if there is a tail)",
              "best_off": "the best point off the centre", "spacing": "the corners stretched the same way: corrector-to-sensor "
              "distance", "coma": "uniform tail: primary out of collimation", "tracking": "moved the same way: "
-             "tracking or guiding", "ok": "uniform field: nothing to correct beyond the seeing"})
+             "tracking or guiding, or astigmatism (try inside and outside focus)", "ok": "uniform field: nothing to correct beyond the seeing"})
     c = n.get("constant")
     if c:
         lines.append(_t(

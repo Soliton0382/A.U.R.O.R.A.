@@ -112,8 +112,9 @@ def test_c1082_the_result_never_follows_a_link_planted_in_the_folder(tmp_path, m
 
 def test_c1103_a_share_is_mounted_as_data_only():
     line = N.fstab_line("192.0.2.7", "docs", "case", 990, 990)
-    for o in ("ro", "nosuid", "nodev", "noexec", "nosymfollow"):
+    for o in ("ro", "nosuid", "nodev", "noexec"):
         assert f",{o}," in f",{line.split()[3]},", o
+    assert "nosymfollow" not in line                    # C1175: cifs refuses it, the share is never mounted
 
 
 def test_c1111_the_users_shares_have_a_ceiling(tmp_path, monkeypatch):

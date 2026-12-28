@@ -328,6 +328,8 @@ def record_owner_bytes(cfg: sys_config.Config, project: str, rel: str, raw: byte
     rel = prj_safeio.norm(str(rel))
     if not rel.lower().endswith(SUFFIXES) or len(raw) > MAX_BYTES:
         raise ValueError(f"a data table ({', '.join(SUFFIXES)}) of at most {MAX_BYTES >> 20} MB")
+    from . import sec_filecheck                     # C1172: its reputation and the antivirus, before it is kept
+    sec_filecheck.gate(cfg, rel, raw)
     row = {"t": time.time(), "rel": rel, "by": OWNER, "sha256": hashlib.sha256(raw).hexdigest(),
            "canonical": _canonical(raw, rel), "how": how, "who": str(who)[:64], "note": str(note)[:200]}
     from . import prj_provenance_seen as S          # C708: a table Aurora or a plugin wrote, brought back

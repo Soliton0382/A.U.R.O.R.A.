@@ -19,8 +19,9 @@ Aurora's inbox, named by 32 hex characters — never a path. `engine()`: which p
                  Aurora left off (the first look starts at the end: no old news); each one traced «security.antivirus»
                  (a notification to the admin, once an hour per log) and the last ones kept for the security page
 
-Not every received file: the chat's attachments, the documents imported into the knowledge, the 3D models uploaded,
-the music uploaded. Photos are re-encoded from their pixels (prt_design, people) and never kept as sent.
+Every file received and kept: the chat's attachments, the documents imported into the knowledge, the health documents
+and the project tables (reputation and antivirus, C1172), the 3D models, the music, the covers and the plugins' icons
+(antivirus before the decoder). The interpreter's speech is decoded and never kept. Photos are re-encoded from their pixels (prt_design, people) and never kept as sent.
 """
 from __future__ import annotations
 

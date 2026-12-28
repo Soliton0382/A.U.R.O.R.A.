@@ -284,6 +284,9 @@ dialog.welcome p { margin: 0; }
 .sh-series { display: flex; flex-direction: column; gap: .35rem; margin: .4rem 0; }
 .sh-row { display: grid; grid-template-columns: 1fr auto; gap: .1rem .8rem; padding: .4rem .6rem; border-radius: .5rem; border: 1px solid var(--line); }
 .sh-row.on { border-color: #ff9f43; }
+.am-lines .sh-warn { color: #ff9f43; font-weight: 600; }
+.sh-pic-link { display: block; margin-top: .5rem; }
+.sh-pic { display: block; width: 100%; max-width: 900px; border-radius: .5rem; background: #000; }
 .sh-row > .muted { grid-column: 1; font-size: .85rem; }
 .sh-row > strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-variant-numeric: tabular-nums; }
 .sh-row > .sh-bar { grid-column: 1 / -1; margin: .1rem 0 0; }

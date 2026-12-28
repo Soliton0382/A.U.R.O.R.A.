@@ -13,7 +13,7 @@ answers «s» to sign it: one command, one question.
 
     sudo aurora-root                    what is signed, what changed, the root copy
     sudo aurora-root sign               sign what changed (the list first), then root's copy follows
-    sudo aurora-root install systemd    the units, polkit, Aurora's sealed key (also: nft, avscan, tunnel [status|remove], evidentia, slicer [--version X])
+    sudo aurora-root install systemd    the units, polkit, Aurora's sealed key (also: nft, avscan, tunnel [status|remove], evidentia [--nas smb://…] [--sources DIR|-], slicer [--version X])
     sudo aurora-root exempt | private-cloud | verify-key | keygen [--rotate]
     sudo aurora-root restore --plan latest | --apply latest [--parts config]   a backup back (C538)
     sudo aurora-root account [--dry-run]  the services on their own account (C556: never sudo .venv/bin/python)

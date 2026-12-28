@@ -4735,5 +4735,10 @@
  "col.pc_setup": "连接电脑（一次性）",
  "col.src_here": "此设备或图片",
  "col.g_legend": "颜色含义",
- "col.pc_back": "恢复至相机原始设定值"
+ "col.pc_back": "恢复至相机原始设定值",
+ "sh.cool_off": "制冷器已关闭：请在拍摄高质量照片前在 N.I.N.A. 中开启它",
+ "sh.cool_far": "相机尚未达到暗场拍摄所需的温度",
+ "sh.preview": "N.I.N.A. 的最后一张照片（点击：查看大图）",
+ "col.live_ratio_native": "镜筒自身的焦比，未加装彗差校正器或平场镜：准直仪在此状态下工作（例如 200/800 规格，f/4，而非 f/3.8）",
+ "col.live_ratio_short": "原生焦比，未加装校正器"
 }

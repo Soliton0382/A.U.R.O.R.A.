@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.103 — 2026-12-29
+
+1 publications since v0.3.102.
+
+- 2026-12-29 Antivirus su ogni file ricevuto, ricontrolli della quarantena non più incidenti, collimazione fine e f/4 nativo, astigmatismo nel verdetto delle stelle, inventario con 3 log PHD2, Evidentia: fonti sul NAS, inventario robusto, riga cifs corretta
+
 ## v0.3.102 — 2026-12-28
 
 1 publications since v0.3.101.

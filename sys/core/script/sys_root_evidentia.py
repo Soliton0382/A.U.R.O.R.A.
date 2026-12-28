@@ -360,8 +360,20 @@ def previous_install(unit_file: Path = Path("/") / UNIT_PATH) -> Path | None:
     return None
 
 
+def sources_dir(raw: str) -> Path:
+    """The originals' folder given on the command line: «-» for none, else an absolute folder that exists (a NAS's
+    automount answers here), plain characters only — it is written in a unit and in the settings."""
+    raw = str(raw).strip()
+    if raw == "-":
+        return Path("")
+    p = Path(raw)
+    if not p.is_absolute() or any(c in raw for c in "\n\r\x00") or not p.is_dir():
+        raise SystemExit(f"evidentia: --sources wants an absolute folder that exists, or «-» (got {raw!r})")
+    return p
+
+
 def install(write, repo: Path, owner: str, prefix: Path = Path("/"), run=subprocess.run,
-            old_root: Path | None = None, backup_cfg=None, nas: str | None = None) -> dict:
+            old_root: Path | None = None, backup_cfg=None, nas: str | None = None, sources: str | None = None) -> dict:
     current = prefix / ENV                               # installed before: its folders, never a new empty archive
     if current.is_file():
         vals = _parse_env(current.read_text(encoding="utf-8"))
@@ -374,6 +386,8 @@ def install(write, repo: Path, owner: str, prefix: Path = Path("/"), run=subproc
     else:
         folders = folders_for(repo, owner, old_root)
         new = not (old_root and (old_root / ".env").is_file())
+    if sources is not None:                             # C1174: the originals' folder chosen again (`--sources
+        folders["EVD_SOURCES_DIR"] = sources_dir(sources)  # /mnt/evidentia-nas`, or «-» for none)
     nas = (nas or "").strip()
     if nas:
         import sys_root_evidentia_nas as N
@@ -432,13 +446,14 @@ def uninstall(prefix: Path = Path("/"), run=subprocess.run) -> list[str]:
 def main(action: str, write, repo: Path, yes: bool, extra: list[str] | None = None) -> int:
     extra = list(extra or [])
     nas = extra[extra.index("--nas") + 1] if "--nas" in extra and extra.index("--nas") + 1 < len(extra) else None
+    src = extra[extra.index("--sources") + 1] if "--sources" in extra and extra.index("--sources") + 1 < len(extra) else None
     owner = os.environ.get("SUDO_USER") or ""
     if action == "install":
         if not owner or owner == "root":
             print("evidentia: run it with sudo from the owner's account", file=sys.stderr)
             return 1
         accounts(owner)
-        out = install(write, repo, owner, old_root=previous_install(), nas=nas)
+        out = install(write, repo, owner, old_root=previous_install(), nas=nas, sources=src)
         print(f"  Evidentia installata: ambiente {out['venv']}, socket {out['socket']}")
         if out["backup"]:
             print(f"  Backup di Evidentia: ogni giorno alle {out['backup']['time']}, in {out['backup']['EVD_BACKUP_DIR']}")

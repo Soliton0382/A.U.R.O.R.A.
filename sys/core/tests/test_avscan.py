@@ -119,6 +119,19 @@ def test_a_threat_is_refused_in_the_chat_check_and_in_the_3d_models(cfg, helper,
     assert prt_library.items(cfg, None) == [] and not inc.tmp.exists()
 
 
+def test_health_documents_project_tables_and_pictures_meet_the_antivirus_too(cfg, helper, monkeypatch):
+    """C1172 (owner, 29 Dec: «aurora deve potersi difendere»): every file received and kept, not only the chat's."""
+    from aurora import hlt_store, prj_cover, prj_provenance
+    monkeypatch.setattr(sec_filecheck, "check", lambda data, name, c: {"blocked": False, "sha256": "0"})
+    with pytest.raises(ValueError, match="antivirus"):
+        hlt_store.add_document(cfg, "exams", "referto.pdf", b"%PDF EICAR")
+    with pytest.raises(ValueError, match="antivirus"):
+        prj_provenance.record_owner_bytes(cfg, "prova", "dati/misure.csv", b"a,b\nEICAR,1\n", "upload")
+    monkeypatch.setattr(prj_cover, "_root", lambda c, p: None)
+    with pytest.raises(ValueError, match="antivirus"):
+        prj_cover.put(cfg, "prova", b"\x89PNG\r\n\x1a\nEICAR")
+
+
 @pytest.mark.parametrize("line", ["../../etc/shadow", "/etc/shadow", "0" * 31, "0" * 32 + " x", ""])
 def test_root_s_helper_takes_only_a_name_of_the_inbox(line):
     r = subprocess.run(["bash", str(HELPER), "--serve"], input=line + "\n", capture_output=True, text=True, timeout=20)
@@ -236,6 +249,17 @@ def test_a_file_name_in_a_log_line_is_not_a_detection():
     assert not is_detection("INFO MountMonitor <> /mnt/detected/x mounted")
     assert is_detection("INFO safestore <> Quarantined /home/u/x successfully")
     assert is_detection("/srv/a/file: Eicar-Signature FOUND")
+
+
+def test_the_quarantines_own_rescan_is_not_a_new_detection():
+    """C1171: every few hours the quarantine looks again at what it holds; those lines opened an incident each time."""
+    from aurora.sys_avscan_report import is_detection
+    assert not is_detection("INFO [1] safestore <> SafeStore Database Rescan request received. Number of quarantined "
+                            "files to Rescan: 3")
+    assert not is_detection("INFO [1] safestore <> Requesting metadata rescan of quarantined file (original path "
+                            "'/run/x/abc', object ID 'e1')")
+    assert is_detection("INFO [1] safestore <> Quarantined /run/x/abc successfully")
+    assert is_detection('WARN [2] OnAccessImpl <> ScanRequestHandler-6 detected "/run/x/abc is infected with EICAR-AV-Test (Open)')
 
 
 def test_root_copies_the_inbox_file_through_one_descriptor(tmp_path):

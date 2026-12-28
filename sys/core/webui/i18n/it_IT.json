@@ -4735,5 +4735,10 @@
  "col.pc_setup": "Collegamento del PC (una volta sola)",
  "col.src_here": "Questo dispositivo o una foto",
  "col.g_legend": "Cosa sono i colori",
- "col.pc_back": "Torna al valore della camera"
+ "col.pc_back": "Torna al valore della camera",
+ "sh.cool_off": "il raffreddamento è spento: accendilo in N.I.N.A. prima delle pose buone",
+ "sh.cool_far": "la camera non è ancora alla temperatura dei dark",
+ "sh.preview": "L'ultima immagine di N.I.N.A. (clic: più grande)",
+ "col.live_ratio_native": "Il rapporto focale del tubo da solo, senza correttore di coma né spianatore: il collimatore lavora senza (per un 200/800 è f/4, non f/3,8)",
+ "col.live_ratio_short": "nativo, senza correttore"
 }

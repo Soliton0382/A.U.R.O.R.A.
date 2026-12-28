@@ -339,8 +339,8 @@ def _bring(name: str, path: str, data: bytes, how: str, note: str) -> dict:
     root, rel = _data_target(name, path)
     if len(data) > prj_provenance.MAX_BYTES:
         raise HTTPException(status_code=413, detail=f"at most {prj_provenance.MAX_BYTES >> 20} MB")
-    row = prj_provenance.record_owner_bytes(cfg, name, rel, data, how, me() or "", note)
     try:
+        row = prj_provenance.record_owner_bytes(cfg, name, rel, data, how, me() or "", note)
         prj_safeio.write_bytes(root, rel, data)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None

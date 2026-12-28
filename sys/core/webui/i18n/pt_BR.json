@@ -4735,5 +4735,10 @@
  "col.pc_setup": "Conectando o PC (uma vez)",
  "col.src_here": "Este dispositivo ou uma foto",
  "col.g_legend": "O que as cores significam",
- "col.pc_back": "Voltar ao valor original da câmera"
+ "col.pc_back": "Voltar ao valor original da câmera",
+ "sh.cool_off": "o resfriador está desligado: ligue-o no N.I.N.A. antes das boas exposições",
+ "sh.cool_far": "a câmera ainda não está na temperatura dos darks",
+ "sh.preview": "última foto do N.I.N.A. (clique: ampliada)",
+ "col.live_ratio_native": "A razão focal própria do tubo, sem corretor de coma ou achromatizador: o colimador funciona sem ele (para um 200/800, f/4, não f/3,8)",
+ "col.live_ratio_short": "nativa, sem o corretor"
 }

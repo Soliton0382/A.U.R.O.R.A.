@@ -280,6 +280,23 @@ def astro_nina() -> dict:
     return {**ast_nina.status(name), "lat": round(lat) if isinstance(lat, (int, float)) else None}
 
 
+@router.get("/v1/aurora/astro/nina/image", dependencies=[Depends(auth)])
+def astro_nina_image(n: int = 0, size: str = "small"):
+    """N.I.N.A.'s last picture as a small JPEG (ast_nina.preview); n: the picture's number, so a new one is fetched."""
+    from fastapi.responses import Response
+    from aurora import ast_nina
+    name, _ = _host()
+    if not name:
+        raise HTTPException(status_code=404, detail="no address")
+    try:
+        data = ast_nina.preview(name, n, "big" if size == "big" else "small")
+    except OSError as e:
+        raise HTTPException(status_code=502, detail=f"N.I.N.A.: {str(getattr(e, 'reason', e))[:160]}") from None
+    if not data:
+        raise HTTPException(status_code=404, detail="no picture yet")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
 @router.get("/v1/aurora/astro/nina/mount", dependencies=[Depends(auth)])
 def astro_nina_mount() -> dict:
     """Only where the mount points, for the drawing that follows it every second (ast_nina.where)."""

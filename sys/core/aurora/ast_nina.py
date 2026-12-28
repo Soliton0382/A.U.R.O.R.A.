@@ -166,6 +166,34 @@ def last_image(base: str) -> dict | None:
             "date": str(h.get("Date") or "")[:19], "temp_c": _num(h.get("Temperature"), 1)}
 
 
+# 🖼️ the last picture itself, as N.I.N.A. shows it (stretched, debayered, a JPEG made small on the PC; owner, 28 Dec:
+# «nella pagina di aurora non vedo le foto che sta facendo nina»): asked again only when a new picture came; a size
+# ceiling, read only (GET)
+PREVIEW_SCALE = {"small": 0.2, "big": 0.5}
+MOST_PREVIEW = 8 * 2**20
+_shown: dict[tuple, tuple[int, bytes]] = {}
+
+
+def preview(host: str, n: int, size: str = "small", port: int = PORT) -> bytes | None:
+    """The JPEG of N.I.N.A.'s last picture (n: the image history's count the page saw, the cache's key); None if none."""
+    scale = PREVIEW_SCALE.get(size, PREVIEW_SCALE["small"])
+    key = (host, port, size)
+    with _lock:
+        hit = _shown.get(key)
+        if hit and hit[0] == n:
+            return hit[1]
+    url = f"http://{host}:{port}/v2/api/prepared-image?resize=true&scale={scale}&quality=80"
+    with urllib.request.urlopen(url, timeout=20) as r:                          # noqa: S310 — the person's own PC
+        if not (r.headers.get("Content-Type") or "").startswith("image/"):
+            return None                                       # no picture yet: N.I.N.A. answers in JSON
+        data = r.read(MOST_PREVIEW + 1)
+    if len(data) > MOST_PREVIEW or not data.startswith(b"\xff\xd8"):
+        return None
+    with _lock:
+        _shown[key] = (n, data)
+    return data
+
+
 WHERE_S = 0.4                                     # the mount alone, asked every second by the drawing (one call, ~0.1 s)
 
 

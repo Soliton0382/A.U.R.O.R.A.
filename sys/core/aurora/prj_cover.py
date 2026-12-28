@@ -199,6 +199,8 @@ def put(cfg: sys_config.Config, project: str, data: bytes) -> int:
     _root(cfg, project)
     if not data or len(data) > MAX_IN or not (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff"):
         raise ValueError("a PNG or JPEG up to 4 MB")
+    from . import sec_filecheck                         # C1172: the antivirus before the decoder reads it
+    sec_filecheck.avscan(cfg, "cover", data)
     img = Image.open(io.BytesIO(data)).convert("RGB")
     img.thumbnail((960, 960))
     out = _state(cfg, project) / "cover.jpg"

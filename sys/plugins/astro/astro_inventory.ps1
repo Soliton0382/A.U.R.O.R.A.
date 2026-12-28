@@ -8,10 +8,11 @@
 # Version 4: of a server only whether it answers and its version (Stellarium's status held the exact site).
 # Version 5: N.I.N.A.'s pointing - from its last logs only the lines of plate solving, centering, sync, meridian flip
 # and polar alignment (where the mount thought it pointed and where it did), any latitude or longitude taken out.
+# Version 6: the last 3 guide logs, newest first (PHD2 opened again starts a new one: the night's was lost).
 $ErrorActionPreference = "SilentlyContinue"
 $out = Join-Path $PSScriptRoot "astro_inventory.txt"
 function W($s) { Add-Content -Path $out -Value $s -Encoding UTF8 }
-Set-Content -Path $out -Value "# astro inventory $(Get-Date -Format 'yyyy-MM-dd HH:mm') (script 5)" -Encoding UTF8
+Set-Content -Path $out -Value "# astro inventory $(Get-Date -Format 'yyyy-MM-dd HH:mm') (script 6)" -Encoding UTF8
 
 W "`n== system"
 $os = Get-CimInstance Win32_OperatingSystem; $cpu = Get-CimInstance Win32_Processor
@@ -92,7 +93,9 @@ if (-not $logdir) { $logdir = Join-Path $docs "PHD2" }
 W "guide logs in: $logdir"
 $logs = Get-ChildItem $logdir -Filter "PHD2_GuideLog*.txt" | Sort-Object LastWriteTime
 W "guide logs: $($logs.Count); the latest: $(($logs | Select-Object -Last 5 | ForEach-Object { "$($_.Name) ($([math]::Round($_.Length/1KB)) KB)" }) -join ', ')"
-$logs | Select-Object -Last 1 | ForEach-Object {
+$recent = @($logs | Select-Object -Last 3); [array]::Reverse($recent)
+$recent | ForEach-Object {
+  W "  log $($_.Name)"
   Get-Content $_.FullName -TotalCount 80 | Where-Object { $_ -match "Pixel scale|Exposure|RA =|Dec =|Mount|Camera|Calibration|Guiding Begins|aggressiveness|Hysteresis|MinMove|algorithm|Focal length" } | ForEach-Object { W "  $_" }
   W "  sessions in it: $((Select-String -Path $_.FullName -Pattern 'Guiding Begins').Count); stars lost: $((Select-String -Path $_.FullName -Pattern 'Star lost|STAR_LOST').Count)" }
 

@@ -42,7 +42,10 @@ def roots(cfg) -> list[dict]:
             raw = str(cfg[key]).strip()
         except KeyError:
             raw = ""
-        if raw:
+        same = [r for r in out if raw and r["path"] == str(Path(raw))]
+        if same:                                        # the originals moved to the NAS: one root, the NAS
+            same[0]["kind"] = label
+        elif raw:
             p = Path(raw)
             out.append({"id": len(out), "kind": label, "path": str(p), "reachable": _reachable(p)})
     if u and u != archive.owner(cfg) and archive.NAME.match(u):

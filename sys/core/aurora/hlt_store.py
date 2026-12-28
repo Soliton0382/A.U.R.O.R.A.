@@ -43,6 +43,8 @@ def add_document(cfg: sys_config.Config, area: str, name: str, data: bytes, titl
     from .kno_ingest import read_text
     if not data or len(data) > 40 * 1024 * 1024:
         raise ValueError("a document of 1 byte to 40 MB")
+    from . import sec_filecheck                         # C1172: its reputation and the antivirus, before it is read
+    sec_filecheck.gate(cfg, name, data)
     try:
         text, found = read_text(name, data, cfg)
     except Exception as e:  # noqa: BLE001 — a document without readable text is kept anyway

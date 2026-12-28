@@ -4735,5 +4735,10 @@
  "col.pc_setup": "Liaison avec le PC (une seule fois)",
  "col.src_here": "Cet appareil ou une image",
  "col.g_legend": "Signification des couleurs",
- "col.pc_back": "Retour à la valeur par défaut de la caméra"
+ "col.pc_back": "Retour à la valeur par défaut de la caméra",
+ "sh.cool_off": "le refroidisseur est éteint : activez-le dans N.I.N.A. avant les bonnes expositions",
+ "sh.cool_far": "la caméra n'a pas encore atteint la température des darks",
+ "sh.preview": "dernière photo de N.I.N.A. (cliquez : agrandie)",
+ "col.live_ratio_native": "Le rapport focal propre au tube, sans correcteur de coma ni aplatisseur : le collimateur fonctionne sans celui-ci (pour un 200/800, f/4, et non f/3,8)",
+ "col.live_ratio_short": "natif, sans le correcteur"
 }

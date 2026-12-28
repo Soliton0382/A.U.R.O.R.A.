@@ -31,7 +31,13 @@ function bar(done, total, live = false) {
 export function shootBox(box) {
   box.innerHTML = "";
   const now = el("div", "sh-now"), total = el("div", "sh-total"), list = el("div", "sh-series"), lines = el("ul", "am-lines");
-  box.append(now, total, list, lines);
+  const pic = el("img", "sh-pic"), link = el("a", "sh-pic-link");
+  Object.assign(link, { target: "_blank", rel: "noopener", hidden: true });
+  link.append(pic);
+  pic.addEventListener("error", () => { link.hidden = true; shown = 0; });    // asked again at the next update
+  pic.addEventListener("load", () => { link.hidden = false; });
+  let shown = 0;
+  box.append(now, total, list, lines, link);
   let last = null, timer = 0;
 
   // the exposure's own clock, between two reads (every 4 s): the countdown goes on by itself
@@ -76,10 +82,21 @@ export function shootBox(box) {
       list.replaceChildren();
     }
     const c = d.camera || {}, im = d.image;
+    // exposing with the cooler off, or far from its target: said loud, not as one more grey line (owner's night of
+    // 28 Dec: −2 °C for −10, the cooler off, unseen)
+    const warm = c.connected && c.temp_c != null && c.target_c != null && (!c.cooler || Math.abs(c.temp_c - c.target_c) > 1.5);
     lines.replaceChildren(
-      el("li", "", `❄️ ${f(c.temp_c)} °C → ${f(c.target_c)} °C${c.cooler ? ` · ${t("sh.cooler", { p: f(c.power, 0) })}` : ` · ${t("am.cooler_off")}`} · gain ${c.gain ?? "—"} / offset ${c.offset ?? "—"}`),
+      el("li", warm ? "sh-warn" : "", `${warm ? "⚠️" : "❄️"} ${f(c.temp_c)} °C → ${f(c.target_c)} °C${c.cooler ? ` · ${t("sh.cooler", { p: f(c.power, 0) })}` : ` · ${t("am.cooler_off")}`} · gain ${c.gain ?? "—"} / offset ${c.offset ?? "—"}${warm ? ` — ${t(c.cooler ? "sh.cool_far" : "sh.cool_off")}` : ""}`),
       el("li", im ? "" : "muted", im ? `🖼️ ${t("sh.image", { n: im.n, type: im.type || "—", exp: hours(im.exposure_s), filter: im.filter || "—", hfr: f(im.hfr, 2), stars: im.stars ?? "—" })}`
         : `🖼️ ${t("sh.no_image")}`));
+    // the picture itself, fetched again only when N.I.N.A. took a new one; a click opens it larger
+    if (im?.n && im.n !== shown) {
+      shown = im.n;
+      pic.src = `/v1/aurora/astro/nina/image?n=${im.n}`;
+      link.href = `/v1/aurora/astro/nina/image?n=${im.n}&size=big`;
+      pic.alt = t("sh.preview");
+    }
+    link.hidden = !im?.n;
     clock();
     if (c.exposing) timer = setInterval(() => { if (box.isConnected) clock(); else clearInterval(timer); }, 1000);
   }

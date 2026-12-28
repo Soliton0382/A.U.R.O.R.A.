@@ -37,6 +37,13 @@ def tree(tmp_path, monkeypatch):
     return Cfg(EVD_SOURCES_DIR=str(tmp_path / "gone"), EVD_NAS_DIR=str(nas), EVD_DATA_DIR=str(tmp_path / "data")), nas
 
 
+def test_the_originals_moved_to_the_nas_are_one_root_the_nas(tree):
+    """C1174: EVD_SOURCES_DIR set to the NAS's folder — the same root is listed once, as the NAS."""
+    cfg, nas = tree
+    same = Cfg(EVD_SOURCES_DIR=str(nas), EVD_NAS_DIR=str(nas), EVD_DATA_DIR=cfg["EVD_DATA_DIR"])
+    assert [(r["id"], r["kind"], r["path"]) for r in S.roots(same)] == [(0, "nas", str(nas))]
+
+
 def test_roots_and_what_a_folder_holds(tree):
     cfg, nas = tree
     r = S.roots(cfg)

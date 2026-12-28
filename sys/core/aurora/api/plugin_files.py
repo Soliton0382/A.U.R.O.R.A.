@@ -38,6 +38,8 @@ async def plugin_icon_set(name: str, request: Request) -> dict:
             raw = base64.b64decode(body.get("data", ""), validate=True)
         if len(raw) > 5 * 1024 * 1024:
             raise ValueError("image larger than 5 MB")
+        from aurora import sec_filecheck                 # C1172: the antivirus before the decoder reads it
+        sec_filecheck.avscan(cfg, f"{name} icon", raw)
         img = Image.open(io.BytesIO(raw))
         img.load()
         img = img.convert("RGBA")

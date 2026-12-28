@@ -30,6 +30,9 @@ KEEP = 500
 _lock = threading.Lock()
 DETECTION = re.compile(r"infection discovered|\bdetected\b|threat '|\bquarantined\b|cannot quarantine|quarantine failed|"
                        r"\bFOUND\s*$|malware found|virus found|restored", re.I)
+# the quarantine's own upkeep (C1171, seen live: SafeStore rescans what it holds every few hours, «Number of quarantined
+# files to Rescan», «metadata rescan of quarantined file»): a file already caught, looked at again, is not a new finding
+UPKEEP = re.compile(r"\brescan", re.I)
 SOURCE_AURORA = "antivirus · Aurora"           # a file Aurora received, refused
 SOURCE_LOG = "antivirus · "                    # + the log: what the antivirus found by itself on the machine
 
@@ -81,7 +84,7 @@ def is_detection(line: str) -> bool:
     t = re.sub(r"'[^']*'", "''", line or "")
     t = re.sub(r'"[^"]*"', '""', t)
     t = re.sub(r"(?<![\w])/\S+", "/", t)
-    return bool(DETECTION.search(t))
+    return bool(DETECTION.search(t)) and not UPKEEP.search(t)
 
 
 def incident(cfg, source: str, title: str, what: str, label: str = "") -> dict | None:

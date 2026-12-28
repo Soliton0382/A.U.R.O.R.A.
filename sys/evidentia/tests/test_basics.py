@@ -55,6 +55,27 @@ def test_the_inventory_reads_pages_passages_and_identifiers_and_resumes(pdfs, tm
     assert hits and hits[0]["doc"] == "ABCD:ABCD00000001" and hits[0]["page"] == 2 and "«" in hits[0]["snippet"]
 
 
+def test_a_file_the_share_lists_but_cannot_open_is_said_and_the_rest_moves(pdfs, tmp_path, monkeypatch):
+    """C1174: the archive moved to the NAS — one name listed and then not found stopped the whole inventory with a
+    FileNotFoundError, before any path was updated; now it is a conflict said, the others move."""
+    import shutil
+    data = tmp_path / "data"
+    inventory.run(pdfs, data, workers=1, say=lambda *_: None)
+    nas = tmp_path / "nas"
+    shutil.copytree(pdfs, nas)
+    real = inventory._sha
+
+    def sha(path):
+        if path.endswith("ABCD00000002.pdf"):
+            raise FileNotFoundError(2, "No such file or directory")
+        return real(path)
+    monkeypatch.setattr(inventory, "_sha", sha)
+    said = []
+    out = inventory.run(nas, data, workers=1, say=said.append)
+    assert out["moved"] == 2 and out["conflicts"] == 1 and out["read"] == 0
+    assert any("listed but not readable here (FileNotFoundError)" in x for x in said)
+
+
 def test_a_pdf_pdftotext_cannot_read_fails_aloud_and_is_tried_again(pdfs, tmp_path):
     """Audit E4 (B19): a broken xref gave rc 0 and no text: 0 pages, «text», never tried again, «0 errors»."""
     bad = pdfs / "ABCD00000003.pdf"

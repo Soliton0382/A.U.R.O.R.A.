@@ -110,6 +110,27 @@ def test_the_lock_comes_from_roots_signed_copy_not_from_the_repository(tmp_path)
     assert 'v = venv(prefix, repo, run, signed=None if prefix == Path("/") else repo)' in src
 
 
+def test_the_sources_folder_chosen_again_on_a_reinstall(tmp_path):
+    """C1174: the originals moved to the NAS — `--sources DIR` writes it in the settings and the unit, «-» none;
+    a relative or missing folder stops the install before anything is written."""
+    import pytest
+    repo, root = _repo(tmp_path), tmp_path / "root"
+    root.mkdir()
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / ".env").write_text("EVD_DATA_DIR=sys/data\nEVD_MODELS_DIR=/m\nEVD_SOURCES_DIR=/gone/disk\n")
+    E.install(_write, repo, "owner", prefix=root, run=Runs(), old_root=old)
+    nas = tmp_path / "nas"
+    nas.mkdir()
+    out = E.install(_write, repo, "owner", prefix=root, run=Runs(), sources=str(nas))
+    assert out["folders"]["EVD_SOURCES_DIR"] == str(nas)
+    assert f"EVD_SOURCES_DIR={nas}" in (root / E.ENV).read_text() and str(nas) in (root / E.UNIT_PATH).read_text()
+    assert E.install(_write, repo, "owner", prefix=root, run=Runs(), sources="-")["folders"]["EVD_SOURCES_DIR"] in ("", ".")
+    for bad in ("relative/folder", str(tmp_path / "missing")):
+        with pytest.raises(SystemExit):
+            E.install(_write, repo, "owner", prefix=root, run=Runs(), sources=bad)
+
+
 def test_a_settings_file_missing_a_folder_stops_the_install(tmp_path):
     import pytest
     repo, root = _repo(tmp_path), tmp_path / "root"

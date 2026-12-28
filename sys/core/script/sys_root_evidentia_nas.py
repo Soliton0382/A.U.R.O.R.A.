@@ -36,8 +36,10 @@ def parse(url: str) -> tuple[str, str, str]:
 
 
 def fstab_line(host: str, share: str, sub: str, uid: int, gid: int) -> str:
-    # C1103 (audit 26 Dec): a share is data only — no set-uid, no devices, nothing run from it, no link followed
-    opts = (f"ro,nosuid,nodev,noexec,nosymfollow,credentials={CRED},uid={uid},gid={gid},file_mode=0440,dir_mode=0550,"
+    # C1103 (audit 26 Dec): a share is data only — no set-uid, no devices, nothing run from it. C1175: no «nosymfollow»
+    # here — the kernel's cifs refuses it («Unknown parameter», mount error 22) and the share was never mounted; a link
+    # is refused where the files are read instead (inventory.plan and sources.browse: follow_symlinks=False)
+    opts = (f"ro,nosuid,nodev,noexec,credentials={CRED},uid={uid},gid={gid},file_mode=0440,dir_mode=0550,"
             "iocharset=utf8,noserverino,"
             "_netdev,nofail,x-systemd.automount,x-systemd.mount-timeout=30,x-systemd.idle-timeout=0")
     return f"//{host}/{share}/{sub} {MOUNT} cifs {opts} 0 0 {MARK}"

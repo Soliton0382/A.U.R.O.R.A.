@@ -53,6 +53,8 @@ def test_the_same_elongation_everywhere_without_a_tail_is_tracking():
     f = analyse(star_field(e=0.25, angle=30))
     assert abs(f["one_direction_deg"] - 30) < 6 and "tracking" in [v["code"] for v in f["verdict"]]
     assert "coma" not in [v["code"] for v in f["verdict"]]
+    said = next(v["text"] for v in f["verdict"] if v["code"] == "tracking")
+    assert "astigmatism" in said and "90°" in said          # C1173: the optics named too, with the test that tells
 
 
 def test_a_tail_on_one_side_everywhere_is_coma_not_tracking():

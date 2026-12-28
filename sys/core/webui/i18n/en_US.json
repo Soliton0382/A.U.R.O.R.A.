@@ -4735,5 +4735,10 @@
  "col.pc_setup": "Linking the PC (once)",
  "col.src_here": "This device or a picture",
  "col.g_legend": "What the colours are",
- "col.pc_back": "Back to the camera's own value"
+ "col.pc_back": "Back to the camera's own value",
+ "sh.cool_off": "the cooler is off: switch it on in N.I.N.A. before the good exposures",
+ "sh.cool_far": "the camera is not at the darks' temperature yet",
+ "sh.preview": "N.I.N.A.'s last picture (click: larger)",
+ "col.live_ratio_native": "The tube's own focal ratio, without a coma corrector or flattener: the collimator works without it (for a 200/800, f/4, not f/3.8)",
+ "col.live_ratio_short": "native, without the corrector"
 }

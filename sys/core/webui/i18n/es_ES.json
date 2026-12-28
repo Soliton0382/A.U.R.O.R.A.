@@ -4735,5 +4735,10 @@
  "col.pc_setup": "Vinculación del PC (una sola vez)",
  "col.src_here": "Este dispositivo o una imagen",
  "col.g_legend": "Significado de los colores",
- "col.pc_back": "Volver al valor original de la cámara"
+ "col.pc_back": "Volver al valor original de la cámara",
+ "sh.cool_off": "el refrigerador está apagado: enciéndelo en N.I.N.A. antes de las buenas exposiciones",
+ "sh.cool_far": "la cámara aún no está a la temperatura de los oscuros",
+ "sh.preview": "última imagen de N.I.N.A. (clic: más grande)",
+ "col.live_ratio_native": "La relación focal propia del tubo, sin corrector de coma ni aplanador: el colimador funciona sin él (para un 200/800, f/4, no f/3.8)",
+ "col.live_ratio_short": "nativa, sin el corrector"
 }

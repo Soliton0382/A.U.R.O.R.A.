@@ -178,11 +178,18 @@ def plan(sources: Path, corpus, exts: tuple[str, ...] = PDF, verify: bool = True
             # copied into the archive, a file outside the folder given
             if not (e.is_file(follow_symlinks=False) and e.name.lower().endswith(exts)):
                 continue
-            key, size = docids.parse(e.path).key, e.stat().st_size
-            k = known.get(key)
+            key = docids.parse(e.path).key
+            try:                                        # a share may list a name it then cannot open (a character
+                size = e.stat().st_size                 # the NAS maps, a file removed meanwhile): said, never a stop
+                k = known.get(key)
+                differs = k is not None and k[3] in ("text", "indexed") and (
+                    k[1] != size or (verify and k[0] != e.path and _sha(e.path) != k[2]))
+            except OSError as err:
+                out["conflicts"].append((e.path, f"{key} listed but not readable here ({type(err).__name__})"))
+                continue
             if k is None or k[3] not in ("text", "indexed"):
                 out["read"].append(e.path)
-            elif k[1] != size or (verify and k[0] != e.path and _sha(e.path) != k[2]):
+            elif differs:
                 out["conflicts"].append((e.path, f"{key} is in the archive with other bytes ({k[0]})"))
             elif k[0] != e.path:
                 out["moved"].append((key, e.path))

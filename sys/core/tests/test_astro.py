@@ -87,6 +87,18 @@ def _xisf(path: Path, keywords: dict, frames: int) -> None:
     path.write_bytes(b"XISF0100" + struct.pack("<I", len(xml)) + b"\0\0\0\0" + xml + b"\0" * 1024)
 
 
+def test_script_6_tells_the_last_three_guide_logs_and_the_profile_stays_the_newest():
+    """Script 6: three guide logs, newest first; the profile's settings are not overwritten by the logs' header lines."""
+    text = INV.replace("guide logs: 3; the latest: PHD2_GuideLog_a.txt (120 KB)",
+                       "guide logs: 3; the latest: PHD2_GuideLog_a.txt (120 KB), PHD2_GuideLog_b.txt (90 KB), PHD2_GuideLog_c.txt (40 KB)\n"
+                       "  log PHD2_GuideLog_c.txt\n  Pixel scale = 4.84 arc-sec/px, Binning = 1, Focal length = 160 mm\n"
+                       "  sessions in it: 2; stars lost: 0\n  log PHD2_GuideLog_b.txt\n  sessions in it: 1; stars lost: 3")
+    g = A.parse(text)["phd2"]
+    assert g["latest_log"] == "PHD2_GuideLog_c.txt (40 KB)" and g["current"] == "Garden guide"
+    assert [x for x in g["log_lines"] if x.startswith("log ")] == ["log PHD2_GuideLog_c.txt", "log PHD2_GuideLog_b.txt"]
+    assert A.parse(INV)["rig"]["guiding"] == A.parse(text)["rig"]["guiding"]
+
+
 def test_the_darks_library_says_what_matches_the_camera_and_never_reads_the_site(cfg, tmp_path):
     lib_dir = tmp_path / "Darks"
     (lib_dir / "old").mkdir(parents=True)

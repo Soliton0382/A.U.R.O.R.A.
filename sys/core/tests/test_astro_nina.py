@@ -94,3 +94,36 @@ def test_the_shooting_progress_in_hours():
 def test_the_exposure_counts_down():
     assert N._ends_in("2026-10-20T11:31:42.9050137+02:00", now=0) > 0
     assert N._ends_in("2020-01-01T00:00:00+00:00") is None and N._ends_in("never") is None
+
+
+def test_the_last_picture_fetched_once_a_picture_and_only_a_jpeg():
+    # 🖼️ the page's preview (owner, 28 Dec): asked again only for a new picture; «No image» (JSON) is none, not an error
+    hits, state = [], {"jpeg": True}
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            if state["jpeg"]:
+                body, kind = b"\xff\xd8\xff\xe0" + b"x" * 100, "image/jpeg; charset=utf-8"
+            else:
+                body, kind = json.dumps({"Response": "", "Error": "No image", "Success": False}).encode(), "application/json"
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    N._shown.clear()
+    a = N.preview("127.0.0.1", 7, port=port)
+    assert a.startswith(b"\xff\xd8") and N.preview("127.0.0.1", 7, port=port) is a and len(hits) == 1
+    assert "scale=0.2" in hits[0] and "prepared-image" in hits[0]
+    N.preview("127.0.0.1", 7, "big", port=port)
+    assert "scale=0.5" in hits[-1]
+    state["jpeg"] = False
+    assert N.preview("127.0.0.1", 8, port=port) is None                     # a new number, no picture on the PC
+    srv.shutdown()

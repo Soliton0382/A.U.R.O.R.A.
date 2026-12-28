@@ -292,7 +292,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `hlt_diet_read` | `hlt_diet` | 0 |
 | `hlt_doctor` | `api.care` | 1 |
 | `hlt_labs` | `api.care` | 1 |
-| `hlt_store` | `api.care`, `api.diet`, `hlt_diet`, `hlt_labs` | 3 |
+| `hlt_store` | `api.care`, `api.diet`, `hlt_diet`, `hlt_labs` | 4 |
 | `hom_auto` | `agt_loop`, `agt_loop_call`, `api.home`, `api.routines` | 5 |
 | `hom_devices` | `api.home`, `api.routines`, `hom_auto` | 1 |
 | `hom_safety` | `agt_loop_call`, `hom_auto` | 4 |
@@ -419,7 +419,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `prj_act` | `api.core_guard`, `api.projects`, `api.projects_conduct`, `prj_referee`, `prj_talk` | 10 |
 | `prj_browse` | `api.projects`, `api.projects_plan`, `kno_mood_work`, `prj_conduct`, `prj_live`, `prj_plan`, `prj_referee` | 8 |
 | `prj_conduct` | `api.projects`, `api.projects_conduct`, `prj_act`, `prj_live`, `prj_referee`, `prj_talk` | 10 |
-| `prj_cover` | `api.projects_view` | 2 |
+| `prj_cover` | `api.projects_view` | 3 |
 | `prj_cover_cad` | `prj_cover`, `prj_print` | 1 |
 | `prj_discover` | `agt_loop`, `agt_loop_call`, `api.projects_conduct`, `prj_act`, `prj_conduct` | 7 |
 | `prj_discover_data` | `prj_discover`, `prj_provenance` | 0 |
@@ -441,7 +441,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `prj_print` | `api.projects_print`, `prj_cover`, `prj_view`, `prt_job` | 2 |
 | `prj_print_flat` | `prj_print` | 0 |
 | `prj_proof` | `agt_loop`, `agt_loop_call`, `api.projects_conduct`, `kno_prove`, `prj_act`, `prj_conduct`, `prj_prereg` | 3 |
-| `prj_provenance` | `api.projects`, `prj_act`, `prj_discover`, `prj_longrun`, `prj_policy`, `prj_provenance_seen`, `prj_run` | 8 |
+| `prj_provenance` | `api.projects`, `prj_act`, `prj_discover`, `prj_longrun`, `prj_policy`, `prj_provenance_seen`, `prj_run` | 9 |
 | `prj_provenance_seen` | `api.projects`, `prj_provenance` | 2 |
 | `prj_referee` | `api.projects_conduct` | 6 |
 | `prj_reports` | `agt_loop`, `api.projects` | 2 |
@@ -504,7 +504,7 @@ Tests are counted apart: a module imported only by tests is not used by Aurora.
 | `sec_detonate` | `agt_asked`, `agt_logguard`, `agt_loop_call`, `agt_screenguard`, `api.knowledge`, `kno_ingest`, `kno_read`, `script/bench_honeypot.py`, `sec_linkcheck`, `sys/plugins/linkcheck/server.py` | 11 |
 | `sec_egress` | `api.incidents`, `api.security`, `script/svc_sentinel.py`, `script/sys_install_services.py`, `sec_egress_watch` | 4 |
 | `sec_egress_watch` | `api.incidents`, `api.security`, `script/svc_sentinel.py` | 2 |
-| `sec_filecheck` | `api.knowledge`, `kno_attach` | 3 |
+| `sec_filecheck` | `api.knowledge`, `api.plugin_files`, `hlt_store`, `kno_attach`, `prj_cover`, `prj_provenance` | 3 |
 | `sec_firewalls` | `api.firewalls`, `api.power`, `api.security`, `api.security_ciso`, `sec_defence`, `sec_fwwrite`, `sec_netmap`, `sys_capabilities`, `sys_ups` | 4 |
 | `sec_fwapi` | `api.core`, `api.incidents`, `api.security`, `api.security_ciso`, `fw_drivers.opnsense`, `fw_drivers.opnsense_read`, `fw_drivers.pfsense`, `fw_drivers.pfsense_read`, `fw_drivers.sophos`, `prt_policy`, `sec_audit`, `sec_defence`, `sec_firewalls`, `sec_fwconf`, `sec_fwops`, `sec_fwplan`, `sec_fwplan_ops`, `sec_fwport`, `sec_fwpower`, `sec_fwwrite`, `sec_hostfw`, `sec_netmap`, `sec_report`, `sys/plugins/security/server.py` | 11 |
 | `sec_fwconf` | `sec_fwmodel`, `sec_fwplan`, `sec_fwport`, `sec_fwwrite`, `sys/plugins/security/server.py` | 1 |
@@ -912,6 +912,7 @@ Callers are found by the route's path in the WebUI, the scripts and the plugins;
 | POST `/v1/aurora/astro/sky/sequence/send` | `api/astro.py` | `webui/js/modules/astro_sky.js` |
 | GET `/v1/aurora/astro/live` | `api/astro.py` | `webui/js/modules/astro_live.js` |
 | GET `/v1/aurora/astro/nina` | `api/astro.py` | `webui/js/modules/astro_mount.js` |
+| GET `/v1/aurora/astro/nina/image` | `api/astro.py` | `webui/js/modules/astro_shoot.js` |
 | GET `/v1/aurora/astro/nina/mount` | `api/astro.py` | `webui/js/modules/astro_mount.js` |
 | GET `/v1/aurora/astro/autoguide` | `api/astro.py` | `webui/js/modules/astro_tuner.js` |
 | PUT `/v1/aurora/astro/autoguide` | `api/astro.py` | `webui/js/modules/astro_tuner.js` |
@@ -1464,4 +1465,4 @@ Callers are found by the route's path in the WebUI, the scripts and the plugins;
 | GET `/v1/aurora/tts` | `api/voice.py` | `aurora/sys_assist.py`, `webui/js/voice.js` |
 | POST `/v1/aurora/tts` | `api/voice.py` | `aurora/sys_assist.py`, `webui/js/voice.js` |
 
-Modules nobody in the code imports: 3; routes nobody in the repository names: 26 of 615.
+Modules nobody in the code imports: 3; routes nobody in the repository names: 26 of 616.
