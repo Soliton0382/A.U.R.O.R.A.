@@ -806,6 +806,7 @@
  "sec.col.check": "Verificação",
  "sec.col.when": "Quando dispara e o que fazer",
  "sec.repeats": "repetido {n} vezes",
+ "sec.repeats_one": "repetido uma vez",
  "sec.host_install": "O firewall do Aurora nesta máquina não está instalado: instale-o uma vez, a partir de um terminal na pasta do Aurora:",
  "sec.host_on": "Firewall do Aurora ativo: {n} endereços bloqueados nesta máquina agora.",
  "sec.intel_on": "Listas de atacantes: {lists} (atualizadas {when}).",

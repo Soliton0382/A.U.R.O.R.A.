@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.104 — 2026-12-29
+
+1 publications since v0.3.103.
+
+- 2026-12-29 Evidentia: ricerca per significato automatica con stato nella WebUI, memoria sotto controllo durante le letture; antivirus: niente più falsi allarmi della quarantena nei rilevamenti; README allineati
+
 ## v0.3.103 — 2026-12-29
 
 1 publications since v0.3.102.

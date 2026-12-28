@@ -806,6 +806,7 @@
  "sec.col.check": "Controllo",
  "sec.col.when": "Quando scatta e cosa fare",
  "sec.repeats": "ripetuto {n} volte",
+ "sec.repeats_one": "ripetuto una volta",
  "sec.host_install": "Il firewall di Aurora su questo computer non è installato: si installa una volta, dal terminale nella cartella di Aurora:",
  "sec.host_on": "Firewall di Aurora attivo: {n} indirizzi tenuti fuori da questo computer adesso.",
  "sec.intel_on": "Liste di attaccanti: {lists} (aggiornate {when}).",

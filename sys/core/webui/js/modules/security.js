@@ -98,7 +98,7 @@ export function page(tab, meta) { const { title } = meta; return {
     const head = el("summary");
     head.append(el("span", `pill ${SEV[i.severity] || "warn"}`, t(`sec.sev.${i.severity}`)),
       el("span", "", ` ${i.kind.startsWith("rule:") ? (i.detail?.title || i.kind) : kindLabel(i)} · ${this.who(i.source)}${i.internal ? " (" + t("sec.internal") + ")" : ""} · `
-        + `${i.count} ${t("sec.events")}${i.repeats ? ` · ${t("sec.repeats", { n: i.repeats })}` : ""}${i.known ? " · 🏠" : ""} · ${clock(i.received)}`));
+        + `${i.count} ${t("sec.events")}${i.repeats ? ` · ${t(i.repeats === 1 ? "sec.repeats_one" : "sec.repeats", { n: i.repeats })}` : ""}${i.known ? " · 🏠" : ""} · ${clock(i.received)}`));
     c.append(head);
     if (i.intel) for (const [k, v] of Object.entries(i.intel)) c.append(el("div", "muted", `${k}: ${v}`));
     // 🦠 the antivirus' own words (N200): no investigation to wait for — what it found, and where to look

@@ -49,6 +49,13 @@ def find_passages(words: str, limit: int = 20) -> str:
 
 
 @server.tool()
+def find_by_meaning(question: str, limit: int = 20) -> str:
+    """Passages near in meaning to the question, even without its words (other words, other languages), best first,
+    each with its cosine score and source; {loading: true} the first time, for a few seconds — ask again."""
+    return _get("/meaning", q=question, n=max(1, min(int(limit), 50)))
+
+
+@server.tool()
 def read_page(doc: str, page: int) -> str:
     """One page's whole text, e.g. doc="ABC:ABC0001234", page=2, with its source."""
     return _get(f"/doc/{quote(doc, safe='')}/page/{int(page)}")

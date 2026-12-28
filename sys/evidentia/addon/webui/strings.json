@@ -192,7 +192,19 @@
   "evd.money_pages": "{n} pagine",
   "evd.money_accounts": "{n} conti",
   "evd.money_none": "Niente da mostrare.",
-  "evd.money_rules": "Regole: i nomi protetti non compaiono mai; una persona non pubblica nell'archivio è «persona privata #…»; i conti si vedono solo dalle ultime 4 cifre. Un legame dice che due cose compaiono sulle stesse pagine, non cosa le lega: leggi le pagine."
+  "evd.money_rules": "Regole: i nomi protetti non compaiono mai; una persona non pubblica nell'archivio è «persona privata #…»; i conti si vedono solo dalle ultime 4 cifre. Un legame dice che due cose compaiono sulle stesse pagine, non cosa le lega: leggi le pagine.",
+  "evd.vec_of": "passaggi con il loro vettore (ricerca per significato)",
+  "evd.vec_pending": "Da fare",
+  "evd.vec_none_pending": "nessuno",
+  "evd.vec_index": "Indice",
+  "evd.vec_in_memory": "in memoria, {n} vettori",
+  "evd.vec_loading": "si sta caricando…",
+  "evd.vec_at_first": "si carica alla prima ricerca",
+  "evd.vec_running": "🧭 Calcolo in corso: {d} di {t}, {r} al secondo, circa {m} min",
+  "evd.vec_run": "Calcola ora",
+  "evd.vec_stop": "Ferma",
+  "evd.meaning_hits": "Per significato ({n}), anche con parole diverse:",
+  "evd.meaning_loading": "Ricerca per significato: l'indice si sta caricando, riprova tra qualche secondo."
  },
  "en_US": {
   "evd.title": "🕵️ Evidentia",
@@ -387,6 +399,18 @@
   "evd.money_pages": "{n} pages",
   "evd.money_accounts": "{n} accounts",
   "evd.money_none": "Nothing to show.",
-  "evd.money_rules": "Rules: protected names never appear; a person not public in the archive is «private person #…»; accounts are shown by their last 4 digits. A tie says two things appear on the same pages, not what ties them: read the pages."
+  "evd.money_rules": "Rules: protected names never appear; a person not public in the archive is «private person #…»; accounts are shown by their last 4 digits. A tie says two things appear on the same pages, not what ties them: read the pages.",
+  "evd.vec_of": "passages with their vector (search by meaning)",
+  "evd.vec_pending": "To do",
+  "evd.vec_none_pending": "none",
+  "evd.vec_index": "Index",
+  "evd.vec_in_memory": "in memory, {n} vectors",
+  "evd.vec_loading": "loading…",
+  "evd.vec_at_first": "loaded at the first search",
+  "evd.vec_running": "🧭 Making: {d} of {t}, {r} a second, about {m} min",
+  "evd.vec_run": "Make now",
+  "evd.vec_stop": "Stop",
+  "evd.meaning_hits": "By meaning ({n}), other words too:",
+  "evd.meaning_loading": "Search by meaning: the index is loading, ask again in a few seconds."
  }
 }

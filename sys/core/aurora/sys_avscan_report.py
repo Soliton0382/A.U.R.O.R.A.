@@ -87,6 +87,15 @@ def is_detection(line: str) -> bool:
     return bool(DETECTION.search(t)) and not UPKEEP.search(t)
 
 
+def upkeep_only(inc: dict) -> bool:
+    """An incident opened, before C1171, by the quarantine's own rescans only: every line of it is upkeep, none a
+    finding (C1180: the closed ones still headed the page's detections). Aurora's own refusals always stay."""
+    if inc.get("source") == SOURCE_AURORA:
+        return False
+    lines = [(inc.get("detail") or {}).get("what") or ""] + [str(s) for s in inc.get("samples") or []]
+    return all(UPKEEP.search(ln) for ln in lines if ln) and any(lines)
+
+
 def incident(cfg, source: str, title: str, what: str, label: str = "") -> dict | None:
     from .sec_incidents import Incidents
     try:
@@ -130,7 +139,7 @@ def report(cfg, sock: str | None = None) -> dict:
         if m and not m[2].endswith("_controller"):  # the scheduler's own log (seen live), not a scan
             own.append({"at": int(m[1]), "name": m[2], "last": m[3]})
     mine = scans(cfg)
-    found = [i for i in Incidents(_base(cfg)).list(None, True) if i.get("kind") == "antivirus"]
+    found = [i for i in Incidents(_base(cfg)).list(None, True) if i.get("kind") == "antivirus" and not upkeep_only(i)]
     news = sys_avscan.news(cfg)
     from . import sys_avscan_icon
     engine = sys_avscan.engine(sock)

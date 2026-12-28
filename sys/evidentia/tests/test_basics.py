@@ -89,6 +89,42 @@ def test_a_pdf_pdftotext_cannot_read_fails_aloud_and_is_tried_again(pdfs, tmp_pa
     assert inventory.run(pdfs, data, workers=1, say=lambda *_: None)["read"] == 1      # tried again, the rest not
 
 
+def test_c1176_a_cut_download_is_rebuilt_by_mupdf_and_a_hopeless_one_says_why(tmp_path):
+    """C1176: 9 PDFs of an archive cut short (no «%%EOF», the cross-reference table gone): poppler read no page; MuPDF
+    rebuilds the table, the pages come back as scans for the OCR; a file with nothing left stays failed, said."""
+    import shutil
+    from PIL import Image
+    if not shutil.which("mutool"):
+        pytest.skip("no MuPDF on this machine")
+    whole = tmp_path / "whole.pdf"
+    Image.new("L", (400, 300), 255).save(whole, "PDF", save_all=True,
+                                         append_images=[Image.new("L", (400, 300), 200)])
+    raw = whole.read_bytes()
+    cut = tmp_path / "ABCD00000077.pdf"
+    cut.write_bytes(raw[:raw.rindex(b"9 0 obj")])               # ended before its last object, table and trailer
+    r = inventory.read_doc(str(cut))
+    assert "error" not in r and len(r["pages"]) == 2 and r["source"] == inventory.REBUILT and r["kind"] == "scan"
+    empty = tmp_path / "ABCD00000078.pdf"
+    empty.write_bytes(b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n")
+    assert "MuPDF could not rebuild it" in inventory.read_doc(str(empty))["error"]
+
+
+
+def test_c1177_a_document_read_again_elsewhere_keeps_the_path_it_was_read_from(pdfs, tmp_path):
+    """C1177: a document read again (a failed one, from the folder it moved to) kept its old path in the archive, and
+    the OCR then looked for its pages on a disk no longer there."""
+    import shutil
+    data = tmp_path / "data"
+    bad = pdfs / "ABCD00000003.pdf"
+    bad.write_bytes(b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n")
+    inventory.run(pdfs, data, workers=1, say=lambda *_: None)
+    nas = tmp_path / "nas"
+    shutil.copytree(pdfs, nas)
+    inventory.run(nas, data, workers=1, say=lambda *_: None)
+    corpus = store.connect(data, "corpus.db", readonly=True)
+    assert corpus.execute("SELECT path FROM documents WHERE doc = 'ABCD:ABCD00000003'").fetchone()[0] == str(nas / "ABCD00000003.pdf")
+
+
 def test_a_search_cannot_smuggle_fts_syntax():
     # operators become plain quoted words, a phrase stays a phrase, «*» and one-letter words go
     assert search.fts_query('wuhan OR "bill of lading" NEAR(x) *') == '"bill of lading" "wuhan" "OR" "NEAR"'

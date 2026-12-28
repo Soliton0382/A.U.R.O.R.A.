@@ -98,6 +98,7 @@ def cmd_words(_args) -> int:
     stand.setdefault(host, "aurora-host")
     stand.setdefault(f"/home/{Path.home().name}", "/home/aurora")
     stand.setdefault(f"usr/{Path.home().name}/", "usr/alex/")
+    stand.update({f"{m}/{Path.home().name}/": f"{m}/aurora/" for m in ("/media", "/run/media", "/mnt")})  # C1181
     words = [[k, v] for k, v in stand.items() if len(k) >= 3 and k.lower() not in ("demo", "aurora")]
     _private_write(MASK_FILE, {"words": words, "keep": []})
     print(f"{len(words)} words to mask written to {MASK_FILE} (mode 600)")

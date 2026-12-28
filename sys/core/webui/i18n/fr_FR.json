@@ -806,6 +806,7 @@
  "sec.col.check": "Contrôle",
  "sec.col.when": "Quand il se déclenche et quoi faire",
  "sec.repeats": "répété {n} fois",
+ "sec.repeats_one": "répété une fois",
  "sec.host_install": "Le pare-feu d’Aurora sur cette machine n’est pas installé : installez-le une fois, depuis un terminal dans le dossier d’Aurora :",
  "sec.host_on": "Pare-feu d’Aurora activé : {n} adresses bloquées sur cette machine pour le moment.",
  "sec.intel_on": "Listes d’attaquants : {lists} (mise à jour {when}).",

@@ -3,7 +3,7 @@
 """C751: OCR of the scanned pages inside PDFs that have no text (evidentia/ocr_scans). Goes on from where it stopped.
 
     EVD_ENV_FILE=/etc/aurora/evidentia.env python sys/evidentia/script/evd_ocr_scans.py [--workers 12] [--limit N]
-Then the vectors of the new passages: evd_embed.py (as after an inventory)."""
+The vectors of the new passages are made after it by evd_vectors.py (C1178: this line once said evd_embed ran here; it never did)."""
 from __future__ import annotations
 
 import argparse

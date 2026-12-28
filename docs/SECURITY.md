@@ -177,6 +177,13 @@ shows it. Its backup is its own (evd_backup, run by root from the signed copy): 
 Aurora never holds, beside Aurora's backups. Residual, declared: where the destination is the NAS mounted for Aurora,
 Aurora's user could delete those encrypted files, never read them.
 
+🧭 The search by meaning (N201, 29 Dec): the model is the pinned one, its files checked before it is loaded (B30), on
+the processor inside the same service (no network: AF_UNIX only); the vectors stay in the archive's folder, never in
+Aurora. Through Aurora's page only the fixed paths `meaning`, `vectors`, `vectors/run`, `vectors/stop`; making and
+stopping are the admin's, as a folder read in. A question travels as /search's does (in the query string); in a case
+search it goes to the diary as before (masked). Residual, declared: a vector of a passage removed stays in its file until a block is
+made again (skipped when found, never shown).
+
 ## Code of conduct (sys/core/ethics/CODE.md)
 
 Level A, always and for everyone: no attacks or probing of systems that are not the owner's, no

@@ -111,7 +111,7 @@ export default {
       const head = el("div", "av-det-head");
       head.append(el("span", `pill ${i.status === "open" ? "bad" : "ok"}`, t(i.status === "open" ? "av.active" : "av.resolved")),
         el("strong", "", ` ${i.detail?.title || i.source}`), el("span", "muted", ` · ${i.source} · ${new Date(i.received_ts * 1000).toLocaleString()}`
-          + (i.repeats ? ` · ${t("sec.repeats", { n: i.repeats })}` : "")));
+          + (i.repeats ? ` · ${t(i.repeats === 1 ? "sec.repeats_one" : "sec.repeats", { n: i.repeats })}` : "")));
       c.append(head);
       if (i.detail?.what) c.append(el("p", "av-what", `🦠 ${i.detail.what}`));
       if (i.samples?.length > 1) {

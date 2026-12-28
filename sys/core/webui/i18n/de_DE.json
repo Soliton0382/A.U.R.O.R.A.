@@ -806,6 +806,7 @@
  "sec.col.check": "Prüfung",
  "sec.col.when": "Auslöser und Maßnahmen",
  "sec.repeats": "wiederholt {n}-mal",
+ "sec.repeats_one": "einmal wiederholt",
  "sec.host_install": "Auroras Firewall auf dieser Maschine ist nicht installiert: einmalig aus einem Terminal im Aurora-Ordner installieren:",
  "sec.host_on": "Auroras Firewall aktiv: {n} blockierte Adressen auf dieser Maschine.",
  "sec.intel_on": "Angreifer-Listen: {lists} (aktualisiert {when}).",

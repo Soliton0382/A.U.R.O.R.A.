@@ -7,6 +7,7 @@ import { call } from "/static/js/api.js";
 import { el, useCss } from "/static/js/dom.js";
 import { t } from "/static/js/i18n.js";
 import { sourcesCard } from "./evidentia_sources.js";
+import { vectorsCard } from "./evidentia_vectors.js";
 
 const API = "/v1/aurora/evidentia";
 const n = (x) => Number(x || 0).toLocaleString();
@@ -55,11 +56,7 @@ export const archivesPage = page("evd_archives", "🗄️", "nav.evd_archives", 
         [t("evd.failed"), n(c.failed)]]));
     grid.append(k);
   }
-  const v = r.vectors;
-  const vk = card(`🧭 ${t("evd.vectors")}`, v.blocks >= v.expected && v.expected ? "ok" : "bad");
-  vk.append(el("div", "evd-num", `${v.blocks} / ${v.expected}`), el("div", "muted", t("evd.blocks")),
-    rows([[t("evd.passages"), n(r.passages)], [t("evd.model"), v.models.join(", ") || "—"], [t("evd.size"), gb(v.bytes)]]));
-  grid.append(vk);
+  grid.append(vectorsCard(r.vectors));                 // 🧭 the passages with a vector, made from here (evidentia_vectors.js)
   grid.append(sourcesCard());                          // 📥 a folder read in from here (R22, evidentia_sources.js)
   return [grid, el("p", "muted", t("evd.counted", { at: day(r.at) }))];
 });

@@ -167,7 +167,9 @@ Environment=EVD_ROOT={LIB} EVD_ENV_FILE=/{ENV} EVD_SOCKET={SOCKET} EVD_SOCKET_GR
 ReadWritePaths={RUN_DIR} -{ARCHIVE}
 Restart=on-failure
 RestartSec=5
-MemoryMax=6G
+# the search by meaning: 4 M vectors at 256 numbers (4.2 GB, measured 29 Dec) and its model (0.8 GB), beside a folder
+# read in (3 workers, each capped at 1 GB for pdftotext or 2 GB for tesseract, and the vectors' own model)
+MemoryMax=10G
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=tmpfs

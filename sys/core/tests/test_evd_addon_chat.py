@@ -74,3 +74,10 @@ def test_the_page_reaches_the_reopen_of_a_lead_and_never_its_report():
     ALLOWED = importlib.import_module("aurora_addon_evidentia.api_evidentia").ALLOWED
     assert ALLOWED.fullmatch("leads/12/reopen") and ALLOWED.fullmatch("leads/12") and ALLOWED.fullmatch("leads")
     assert not ALLOWED.fullmatch("leads/12/report") and not ALLOWED.fullmatch("leads/claim")
+
+
+def test_the_page_reaches_the_search_by_meaning_and_its_vectors():
+    """🧭 29 Dec: the search by meaning and the vectors' state, made and stopped; nothing else under «vectors»."""
+    ALLOWED = importlib.import_module("aurora_addon_evidentia.api_evidentia").ALLOWED
+    assert all(ALLOWED.fullmatch(p) for p in ("meaning", "vectors", "vectors/run", "vectors/stop"))
+    assert not ALLOWED.fullmatch("vectors/block-0000.npz") and not ALLOWED.fullmatch("meaning/x")

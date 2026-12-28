@@ -12,6 +12,7 @@ import os
 import resource
 import select
 import subprocess
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -126,8 +127,11 @@ def read_doc(path: str) -> dict:
         if pages and not pages[-1].strip():
             pages = pages[:-1]
         if not image and not pages:                      # rc 0 and nothing: a broken xref (audit E4, B19)
-            raise ValueError(f"pdftotext read no page (rc {run.returncode}; pdfinfo: {_pdfinfo_pages(p)}; "
-                             f"{run.stderr.decode('utf-8', 'replace').strip()[:120]})")
+            pages = _rebuilt(p)                           # C1176: MuPDF rebuilds what poppler cannot (a cut download)
+            if not pages:
+                raise ValueError(f"pdftotext read no page (rc {run.returncode}; pdfinfo: {_pdfinfo_pages(p)}; "
+                                 f"{run.stderr.decode('utf-8', 'replace').strip()[:120]}); MuPDF could not rebuild it")
+            out["source"] = REBUILT
         pages = [" ".join(t.split()) for t in pages]
         out["pages"] = pages
         scans = sum(1 for t in pages if len(t) < SCAN_BELOW)
@@ -137,6 +141,27 @@ def read_doc(path: str) -> dict:
     except Exception as e:  # noqa: BLE001 — said in the archive, the next run tries again
         out["error"] = f"{type(e).__name__}: {e}"[:300]
     return out
+
+
+REBUILT = "mutool"                     # the pages' source of a PDF read through MuPDF's repair (C1176)
+
+
+def _rebuilt(p: Path) -> list[str]:
+    """A damaged PDF (its cross-reference table broken, its end cut off) read by MuPDF, which rebuilds the table as it
+    opens it: the text of each page, or [] when even MuPDF finds no page it can draw. Its first page must render —
+    a «page» MuPDF invents for a file with nothing left in it is not a page. Nothing kept but in a temp folder."""
+    with tempfile.TemporaryDirectory(prefix="evd-fix-") as tmp:
+        try:
+            r = run_capped(["mutool", "draw", "-q", "-F", "txt", "-o", f"{tmp}/%d.txt", str(p)], timeout=300, mem=PDF_MEM)
+            png = Path(tmp) / "first.png"
+            first = run_capped(["mutool", "draw", "-q", "-r", "36", "-c", "gray", "-o", str(png), str(p), "1"],
+                               timeout=120, mem=PDF_MEM)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return []                                   # no MuPDF on this machine, or over its caps: not rebuilt
+        if first.returncode or not png.is_file() or png.stat().st_size == 0:
+            return []
+        files = sorted(Path(tmp).glob("*.txt"), key=lambda f: int(f.stem) if f.stem.isdigit() else 0)
+        return [f.read_text(encoding="utf-8", errors="replace") for f in files] if r.returncode == 0 or files else []
 
 
 def _pdfinfo_pages(p: Path) -> str:
@@ -207,14 +232,15 @@ def write(r: dict, corpus, findings) -> None:
     d = docids.parse(r["path"])
     if "error" in r:
         corpus.execute("INSERT INTO documents(doc, collection, number, path, bytes, mtime, status, error) "
-                       "VALUES (?,?,?,?,?,?, 'failed', ?) ON CONFLICT(doc) DO UPDATE SET status='failed', error=excluded.error",
+                       "VALUES (?,?,?,?,?,?, 'failed', ?) ON CONFLICT(doc) DO UPDATE SET status='failed', error=excluded.error, "
+                       "path=excluded.path",                    # C1177: where it was read, not where it once lay
                        (d.key, d.collection, d.number, r["path"], r["bytes"], r["mtime"], r["error"]))
         return
     corpus.execute("DELETE FROM pages WHERE doc = ?", (d.key,))
     corpus.execute("DELETE FROM passages WHERE doc = ?", (d.key,))
     findings.execute("DELETE FROM identifiers WHERE doc = ?", (d.key,))
     corpus.execute("INSERT INTO documents(doc, collection, number, path, sha256, bytes, mtime, pages, kind, official_url, "
-                   "status) VALUES (?,?,?,?,?,?,?,?,?,?, 'text') ON CONFLICT(doc) DO UPDATE SET sha256=excluded.sha256, "
+                   "status) VALUES (?,?,?,?,?,?,?,?,?,?, 'text') ON CONFLICT(doc) DO UPDATE SET path=excluded.path, sha256=excluded.sha256, "
                    "bytes=excluded.bytes, mtime=excluded.mtime, pages=excluded.pages, kind=excluded.kind, "
                    "official_url=excluded.official_url, status='text', error=NULL",
                    (d.key, d.collection, d.number, r["path"], r["sha256"], r["bytes"], r["mtime"], len(r["pages"]),

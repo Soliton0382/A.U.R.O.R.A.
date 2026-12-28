@@ -142,7 +142,14 @@ async def source_ingest(request: Request):
     if body.get("stop"):
         return A.JSONResponse(_src.stop())
     try:
+        _vectors_let_go()                                # 🧭 the index out of memory before the OCR's workers
         return A.JSONResponse(_src.start(A.CFG, A._int(body.get("root"), -1, "root"), str(body.get("path", ""))[:1000],
                                        bool(body.get("images")), str(body.get("by", ""))))
     except (ValueError, RuntimeError, OSError) as e:
         return A._err(409 if isinstance(e, RuntimeError) else 422, str(e)[:300])
+
+
+def _vectors_let_go() -> None:
+    from . import api_vectors                           # imported here: api_vectors imports api, which imports this
+    api_vectors._index.clear()
+    api_vectors._used.clear()

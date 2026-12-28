@@ -306,7 +306,7 @@ export default {
   answer(r, q = "") {
     const res = Array.isArray(r) ? { hits: r, total: r.length } : r;
     const m = el("div", "msg aurora");
-    if (!res.hits.length) { m.append(el("p", "", t("evd.no_hits")), this.next(q)); return m; }
+    if (!res.hits.length) { m.append(el("p", "", t("evd.no_hits")), this.meaning(res, q), this.next(q)); return m; }
     const many = res.total >= (res.cap || Infinity) ? t("evd.more_than", { n: Number(res.cap).toLocaleString() })
       : Number(res.total || res.hits.length).toLocaleString();
     m.append(el("p", "", t("evd.hits_all", { t: many, n: res.hits.length })));
@@ -336,8 +336,24 @@ export default {
       });
       m.append(more);
     }
-    m.append(this.next(q));
+    m.append(this.meaning(res, q), this.next(q));
     return m;
+  },
+
+  // 🧭 the passages near in meaning (owner, 29 Dec): beside the words' hits, never instead; their own words may differ
+  meaning(res, q) {
+    const mm = res.meaning, box = el("div", "evd-meaning");
+    if (!mm) return box;
+    if (mm.loading) { box.append(el("div", "muted", `🧭 ${t("evd.meaning_loading")}`)); return box; }
+    if (!mm.hits?.length) return box;
+    box.append(el("p", "", `🧭 ${t("evd.meaning_hits", { n: mm.hits.length })}`));
+    for (const h of mm.hits) {
+      const row = el("div", "ev");
+      row.append(citeButton(h, q), el("div", "", h.snippet), el("span", "muted", `≈ ${h.score}`));
+      if (h.copies?.length) row.append(el("div", "muted", t("evd.copies", { n: h.copies.length, c: h.copies.slice(0, 3).join(", ") })));
+      box.append(row);
+    }
+    return box;
   },
 
   // what to do next with a question (owner, 10 Nov: «la chat può essere più interattiva»): a lead for an agent; a

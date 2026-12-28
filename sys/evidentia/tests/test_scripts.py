@@ -235,3 +235,22 @@ def test_the_old_units_are_removed_once_dry_run_only_prints(tmp_path, monkeypatc
     calls.clear()
     assert root.remove_old_units(units) == [] and calls == []                        # idempotent: a second run is silent
     assert capsys.readouterr().out == ""
+
+
+def test_c1176_a_folder_read_in_runs_the_inventory_the_ocr_then_the_money(monkeypatch):
+    """C1176: a new folder's scanned pages (or a damaged PDF MuPDF rebuilt) read by OCR in the same read-in."""
+    import importlib.util
+    import subprocess
+    import sys
+    spec = importlib.util.spec_from_file_location("evd_read_in", Path(__file__).resolve().parents[1] / "script" / "evd_read_in.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ran = []
+
+    class Done:
+        returncode = 0
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **k: ran.append(Path(cmd[3]).name + " " + " ".join(cmd[4:])) or Done())
+    monkeypatch.setattr(sys, "argv", ["evd_read_in.py", "--source", "/nas/x", "--workers", "6"])
+    assert mod.main() == 0
+    assert ran == ["evd_inventory.py --source /nas/x --workers 6", "evd_ocr_scans.py --workers 6", "evd_money.py ",
+                   "evd_vectors.py "]

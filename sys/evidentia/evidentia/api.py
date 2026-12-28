@@ -232,6 +232,7 @@ async def case_search(request: Request):
     try:
         cases.get(con, cid)
         out = await run_in_threadpool(search.ask, _ro("corpus.db"), q, 20, offset)   # never on the event loop (B21)
+        out["meaning"] = await run_in_threadpool(_meaning_beside, q, offset)          # 🧭 beside the words, never instead
     except KeyError:
         return _err(404, "no such case")
     except Exception as e:  # noqa: BLE001
@@ -455,6 +456,7 @@ class WhoseRequest:
 
 from .api_work import (lead_claim, lead_list, lead_one, lead_open, lead_reopen, lead_report,  # noqa: E402
                        money_report, money_run, source_browse, source_ingest, source_roots)
+from .api_vectors import meaning, meaning_beside as _meaning_beside, vectors_run, vectors_state, vectors_stop  # noqa: E402
 
 
 app = Starlette(routes=[
@@ -478,6 +480,10 @@ app = Starlette(routes=[
     Route("/cases/{cid:str}/trace/verify", case_trace_verify),
     Route("/cases/{cid:str}/members", case_members, methods=["GET", "PUT"]),
     Route("/search", find),
+    Route("/meaning", meaning),
+    Route("/vectors", vectors_state),
+    Route("/vectors/run", vectors_run, methods=["POST"]),
+    Route("/vectors/stop", vectors_stop, methods=["POST"]),
     Route("/doc/{doc:str}/page/{n:int}", page),
     Route("/doc/{doc:str}", document),
     Route("/identifier/{kind:str}", identifier),

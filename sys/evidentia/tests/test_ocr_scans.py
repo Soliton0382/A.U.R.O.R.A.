@@ -18,7 +18,7 @@ def _corpus(tmp_path):
 def test_only_scanned_pages_without_text_and_each_once(tmp_path, monkeypatch):
     c = _corpus(tmp_path)
     import pickle
-    assert [(d, p) for d, p, _ in ocr_scans.todo(c)] == [("A", 1)]
+    assert [(d, p) for d, p, *_ in ocr_scans.todo(c)] == [("A", 1)]
     pickle.dumps(ocr_scans.todo(c))                      # the jobs go to worker processes (a Row cannot)
     words = "Wire transfer to account GB82WEST12345698765432 on the 3rd of May, signed by the bank's officer"
     monkeypatch.setattr(ocr_scans, "read_page", lambda job: {"doc": job[0], "page": job[1], "text": words})
@@ -53,3 +53,20 @@ class _Serial:
 
     def map(self, fn, items, chunksize=1):
         return map(fn, items)
+
+
+def test_c1176_a_page_mupdf_rebuilt_is_drawn_by_mupdf(monkeypatch):
+    """C1176: poppler cannot open the damaged PDF it came from: its page is drawn by MuPDF for the OCR."""
+    seen = []
+
+    class Done:
+        returncode, stdout, stderr = 1, b"", b""
+
+    def fake(cmd, **k):
+        seen.append(cmd[0])
+        return Done()
+    monkeypatch.setattr(ocr_scans, "run_capped", fake)
+    assert ocr_scans.read_page(("A", 2, "/x/a.pdf", "mutool"))["error"].startswith("mutool")
+    assert ocr_scans.read_page(("A", 2, "/x/a.pdf", "pdf"))["error"].startswith("pdftoppm")
+    assert ocr_scans.read_page(("A", 2, "/x/a.pdf"))["error"].startswith("pdftoppm")
+    assert seen == ["mutool", "pdftoppm", "pdftoppm"]

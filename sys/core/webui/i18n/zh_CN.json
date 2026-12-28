@@ -806,6 +806,7 @@
  "sec.col.check": "检查项",
  "sec.col.when": "触发条件及处理建议",
  "sec.repeats": "已重复 {n} 次",
+ "sec.repeats_one": "重复一次",
  "sec.host_install": "此主机上的 Aurora 防火墙尚未安装：请在 Aurora 文件夹的终端中执行一次安装：",
  "sec.host_on": "Aurora 防火墙已开启：当前已屏蔽 {n} 个地址至本主机之外。",
  "sec.intel_on": "攻击者名单：{lists}（更新于 {when}）。",

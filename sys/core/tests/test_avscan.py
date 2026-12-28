@@ -262,6 +262,19 @@ def test_the_quarantines_own_rescan_is_not_a_new_detection():
     assert is_detection('WARN [2] OnAccessImpl <> ScanRequestHandler-6 detected "/run/x/abc is infected with EICAR-AV-Test (Open)')
 
 
+def test_an_old_incident_made_only_of_rescans_is_not_listed():
+    """C1180: the incidents opened by the rescans before C1171 stayed at the top of the detections, closed."""
+    from aurora.sys_avscan_report import SOURCE_AURORA, upkeep_only
+    rescan = "INFO [1] safestore <> SafeStore Database Rescan request received. Number of quarantined files to Rescan: 3"
+    meta = "INFO [1] safestore <> Requesting metadata rescan of quarantined file (original path '/run/x/abc')"
+    real = "INFO [1] safestore <> Quarantined /run/x/abc successfully"
+    assert upkeep_only({"source": "antivirus · quarantine", "detail": {"what": rescan}, "samples": [rescan, meta]})
+    assert not upkeep_only({"source": "antivirus · quarantine", "detail": {"what": rescan}, "samples": [rescan, real]})
+    assert not upkeep_only({"source": "antivirus · quarantine", "detail": {"what": real}, "samples": []})
+    assert not upkeep_only({"source": SOURCE_AURORA, "detail": {"what": "rescan.txt refused"}, "samples": []})
+    assert not upkeep_only({"source": "antivirus · quarantine", "detail": {}, "samples": []})
+
+
 def test_root_copies_the_inbox_file_through_one_descriptor(tmp_path):
     # C1165: the helper's copy refuses a link, a second name, another owner's file and a pipe; copies a plain file
     import os

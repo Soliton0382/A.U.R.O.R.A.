@@ -8846,6 +8846,30 @@ resting on no face: brim. 0.0–18.8 s each (the 52-piece octopus the slowest; >
 Not measured: the helper's copy and the hardened unit live (after `sudo aurora-root install avscan`), memory peaks
 (the ceilings are computed, not profiled), the manual's ceilings on a hostile PDF.
 
+## M509 — Evidentia's search by meaning: the processor, the memory, the index (29 December 2026)
+
+EmbeddingGemma-300m in root's CPU venv, 400 passages sampled from block 5 (seed 1), the machine shared with Aurora's
+model: **4.4 passages/s with 8 threads, 2.9/s with 16**; the vectors as the GPU's of November (cosine min 0.998, mean
+1.0008); one question 27 ms. The 4,057,158 vectors: 768 numbers in fp16 = 6.2 GB on disk; cut to their first 256 and
+put in fp32, **4.15 GB in memory, read in 4.3 s, a search 161–188 ms** (peak 5.8 GB with the model, the full vectors
+mapped from their files). Recall against the exact search on 1 M vectors (40 passages, slightly moved, as questions):
+
+| numbers kept | first ten, alone | after the 200 best put in order by 768 |
+|---|---|---|
+| 128 | 61 % | 95 % |
+| 256 | 70 % | **98 %** |
+| 384 | 78 % | 99 % |
+
+A passage's own text as the question found it first (cosine 1.000). Hence: 256 numbers, 200 put in order, the
+processor for the vectors of a folder read in (a few hundred passages: minutes; the 20 pending found: ≈ 5 s computed, not timed). Not
+measured: the quality on real questions against an investigator's judgment; the GPU's rate under Aurora's model;
+the time of a whole new collection (100,000 passages ≈ 6.3 h on the processor at 4.4/s).
+
+Live, the same day, in the service (its sandbox, root's venv): the 20 pending made at 4.17/s, no error; a search by
+meaning through Aurora 4.07 s the first time (the model loaded), then 0.29 s; the service's memory 4.89 GB its own
+and 5.79 GB file cache (reclaimed at the limit: 1,634 «max» events, 0 OOM); the 🧭 state 15.9 s before C1179. After it (service restarted): the state 9.4 s the first time (each file's ids read
+once), then 0.05 s; a search 3.98 s the first time, then 0.29 s; memory 4.91 GB its own, 0 OOM.
+
 ## M508 — The antivirus' protected copy live, EICAR included (28 December 2026)
 
 After `sudo aurora-root install avscan` (C1165): a harmless file from the page «clean»; the EICAR test file

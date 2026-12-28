@@ -18,29 +18,32 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from . import identifiers, store
-from .inventory import OCR_MEM, PDF_MEM, passages, run_capped
+from .inventory import OCR_MEM, PDF_MEM, REBUILT, passages, run_capped
 
 EMPTY = 20                       # characters: a page with this many or fewer was never really read
 SOURCE = "ocr-page"
 
 
 def todo(corpus, limit: int | None = None) -> list[tuple[str, int, str]]:
-    q = ("SELECT p.doc, p.page, d.path FROM pages p JOIN documents d ON d.doc = p.doc "
-         "WHERE d.kind IN ('scan', 'mixed') AND p.chars <= ? AND p.source = 'pdf' ORDER BY d.path, p.page")
+    q = ("SELECT p.doc, p.page, d.path, p.source FROM pages p JOIN documents d ON d.doc = p.doc "
+         "WHERE d.kind IN ('scan', 'mixed') AND p.chars <= ? AND p.source IN ('pdf', 'mutool') ORDER BY d.path, p.page")
     rows = [tuple(r) for r in corpus.execute(q, (EMPTY,)).fetchall()]   # plain tuples: they go to the workers (pickled)
     return rows[:limit] if limit else rows
 
 
 def read_page(job: tuple[str, int, str]) -> dict:
     """One page: rendered, read; the text, or the reason it failed. Runs in a worker; writes nothing but a temp image."""
-    doc, page, path = job
+    doc, page, path, *rest = job
+    rebuilt = bool(rest) and rest[0] == REBUILT          # C1176: a damaged PDF only MuPDF opens, drawn by it too
     with tempfile.TemporaryDirectory(prefix="evd-ocr-") as tmp:
         png = Path(tmp) / "p"
         try:
-            r = run_capped(["pdftoppm", "-r", "300", "-gray", "-png", "-f", str(page), "-l", str(page), "-singlefile",
-                            path, str(png)], timeout=300, mem=PDF_MEM)
+            cmd = (["mutool", "draw", "-q", "-r", "300", "-c", "gray", "-o", str(png.with_suffix(".png")), path, str(page)]
+                   if rebuilt else ["pdftoppm", "-r", "300", "-gray", "-png", "-f", str(page), "-l", str(page),
+                                    "-singlefile", path, str(png)])
+            r = run_capped(cmd, timeout=300, mem=PDF_MEM)
             if r.returncode or not png.with_suffix(".png").exists():
-                return {"doc": doc, "page": page, "error": f"pdftoppm rc {r.returncode}"}
+                return {"doc": doc, "page": page, "error": f"{cmd[0]} rc {r.returncode}"}
             env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
             t = run_capped(["tesseract", str(png.with_suffix(".png")), "-", "-l", "eng", "--psm", "3"],
                            timeout=600, mem=OCR_MEM, env=env)

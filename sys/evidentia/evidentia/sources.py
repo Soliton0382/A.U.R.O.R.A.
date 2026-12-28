@@ -24,7 +24,7 @@ from . import archive, inventory
 
 RUN = Path(os.environ.get("EVD_RUN_DIR") or "/var/lib/evidentia-api")
 SCRIPT = Path(__file__).resolve().parents[1] / "script" / "evd_read_in.py"    # the inventory, then 💰 the money again
-WORKERS = 3                     # under the service's MemoryMax (6 GB): 3 × (1 GB pdftotext or 2 GB tesseract) and the API
+WORKERS = 3                     # under the service's MemoryMax (10 GB, with the search's 5 GB): 3 × (1 GB pdftotext or 2 GB tesseract) and the API
 MAX_LIST = 400                  # subfolders shown at once
 _proc: list = []                # the running inventory's Popen: polled, so an ended one is reaped (never a zombie «alive»)
 
@@ -148,6 +148,10 @@ def start(cfg, root: int, rel: str, images: bool, by: str = "") -> dict:
     """The inventory of that folder, in a process of its own; refused while one runs."""
     if any(_alive(pr.pid) for pr in list(_proc)):       # one inventory at a time on the machine, whoever asked
         raise RuntimeError("a folder is being read already: wait for it to end")
+    from . import vectors                               # 🧭 its model beside the OCR's workers: over MemoryMax
+    vs = vectors.state(vectors.folder(archive.folder(cfg), cfg["EVD_EMBED_MODEL"]))
+    if vs.get("running") and _alive(int(vs.get("pid") or 0)):
+        raise RuntimeError("the vectors are being made: stop them (🧭) or wait, then read the folder in")
     p = resolve(cfg, root, rel)
     data = archive.folder(cfg)                          # into this user's own archive (R15)
     cmd = [sys.executable, "-I", "-B", str(SCRIPT), "--source", str(p), "--workers", str(WORKERS)] + (["--images"] if images else [])

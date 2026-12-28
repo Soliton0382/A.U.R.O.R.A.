@@ -806,6 +806,7 @@
  "sec.col.check": "チェック",
  "sec.col.when": "発動時とその対処法",
  "sec.repeats": "{n} 回繰り返し発生",
+ "sec.repeats_one": "1回繰り返し",
  "sec.host_install": "このマシン上の Aurora のファイアウォールはインストールされていません。Aurora のフォルダ内のターミナルから一度インストールしてください：",
  "sec.host_on": "Aurora のファイアウォール有効：現在 {n} 件のアドレスがこのマシンからブロックされています。",
  "sec.intel_on": "攻撃者リスト：{lists}（{when} に更新）。",
