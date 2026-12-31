@@ -75,6 +75,9 @@ async def conduct_start(name: str, entry: str, request: Request) -> dict:
         ref = prj_referee.phase(cfg, name, text, since, pipeline(), lang)
         if ref:
             emit("project.referee", {k: ref.get(k) for k in ("status", "verdict", "file", "cost_usd", "seconds")})
+            if ref.get("verdict"):                      # 🗺️ N203: the atlas's row, when the project is tracked
+                from aurora import prj_atlas
+                prj_atlas.note_result(cfg, name, f"{ref['verdict']} ({ref.get('file', '')})")
         try:
             r = judge(text, ans.text, ran, ref)
             note("agent", "project.update", {"project": name, "text": r["text"][:300]})

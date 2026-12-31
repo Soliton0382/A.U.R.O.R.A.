@@ -11,6 +11,8 @@ import { clock, el } from "../dom.js";
 import { apply, t } from "../i18n.js";
 import { renderMarkdown } from "../md.js";
 import { policyBox } from "./project_policy.js";
+import { methodBox } from "./project_method.js";
+import { sourcesBox } from "./project_sources.js";
 import { conductView } from "./project_conduct.js";
 import { checksView } from "./project_checks.js";
 import { planView } from "./project_plan.js";
@@ -80,6 +82,11 @@ export function openProject(d, p, { base, back }) {
   // the policy beside the save state, on one row; a page opened again meanwhile (a double tap) keeps its own only
   const saveRow = el("div", "prj-save-row");
   policyBox(name).then((b) => { if (saveRow.isConnected) saveRow.prepend(b); });
+  methodBox(name).then((b) => {                                                   // 🧪 N203: its method
+    if (!saveRow.isConnected) return;
+    saveRow.after(b);
+    sourcesBox(name).then((s) => { if (b.isConnected) b.after(s); });             // 🔎 N206: its sources checked
+  });
   // 💾 what «saved» means: the project's history (git commits) — said here, and done with one click
   const saveBox = el("div", "prj-save");
   const drawSave = (changes) => {

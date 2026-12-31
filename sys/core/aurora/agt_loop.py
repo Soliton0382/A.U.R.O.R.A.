@@ -22,7 +22,7 @@ import time
 
 import httpx
 
-from . import agt_antivirus, agt_asked, agt_health, agt_printer, desk_catalog, desk_plan, desk_run, kno_compute, kno_prove, mdl_fit, prj_discover, prj_longrun, prj_novelty, prj_prereg, prj_proof, sns_clock, sys_config, sys_log, sys_people
+from . import agt_antivirus, agt_asked, agt_health, agt_printer, desk_catalog, desk_plan, desk_run, kno_compute, kno_prove, kno_sources_audit, mdl_fit, prj_discover, prj_longrun, prj_novelty, prj_prereg, prj_proof, sns_clock, sys_config, sys_log, sys_people
 from .kno_answer import Answer, Trail
 from .agt_loop_make import AgentMakers
 from . import agt_tools
@@ -168,7 +168,7 @@ class Agent(AgentMakers, AgentReport, AgentCalls):
                     "parameters": t["input_schema"] or {"type": "object", "properties": {}}}})
         from . import agt_vault, hom_auto, hom_scenes, sys_age, sys_age_gate, sys_context
         band = sys_age.of(self.cfg.base or self.cfg, sys_context.user())
-        for t in (LOOP_TOOLS + prj_prereg.offered(self.cfg, goal) + prj_proof.offered(self.cfg, goal) + kno_prove.offered(self.cfg, goal) + kno_compute.offered(self.cfg, goal) + desk_catalog.offered(self.cfg, goal) + agt_printer.offered(self.cfg, goal) + agt_antivirus.offered(self.cfg, goal) + agt_health.offered(self.cfg, goal) + desk_run.offered(self.cfg, goal) + desk_plan.offered(self.cfg, goal) + prj_discover.offered(self.cfg, goal) + prj_longrun.offered(self.cfg, goal) + prj_novelty.offered(self.cfg, goal) + [agt_vault.TOOL, sys_people.TOOL] + ([hom_scenes.TOOL, hom_auto.TOOL] if any(v[0] == "homeassistant" for v in index.values()) else [])
+        for t in (LOOP_TOOLS + prj_prereg.offered(self.cfg, goal) + prj_proof.offered(self.cfg, goal) + kno_prove.offered(self.cfg, goal) + kno_compute.offered(self.cfg, goal) + desk_catalog.offered(self.cfg, goal) + agt_printer.offered(self.cfg, goal) + agt_antivirus.offered(self.cfg, goal) + agt_health.offered(self.cfg, goal) + desk_run.offered(self.cfg, goal) + desk_plan.offered(self.cfg, goal) + prj_discover.offered(self.cfg, goal) + prj_longrun.offered(self.cfg, goal) + prj_novelty.offered(self.cfg, goal) + kno_sources_audit.offered(self.cfg, goal) + [agt_vault.TOOL, sys_people.TOOL] + ([hom_scenes.TOOL, hom_auto.TOOL] if any(v[0] == "homeassistant" for v in index.values()) else [])
                   + ([agt_tools.MORE] if self.deferred else [])):
             self.builtin_names.add(t["name"])                # never taken for a plugin's short name (C722)
             if self.loop_tools is not None and t["name"] not in self.loop_tools | {"finish", "more_tools"}:
@@ -224,12 +224,14 @@ class Agent(AgentMakers, AgentReport, AgentCalls):
     def _prompt(self, specs: list[dict], emit) -> str:
         """The system prompt for the model of this step: the tools as one-line signatures when their full schemas
         would take more than a third of its context (C279)."""
-        full = self._system(specs) + self._waiting()
+        from . import prj_method                         # N203: the bound project's verification method
+        method = prj_method.for_agent(self)
+        full = self._system(specs) + self._waiting() + method
         ctx = self._ctx()
         used = self._tokens([{"role": "system", "content": full}])
         if used <= ctx // 3:
             return full
-        short = self._system(specs, short=True) + self._waiting()
+        short = self._system(specs, short=True) + self._waiting() + method
         emit("agent.compact", {"tools": len(specs), "prompt_tokens": used, "short_tokens":
                                self._tokens([{"role": "system", "content": short}]), "context": ctx})
         return short

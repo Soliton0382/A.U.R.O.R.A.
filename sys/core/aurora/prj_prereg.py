@@ -468,7 +468,10 @@ def agent_call(agent, name: str, a: dict) -> str:
 
 def strict_refusal(cfg: sys_config.Config, project: str, frozen: set | None) -> str:
     """strict: a command in the project waits until something was frozen in this run; '' to go on."""
-    if mode(cfg) != "strict" or project in (frozen or set()):
+    from . import prj_method                          # N203: a project whose method freezes first is strict by itself
+    m = mode(cfg)
+    if project in (frozen or set()) or m == "off" or (m != "strict" and not prj_method.has(cfg, project, "frozen")):
         return ""
-    return ("REFUSED (AURORA_PREREG_MODE=strict): freeze the predictions of this experiment first with "
+    why = "AURORA_PREREG_MODE=strict" if m == "strict" else "the project's method: predictions frozen first"
+    return (f"REFUSED ({why}): freeze the predictions of this experiment first with "
             "freeze_predictions, then run it.")

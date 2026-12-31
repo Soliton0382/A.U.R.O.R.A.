@@ -5,6 +5,7 @@
 // project, and "ask Aurora" about one.
 // Reading only here; writing goes through Aurora's "projects" plugin and the owner's approvals.
 import { policyFields } from "./project_policy.js";
+import { methodFields } from "./project_method.js";
 import { call } from "../api.js";
 import { bus } from "../bus.js";
 import { clock, el, safeUrl, useCss } from "../dom.js";
@@ -85,15 +86,23 @@ export default {
     });
     const form = root.querySelector(".prj-new");
     form.querySelector(".prj-policy-new").append(...policyFields());   // how Aurora handles it, chosen now
+    // 🧪 N203: the profile and its verification method, and «track it in the atlas»; made again after each creation
+    let method = null;
+    const methodSlot = el("div", "prj-method-new");
+    form.querySelector(".prj-policy-new").after(methodSlot);
+    const newMethod = async () => { method = await methodFields(); methodSlot.replaceChildren(method.box); };
+    newMethod();
     root.querySelector(".prj-tab[data-tab=new] h4").after(el("p", "muted", t("prj.new_hint")));
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const out = form.querySelector(".out");
       out.textContent = t("prj.working");
       try {
-        await call("/v1/aurora/projects", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+        await call("/v1/aurora/projects", { method: "POST", body: JSON.stringify({
+          ...Object.fromEntries(new FormData(form)), ...(method ? method.value() : {}) }) });
         out.textContent = t("prj.created");
         form.reset();
+        newMethod();
         await this.refresh();
         root.querySelector(".prj-tabs [data-tab=local]").click();          // back to the cards, the new one there
       } catch (e) { out.textContent = t("ev.error", { m: e.message }); }

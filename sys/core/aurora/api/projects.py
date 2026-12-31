@@ -175,6 +175,8 @@ async def project_new(request: Request) -> dict:
     """A new project from the page (a local write, like the plugin does for the agent)."""
     body = await request.json()
     args = {k: str(body[k]) for k in ("name", "description", "license", "language") if body.get(k)}
+    from .projects_method import applied, checked
+    method = checked(body)                             # N203: the profile and method, validated before it is made
 
     def work():
         return plugin_host().call("projects", "project_create", args)
@@ -182,9 +184,7 @@ async def project_new(request: Request) -> dict:
     log.info("audit: project created from the page: %s (%s)", args.get("name"), "ok" if out["ok"] else "failed")
     if not out["ok"]:
         raise HTTPException(status_code=422, detail=out["text"][:400])
-    from aurora import prj_policy                     # how Aurora handles it, chosen in the same form
-    out["policy"] = prj_policy.save(cfg, args["name"], {"models": body.get("models"),
-                                                         "publish": body.get("publish") not in (False, "no")})
+    out.update(await in_thread(applied, args["name"], method, args.get("description", ""), body))   # policy, N203
     return out
 
 

@@ -4,6 +4,8 @@
 worked on step by step by aurora-rem's task «project» in the machine's idle time."""
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .core import auth, cfg, in_thread, log, note, pipeline, start_run
@@ -138,6 +140,7 @@ def rem_project() -> dict:
     plan = prj_plan.load(cfg, name)
     i = prj_plan.next_step(plan)
     step = plan["steps"][i]
+    since = time.time()                              # N203: what the step did, for its reviewer
 
     def after(ans, emit):
         try:
@@ -146,8 +149,15 @@ def rem_project() -> dict:
             run = {"exit": -2, "seconds": 0, "output": f"not run: {e}", "deferred": True}
         except (ValueError, RuntimeError) as e:
             run = {"exit": -2, "seconds": 0, "output": f"not run: {e}"}
-        out = prj_plan.record(cfg, name, i, run, ans.run_id, ans.text)
+        from aurora import prj_method, sys_lang          # N203: a reviewer's verdict before «done», if the method says
+        review = None if run["exit"] != 0 or run.get("deferred") else prj_method.step_review(
+            cfg, name, step["title"], since, pipeline(), "en" if sys_lang.reader(cfg) == "en" else "it")
+        out = prj_plan.record(cfg, name, i, run, ans.run_id, ans.text, review)
         emit("project.step", {"project": name, "step": i + 1, "exit": run["exit"], "event": out["event"]})
+        if out["event"] in ("project.step", "project.done"):    # 🗺️ N203: the atlas's row, when the project is tracked
+            from aurora import prj_atlas
+            prj_atlas.note_result(cfg, name, f"step {i + 1} done: {step['title']}"
+                                  + (f" — {review['verdict']}" if review and review.get("verdict") else ""))
         n = len(out["plan"]["steps"])
         # told: a step only when it waits for the owner (🤝), a block, the end; the rest once a day (ROADMAP 97)
         ev, waiting = out["event"], out["plan"].get("waiting")
@@ -157,7 +167,10 @@ def rem_project() -> dict:
             "project.blocked": _t(f"{name}: passo {i + 1}/{n} bloccato dopo {prj_plan.TRIES} tentativi — "
                                   f"{step['title']}. Serve il tuo aiuto.", f"{name}: step {i + 1}/{n} blocked after "
                                   f"{prj_plan.TRIES} attempts — {step['title']}. I need your help."),
-            "project.done": _t(f"{name}: progetto completato, {n}/{n} passi.", f"{name}: project completed, {n}/{n} steps.")}.get(ev, "")
+            "project.done": _t(f"{name}: progetto completato, {n}/{n} passi.", f"{name}: project completed, {n}/{n} steps."),
+            "project.review": _t(f"{name}: passo {i + 1}/{n} passato, ma senza verdetto del revisore — {step['title']}. "
+                                 "Decidi tu: segnalo fatto o riprovo.", f"{name}: step {i + 1}/{n} passed, but with no "
+                                 f"reviewer verdict — {step['title']}. You decide: mark it done or try again.")}.get(ev, "")
         if text:
             note("agent", ev, {"project": name, "step": i + 1, "text": text})
         line = prj_plan.daily_line(cfg, name)

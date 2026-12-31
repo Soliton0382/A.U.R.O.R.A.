@@ -23,6 +23,13 @@
 .prj-new label { display: flex; flex-direction: column; gap: .25rem; font-size: .86rem; color: var(--muted); }
 .prj-new label > input, .prj-new label > select { color: var(--text); }
 .prj-policy-new select + select { margin-top: .35rem; }
+/* N203: the profile and its verification method */
+.prj-method { display: flex; flex-direction: column; gap: .35rem; }
+.prj-method select { width: auto; }
+.prj-method-rules { display: flex; flex-direction: column; gap: .2rem; margin: .3rem 0; }
+.prj-method-rule, .prj-method-atlas { display: flex; gap: .4rem; align-items: flex-start; }
+.prj-method-rule input, .prj-method-atlas input { width: auto; margin-top: .2rem; }
+.prj-method-page { margin: .4rem 0; }
 .prj-bar h3 { margin: 0 auto 0 .5rem; }
 .prj-ask { display: flex; gap: .5rem; margin: .6rem 0; }
 .prj-body { display: grid; grid-template-columns: minmax(12rem, 1fr) 3fr; gap: 1rem; }

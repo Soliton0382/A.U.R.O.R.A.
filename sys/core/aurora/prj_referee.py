@@ -36,8 +36,10 @@ HEAD = re.compile(r"^<!-- aurora-review (\{.*\}) -->", re.M)
 TOOLS = [({**t, "description": "Run a shell command in a READ-ONLY cage of the project (no network; nothing can be "
            "written in the project; scratch in /tmp): re-run its code, its tests, recompute a number."}
           if t["name"] == "run" else t) for t in prj_act.TOOLS
-         if t["name"] in ("list_files", "read_file", "search_vault", "run", "proof_check", "long_run", "novelty_check")]
-# proof_check: N143; long_run (status and list only in a read-only run): N145; novelty_check (no report file): N146
+         if t["name"] in ("list_files", "read_file", "search_vault", "run", "proof_check", "long_run", "novelty_check",
+                          "audit_sources")]
+# proof_check: N143; long_run (status and list only in a read-only run): N145; novelty_check (no report file): N146;
+# audit_sources (no report, no ledger written): N206
 
 PROMPT = """You are a severe, adversarial referee of the project «{name}». You are an AI reviewer: say so in your
 second line. You did not do the work and you do not trust it. Below are the phase's goal, the files it changed, the

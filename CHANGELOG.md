@@ -2,6 +2,12 @@
 
 Each version is a signed tag; its notes are the publications since the one before (newest first). Numbers and proofs: docs/MEASUREMENTS.md, docs/BUGS.md.
 
+## v0.3.106 — 2027-01-01
+
+1 publications since v0.3.105.
+
+- 2027-01-01 Metodo scientifico nei progetti (N203): profilo di progetto (ricerca, software, ingegneria, scrittura, libero) con metodo di verifica pronto, predizioni congelate prima dei calcoli, revisore severo per ogni agente, un passo è fatto solo con il voto del revisore, atlante dei progetti tracciati; verifica delle fonti contro i dati falsificati (N206): ogni riferimento controllato su Crossref (con Retraction Watch), OpenAlex e arXiv per ritrattazioni, correzioni, avvisi e erratum non collegati, registro di cosa è rifatto e cosa solo citato, modello locale prima del cloud, obbligatoria prima del pacchetto di un progetto di ricerca; DJ che compone con una forma (N205): intro, build, drop, strofe e ritornelli per genere, seme salvato; WebUI bloccata all'avvio di una stampa registrata (C1197)
+
 ## v0.3.105 — 2027-01-01
 
 2 publications since v0.3.103.

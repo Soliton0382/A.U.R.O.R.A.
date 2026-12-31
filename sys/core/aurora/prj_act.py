@@ -31,7 +31,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import kno_prove, prj_conduct, prj_discover, prj_longrun, prj_novelty, prj_prereg, prj_proof, prj_run, sys_config, sys_context, sys_log, sys_seal
+from . import kno_prove, kno_sources_audit, prj_conduct, prj_discover, prj_longrun, prj_novelty, prj_prereg, prj_proof, prj_run, sys_config, sys_context, sys_log, sys_seal
 
 READ_LINES = 400                # lines of a file returned at once
 LIST_MAX = 400                  # entries of a listing
@@ -84,6 +84,7 @@ TOOLS = [
     prj_discover.TOOL,                                   # 🔭 a law found in a table, tested on held-out rows (N147)
     prj_longrun.TOOL,                                    # ⏳ long experiments in the background, limits declared (N145)
     prj_novelty.TOOL,                                    # 📚 the literature checked before «new» (N146)
+    kno_sources_audit.TOOL,                              # 🔎 the cited sources' integrity (N206)
 ]
 
 
@@ -271,6 +272,11 @@ def _do(run: Run, name: str, a: dict) -> str:
         a = {k: u(v) if isinstance(v, str) else [u(str(x)) for x in v] if isinstance(v, list) else v for k, v in a.items()}
         return _prose(run, prj_novelty.text(prj_novelty.check(run.cfg, project=run.project, report=not run.readonly,
                                                               **prj_novelty.args(a))))
+    if name == kno_sources_audit.NAME:                   # 🔎 identifiers only leave; the referee's: no report (N206)
+        from .api.core import pipeline
+        paths = [u(str(x)) for x in (a.get("paths") or [])] if isinstance(a.get("paths"), list) else None
+        return _prose(run, kno_sources_audit.text_of(kno_sources_audit.audit(
+            run.cfg, run.project, paths=paths or None, write=not run.readonly, pipeline=pipeline(run.user))))
     if name == kno_prove.NAME:                           # writes nothing in the project (a private scratch folder)
         return kno_prove.text(kno_prove.prove(run.cfg, u(str(a.get("statement", ""))),
                                               private=prj_conduct.local(run.cfg, run.project)))   # «local»: no cloud
@@ -428,6 +434,9 @@ def _work(run: Run, cc, system: str, s: dict) -> None:
     for rule in (prj_longrun.rule(cfg), prj_novelty.rule(cfg)):   # ⏳ long runs (N145), 📚 «new» only after a check (N146)
         if rule:
             system += "\n\n" + rule
+    from . import prj_method
+    if (rule := prj_method.rule(cfg, project)):          # 🧪 the project's verification method (N203)
+        system += "\n\n" + rule
     from .sec_mask import checked_on
     ms, mu = checked_on(p, lambda p: (p.mask(sys_config.personal(system, cfg)), p.mask(run.goal)))   # C1093
     if p.to_val:

@@ -181,6 +181,12 @@ def prepare(cfg: sys_config.Config, name: str, user: str | None, message: str, a
         raise ValueError("the email needs an @")
     project = prj_run.project_dir(cfg, name)
     _check_owner(project)
+    sources = None
+    if bundle:                                            # N206: a research project's package needs its source audit
+        from . import kno_sources_gate
+        sources = kno_sources_gate.gate(cfg, name)
+        if (refused := kno_sources_gate.refusal(sources)):
+            raise PackageError(refused)
     who = user or "aurora-user"
     with _guard:
         lock = _locks.setdefault(_key(project), threading.Lock())
@@ -212,6 +218,8 @@ def prepare(cfg: sys_config.Config, name: str, user: str | None, message: str, a
         raise PackageError("git: " + "\n".join(l for l in text.splitlines() if not l.startswith("@@"))[-1500:].strip())
     out = status(cfg, name)
     out["committed"] = "@@commit" in text
+    if sources is not None:
+        out["sources_audit"] = sources                    # N206: its 🔴 🟠 ⚪ said with the package, never refused
     out["skipped_big"] = big_files(text)
     loose = [int(l.split()[1]) for l in text.splitlines() if l.startswith("@@loose ") and l.split()[1].isdigit()]
     if loose and loose[0] > GC_LOOSE:

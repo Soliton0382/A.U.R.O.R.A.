@@ -143,10 +143,16 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
     from . import aud_analysis as A
     say = emit or (lambda e, p: None)
     log = sys_log.get_logger("song")
-    from . import sys_age_gate, sys_context                  # N197 F3b: a kid's or pre-teen's song, no unchecked words
-    if sys_age_gate.song_instrumental(cfg, sys_context.user()) and song.get("lyrics") != "[instrumental]":
+    from . import aud_song_form, sys_age_gate, sys_context   # N197 F3b: a kid's or pre-teen's song, no unchecked words
+    if sys_age_gate.song_instrumental(cfg, sys_context.user()) and not aud_song_form.wordless(song.get("lyrics")):
         song = {**song, "lyrics": "[instrumental]"}
         log.info("song: instrumental (a minor's band: the lyrics are not checked yet)")
+    # N205: an instrumental gets a form (intro, sections, breaks, drops, outro) as wordless section marks, not a bare
+    # «[instrumental]»; the plan (sections, bars, seconds) goes into .song.json. AURORA_SONG_FORM=off: as before.
+    song = aud_song_form.plan(cfg, song, seconds)
+    if song.get("form"):
+        log.info("song: form %s, %d sections, %d bars at %s BPM", song["form"]["name"], len(song["form"]["sections"]),
+                 song["form"]["bars"], song["form"]["bpm"])
     have = installed(cfg)
     if not (have["code"] and have["weights"]):
         raise RuntimeError(f"the music model is not installed (code in {have['dir']}, weights in {have['models']})")
@@ -184,6 +190,8 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
                 # the dress's own fields (aud_song_style): the tempo, the key, how bold the planner is
                 **{k: song[k] for k in ("bpm", "key_scale", "lm_temperature", "time_signature", "inference_steps",
                                         "lm_cfg_scale", "guidance_scale") if song.get(k) is not None},
+                # N205: a seed given (a song sung again with the same form) is kept; else ACE-Step draws one
+                **({"seed": int(song["seed"]), "use_random_seed": False} if isinstance(song.get("seed"), int) else {}),
                 # the mix's elements left out (aud_song_style): what the planner must not put in
                 **({"lm_negative_prompt": song["negative"]} if song.get("negative") else {}),
                 # a cover (api/dj.py): one of the user's tracks re-sung, its shape kept as much as the strength says
@@ -201,7 +209,11 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
                 if item.get("status") == 1:
                     res = item.get("result")
                     res = json.loads(res) if isinstance(res, str) else res
-                    got = (res[0] if isinstance(res, list) else res)["file"]
+                    first = res[0] if isinstance(res, list) else res
+                    got = first["file"]
+                    if first.get("seed_value") not in (None, ""):        # the seed drawn, for .song.json (N205)
+                        seed = str(first["seed_value"]).split(",")[0].strip()
+                        song = {**song, "seed": int(seed) if seed.lstrip("-").isdigit() else seed}
                     break
                 time.sleep(3)
             if not got:

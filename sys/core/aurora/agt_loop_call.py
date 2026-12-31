@@ -9,7 +9,7 @@ import json
 import re
 
 from . import (agt_antivirus, agt_asked, agt_health, agt_phone, agt_printer, agt_tools, desk_catalog, desk_plan, desk_run, kno_compute, kno_prove, prj_discover, prj_longrun,
-               prj_novelty, prj_prereg, prj_proof)
+               kno_sources_audit, prj_novelty, prj_prereg, prj_proof)
 from . import agt_loop as L  # its own names read at the call
 from .agt_loop_report import SEP
 from .sys_approvals import needs_owner
@@ -172,7 +172,7 @@ class AgentCalls:
             agt_asked.mark_core(self, "search_vault", emit)  # C1104: the vault holds pages harvested from the web
             return out
         if name in prj_prereg.NAMES or name in (prj_proof.NAME, prj_discover.NAME, prj_longrun.NAME, prj_novelty.NAME,
-                                                "run_in_project"):
+                                                kno_sources_audit.NAME, "run_in_project"):
             from . import prj_policy                         # C690: bound to the run's project, its policy first
             if (refused := prj_policy.builtin_guard(self, name, args, emit)):
                 return refused
@@ -205,6 +205,10 @@ class AgentCalls:
         if name == prj_novelty.NAME:                         # 📚 the literature before «new» (N146)
             out = prj_novelty.agent_call(self, args)
             agt_asked.mark_core(self, prj_novelty.NAME, emit)   # C1104: the archives' abstracts are strangers' words
+            return out
+        if name == kno_sources_audit.NAME:                   # 🔎 the cited sources' integrity (N206)
+            out = kno_sources_audit.agent_call(self, args)
+            agt_asked.mark_core(self, kno_sources_audit.NAME, emit)   # the indexes' titles are strangers' words
             return out
         if name == "run_in_project":                         # Aurora's own code, in a cage without network (prj_run)
             from . import prj_run

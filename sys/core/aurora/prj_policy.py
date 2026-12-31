@@ -66,7 +66,11 @@ def save(cfg: sys_config.Config, project: str, spec: dict) -> dict:
          "riservato": spec.get("riservato") is True if "riservato" in spec else keep}
     f = _file(cfg, project)
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d), encoding="utf-8")
+    try:                                             # N203: the profile and method kept there too (prj_method)
+        old = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
+    f.write_text(json.dumps({**(old if isinstance(old, dict) else {}), **d}), encoding="utf-8")
     return d
 
 

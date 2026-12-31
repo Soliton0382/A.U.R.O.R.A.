@@ -683,6 +683,23 @@
    "evidence": "owner, 2026-12-12"
   },
   {
+   "key": "AURORA_SONG_FORM",
+   "type": "enum",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "recommended": "on",
+   "en": "An instrumental song is composed with a form of its genre (intro, sections, breaks, drops, outro, in 8-bar phrases fitted to the length and the tempo), sent to the music model as section marks with no words; the plan goes into the song's .song.json. off: the bare «[instrumental]» as before (N205).",
+   "it": "Una canzone strumentale è composta con una forma del suo genere (intro, sezioni, pause, drop, finale, in frasi da 8 battute adattate alla durata e al tempo), mandata al modello musicale come segni di sezione senza parole; il piano va nel .song.json della canzone. off: il solo «[instrumental]» di prima (N205).",
+   "category": "attachments",
+   "optional": true,
+   "services": [
+    "aurora-api"
+   ],
+   "evidence": "owner, 2027-01-01"
+  },
+  {
    "key": "AURORA_HEALTH_DIR",
    "type": "path",
    "category": "attachments",

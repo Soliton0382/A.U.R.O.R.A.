@@ -150,7 +150,8 @@ def goal_for(plan: dict, project: str, i: int, docs: str = "") -> str:
             + (f"\n\nPREVIOUS ATTEMPTS AT THIS STEP (they failed):\n{tried}" if tried else "") + docs)
 
 
-def record(cfg: sys_config.Config, project: str, i: int, run: dict, run_id: str, report: str) -> dict:
+def record(cfg: sys_config.Config, project: str, i: int, run: dict, run_id: str, report: str,
+           review: dict | None = None) -> dict:
     """The step's command result after the agent's run: done on exit 0, else one more failure (blocked at TRIES); a
     run put off («deferred»: the owner's terminal open, a «Salva» going) is kept in the log, the step tried again
     next time, no try spent. Returns {"plan", "event"}: the event to tell the owner (project.step, project.blocked,
@@ -159,6 +160,8 @@ def record(cfg: sys_config.Config, project: str, i: int, run: dict, run_id: str,
     s = plan["steps"][i]
     entry = {"at": time.time(), "run_id": run_id, "exit": run["exit"], "seconds": run.get("seconds"),
              "tail": run.get("output", "")[-800:], "report": report[:600]}
+    if review is not None:                                 # N203: the reviewer's verdict kept with the attempt
+        entry["review"] = {k: str(review.get(k, ""))[:300] for k in ("status", "verdict", "file", "summary")}
     if run.get("deferred"):                                # C714: kept apart, never among the attempts
         s["deferred"] = (s.get("deferred", []) + [{**entry, "deferred": True}])[-5:]
     else:
@@ -166,6 +169,15 @@ def record(cfg: sys_config.Config, project: str, i: int, run: dict, run_id: str,
     event = ""
     if run.get("deferred"):                                # the owner held the project: no try spent
         pass
+    elif run["exit"] == 0 and review is not None and not _reviewed(review):
+        if review.get("verdict"):                          # N203: MAJOR or REJECT: the step is tried again
+            entry["tail"] = (f"the command passed, but the reviewer said {review['verdict']} "
+                             f"({review.get('file', '')}); " + entry["tail"])[-800:]
+            s["tries"] = s.get("tries", 0) + 1
+            if s["tries"] >= TRIES:
+                s["status"], event = "blocked", "project.blocked"
+        else:                                              # no verdict (referee off, local, failed): the owner decides
+            plan["waiting"], event = True, "project.review"
     elif run["exit"] == 0:
         s["status"], event = "done", "project.step"
         if all(x["status"] == "done" for x in plan["steps"]):
@@ -177,6 +189,12 @@ def record(cfg: sys_config.Config, project: str, i: int, run: dict, run_id: str,
         if s["tries"] >= TRIES:
             s["status"], event = "blocked", "project.blocked"
     return {"plan": save(cfg, project, plan), "event": event}
+
+
+def _reviewed(review: dict) -> bool:
+    """N203: a step of a project whose method wants a reviewer is done only with an ACCEPT or a MINOR REVISION."""
+    from . import prj_method
+    return review.get("status") == "done" and prj_method.verdict_ok(review.get("verdict", ""))
 
 
 def daily_line(cfg: sys_config.Config, project: str, now: float | None = None) -> str:
