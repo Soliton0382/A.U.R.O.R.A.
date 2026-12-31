@@ -108,6 +108,15 @@ class Page(QWebEnginePage):
 
 
 class Window(QMainWindow):
+    keep_in_tray = False                                # set by web_tray.attach: closing hides in the tray
+
+    def closeEvent(self, event) -> None:
+        if self.keep_in_tray:
+            event.ignore()
+            self.hide()
+            return
+        super().closeEvent(event)
+
     def __init__(self, url: str = URL):
         super().__init__()
         self.setWindowTitle("Aurora")
@@ -190,9 +199,28 @@ def main() -> int:
     def show():
         c = server.nextPendingConnection()
         if c is not None:
-            c.readyRead.connect(lambda: (c.readAll(), w.showNormal(), w.raise_(), w.activateWindow()))
+            # C1188: any connection means «show»; waiting for readyRead could miss bytes that arrived before the
+            # slot was connected, and the window started hidden at login then never came up
+            c.readyRead.connect(c.readAll)
+            w.showNormal(), w.raise_(), w.activateWindow()
     server.newConnection.connect(show)
-    w.show()
+    try:                                                # the computer package's tray (DESK_WEB_TRAY=1), else nothing
+        from desk.app import web_tray
+    except ImportError as e:                            # C1189: a package without it still opens the window
+        print(f"aurora: no system tray module ({e}); window only", file=sys.stderr)
+        web_tray = None
+    if web_tray is not None and web_tray.wanted():
+        try:
+            w._tray = web_tray.attach(app, w, QIcon(pm))
+        except Exception as e:                          # C1188: a tray that fails never hides the window
+            print(f"aurora: system tray not available ({e}); window only", file=sys.stderr)
+            w.keep_in_tray = False
+            app.setQuitOnLastWindowClosed(True)
+            sys.argv = [a for a in sys.argv if a != "--background"]
+        if "--background" not in sys.argv[1:]:          # the login autostart: only the icon
+            w.show()
+    else:
+        w.show()
     return app.exec()
 
 

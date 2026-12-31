@@ -86,7 +86,10 @@ def _git_cage(proj: Path, cfg: sys_config.Config | None) -> list[str] | None:
              # C670: the repository named, never looked for (a bare repository at the project's root is never used)
              "--setenv", "GIT_DIR", str(proj / ".git"), "--setenv", "GIT_WORK_TREE", str(proj),
              "--chdir", str(proj), "--",
-             git, "-c", f"safe.directory={proj}"]
+             git, "-c", f"safe.directory={proj}",
+             # C1196: in the cage's user namespace the owner's files show as «nobody», so the index's uid never
+             # matched and every status re-read the whole tree (rimbalzo-lqc: 12.5 GB, 48 s > the 30 s limit)
+             "-c", "core.checkStat=minimal"]
     if "ok" not in _cage_ok:                             # once per process: does a cage start here at all
         try:
             _cage_ok["ok"] = subprocess.run([*args, "--version"], capture_output=True, timeout=20).returncode == 0

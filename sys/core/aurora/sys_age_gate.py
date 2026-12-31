@@ -65,12 +65,14 @@ def song_instrumental(cfg, user: str | None) -> bool:
 
 
 def _builtins() -> dict[str, str]:
-    from . import desk_catalog, desk_plan, desk_run, kno_compute
+    from . import agt_antivirus, agt_health, agt_printer, desk_catalog, desk_plan, desk_run, kno_compute
     return {"finish": READ, "more_tools": READ, "search_vault": READ, "people_cards": READ, kno_compute.NAME: READ,
             "create_artifact": "own_items", "create_picture": READ,      # F3b: painted here, the band's style
             "home_scene": "home", "home_automation": "home", "phone_action": "messages",
             "propose_change": NEVER, "request_capability": NEVER,
-            desk_catalog.NAME: NEVER, desk_run.NAME: NEVER, desk_plan.OPEN: NEVER, desk_plan.PLAN: NEVER}
+            desk_catalog.NAME: NEVER, desk_run.NAME: NEVER, desk_plan.OPEN: NEVER, desk_plan.PLAN: NEVER,
+            # 🖨️ the printers are «home» for a minor's band, as their page (prt_actions._driver)
+            **{n: "home" for n in agt_printer.NAMES}, **{n: NEVER for n in agt_antivirus.NAMES}, agt_health.NAME: READ}
 
 
 def kind_of(plugin: str, manifest: dict | None, tool: str, effect: str) -> str:

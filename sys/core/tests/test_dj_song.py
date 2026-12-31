@@ -4,6 +4,7 @@
 reasoner out of the GPU, and the reasoner always comes back — even when the song fails."""
 import contextlib
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -75,6 +76,32 @@ def test_the_song_is_sung_with_the_reasoner_out_and_back(cfg, stage, monkeypatch
     assert kept["title"] == "Abyss" and kept["models"]["dit"].startswith("acestep-v15-turbo")   # which models sang (12 Dec)
 
 
+def test_a_cover_sends_the_source_and_its_strength(cfg, stage, monkeypatch, tmp_path):
+    """Owner, 31 Dec: a track re-sung by the music model, its shape kept (ACE-Step's «cover» task)."""
+    sent = {}
+
+    def post(url, headers=None, timeout=None, json=None):
+        if url.endswith("/release_task"):
+            sent.update(json)
+            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"data": {"task_id": "t1"}})
+        return SimpleNamespace(json=lambda: {"data": [{"status": 1, "result": '[{"file": "/v1/audio?path=x.mp3"}]'}]})
+    monkeypatch.setattr(S.httpx, "post", post)
+    monkeypatch.setattr(S.httpx, "get", lambda url, headers=None, timeout=None: SimpleNamespace(
+        status_code=200, raise_for_status=lambda: None, content=b"raw"))
+    src = tmp_path / "v2.mp3"
+    src.write_bytes(b"v2")
+    monkeypatch.setattr(S, "inside", lambda root: {"ACESTEP_TMPDIR": str(tmp_path / "acetmp")})
+    song = {"title": "v2 again", "caption": "trance", "lyrics": "[instrumental]", "language": "en",
+            "cover": {"path": str(src), "strength": 0.6}}
+    S.sing(cfg, song, 180, tmp_path / "c.mp3")
+    got = Path(sent["src_audio_path"])                                    # a copy where ACE-Step's API accepts it
+    assert sent["task_type"] == "cover" and sent["audio_cover_strength"] == 0.6 and got.read_bytes() == b"v2"
+    assert got.parent == tmp_path / "acetmp"
+    sent.clear()
+    S.sing(cfg, {k: v for k, v in song.items() if k != "cover"}, 180, tmp_path / "d.mp3")
+    assert "task_type" not in sent and "src_audio_path" not in sent
+
+
 def test_a_failed_song_still_brings_the_reasoner_back(cfg, stage, monkeypatch, tmp_path):
     def post(url, headers=None, timeout=None, json=None):
         raise S.httpx.ConnectError("refused")
@@ -117,6 +144,7 @@ def test_the_server_gets_the_planner_by_its_whole_path(cfg, monkeypatch, tmp_pat
     S._server(cfg, "k", 8011)
     assert seen["ACESTEP_LM_MODEL_PATH"] == str(models / "acestep-5Hz-lm-1.7B")
     assert seen["ACESTEP_API_HOST"] == "127.0.0.1" and seen["HF_HUB_OFFLINE"] == "1"
+    assert seen["TMPDIR"] == S.inside(cfg.root)["ACESTEP_TMPDIR"]           # where a cover's source is accepted
 
 
 def test_everything_of_the_music_model_stays_inside_aurora(cfg, tmp_path):
@@ -161,12 +189,13 @@ def test_more_genres_the_mix_and_an_inspiration_in_words():
 
 
 def test_the_music_model_s_own_fields():
-    """Owner, 28 Oct: the model's parameters in the page — those that act on the turbo model: the time signature, the
-    steps (1-20 on turbo), the planner's CFG; guidance_scale is the base model's only, so it is not offered."""
+    """Owner, 28 Oct: the model's parameters in the page: the time signature, the steps, the planner's CFG. C1195 (31 Dec):
+    the steps are the SFT DiT's (a turbo takes 8 whatever is asked: aud_song_models.knobs); no axis of its own for the
+    SFT's guidance, «adherence» carries it."""
     from aurora import aud_song_style as S
     r = S.resolve({"meter": "3", "steps": "fine", "adherence": "strict"})
-    assert r["time_signature"] == "3" and r["inference_steps"] == 14 and r["lm_cfg_scale"] == 3.5 and "3/4" in r["brief"]
-    assert all(1 <= v[2] <= 20 for v in S.STEPS.values()) and "guidance" not in " ".join(S.AXES)
+    assert r["time_signature"] == "3" and r["inference_steps"] == 50 and r["lm_cfg_scale"] == 3.5 and "3/4" in r["brief"]
+    assert [v[2] for v in S.STEPS.values()] == [30, 50, 70] and "guidance" not in " ".join(S.AXES)
     assert {o["id"] for o in S.options("en")["meter"]} == {"2", "3", "4", "6"}
 
 

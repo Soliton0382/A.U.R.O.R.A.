@@ -50,7 +50,13 @@ def connected_services() -> list[str]:
                 "- phone: on the owner's phone (the Aurora app): an alarm or a timer, open a web page, an app or a web "
                 "search, the navigation to a place, a call or a message prepared (N68)",
                 "- desktop: what Aurora learned to do in the computer's programs (Kate, KCalc…): she explains it, and does "
-                "it when asked (\"con la calcolatrice\", \"sul pc\"), approved on the owner's phone (N157)"]
+                "it when asked (\"con la calcolatrice\", \"sul pc\"), approved on the owner's phone (N157)",
+                "- 3D printer: the user's printers (is a print running, its progress, layer, time left, temperatures, "
+                "filament), the models and spools, slicing a model, sending a print (started only after the user's "
+                "approval), pause/resume/stop, designing a new printable piece from measures",
+                "- antivirus: the machine's antivirus (product, health, detections, Aurora's file scans), its new "
+                "log lines read now (the admin's only)",
+                "- health: Aurora's own health now (every service, disk, GPUs, each problem), as the Status page"]
     return built_in + [f"- {p.name}: {(p.manifest.get('description') or {}).get('en', '')[:200]}"
                        for p in plugin_host().plugins(with_tools=False) if p.available and p.name not in ROUTER_SKIP
                        and p.manifest.get("chat") is not False]       # an MCP server kept out of the chat (10 Nov)

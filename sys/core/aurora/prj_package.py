@@ -22,6 +22,17 @@ from . import prj_gitguide, prj_run, prj_safeio, sys_config
 
 BUNDLE = prj_gitguide.BUNDLE
 TIMEOUT_S = 180
+# C1190 (31 Dec, a disk at 99 %: rimbalzo-lqc/.git had grown to 26 GB of resume checkpoints, tables and video montages,
+# all taken by `git add -A`): a file larger than this stays on disk and out of the history (the page is told which);
+# the largest file a project needs in its history, a published package zip, measured at 114 MB.
+MAX_FILE_B = 150 * 1024 * 1024
+# resume states never enter a project's history (.git/info/exclude: Aurora's own, not the user's .gitignore);
+# a checkpoint's name contains «ckpt» by the physics rules (REV-073-13); ledgers (.jsonl, .json) stay in
+EXCLUDE = ("*ckpt*.pkl", "*ckpt*.pkl.tmp", "*ckpt*.npz", "*ckpt*.npy", "*ckpt*.pt", "*_ckpt_state/")
+# loose objects past this count: the history is repacked after the save, outside the save's 180 s, so an
+# automatic gc is never killed halfway (24 974 loose objects, 13.5 GiB, were found)
+GC_LOOSE = 2000
+GC_TIMEOUT_S = 3600
 _locks: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
 
@@ -45,10 +56,20 @@ G=/usr/bin/git
 [ -z "$AUR_EMAIL" ] || $G config user.email "$AUR_EMAIL"
 $G config user.name >/dev/null || $G config user.name "$AUR_DEF_NAME"
 $G config user.email >/dev/null || $G config user.email "$AUR_DEF_EMAIL"
+$G config gc.auto 0
+/bin/mkdir -p .git/info
+for p in $AUR_EXCLUDE; do /bin/grep -qxF -- "$p" .git/info/exclude 2>/dev/null || echo "$p" >> .git/info/exclude; done
 $G add -A
 $G rm --cached -q --ignore-unmatch -- aurora.bundle aurora.bundle.part
+$G diff --cached --name-only -z --diff-filter=AM | while IFS= read -r -d '' f; do
+  s=$(/usr/bin/stat -c %s -- "$f" 2>/dev/null || echo 0)
+  [ "$s" -gt "$AUR_MAXB" ] || continue
+  if $G rev-parse -q --verify HEAD >/dev/null; then $G reset -q -- "$f"; else $G rm --cached -q -- "$f"; fi
+  echo "@@big $s $f"
+done
 if $G diff --cached --quiet; then echo "@@nochange"; else $G commit -q -m "$AUR_MSG"; echo "@@commit"; fi
 $G rev-parse -q --verify HEAD >/dev/null || { echo "@@empty"; exit 3; }
+echo "@@loose $($G count-objects | /usr/bin/cut -d' ' -f1)"
 [ -n "$AUR_BUNDLE" ] || exit 0
 $G bundle create -q aurora.bundle.part --branches
 /bin/mv -f aurora.bundle.part aurora.bundle
@@ -180,7 +201,8 @@ def prepare(cfg: sys_config.Config, name: str, user: str | None, message: str, a
             pass
         code, text = _run(cfg, project, _PREPARE, {"AUR_MSG": message, "AUR_NAME": author, "AUR_EMAIL": email,
                                                    "AUR_DEF_NAME": who, "AUR_DEF_EMAIL": f"{who}@users.aurora.invalid",
-                                                   "AUR_BUNDLE": "1" if bundle else ""},
+                                                   "AUR_BUNDLE": "1" if bundle else "",
+                                                   "AUR_MAXB": str(MAX_FILE_B), "AUR_EXCLUDE": " ".join(EXCLUDE)},
                           writable=True)
     finally:
         lock.release()
@@ -190,7 +212,54 @@ def prepare(cfg: sys_config.Config, name: str, user: str | None, message: str, a
         raise PackageError("git: " + "\n".join(l for l in text.splitlines() if not l.startswith("@@"))[-1500:].strip())
     out = status(cfg, name)
     out["committed"] = "@@commit" in text
+    out["skipped_big"] = big_files(text)
+    loose = [int(l.split()[1]) for l in text.splitlines() if l.startswith("@@loose ") and l.split()[1].isdigit()]
+    if loose and loose[0] > GC_LOOSE:
+        repack_later(cfg, project)
     return out
+
+
+def big_files(text: str) -> list[dict]:
+    """The files kept out of this commit for their size (C1190), from the cage's «@@big size path» lines."""
+    out = []
+    for l in text.splitlines():
+        if l.startswith("@@big "):
+            parts = l.split(" ", 2)
+            if len(parts) == 3 and parts[1].isdigit():
+                out.append({"path": parts[2], "size": int(parts[1])})
+    return out
+
+
+# C1191: «git gc» rewrote the whole history into ONE pack; past the user cage's 16 GiB file limit it died (SIGXFSZ)
+# and left a 16 GiB tmp_pack at every save (three in rimbalzo-lqc, 48 GiB). Now: an orphan tmp_pack older than 30 min
+# is dropped (under the save's lock no gc of ours is running), only the loose objects are packed, in packs of at most
+# 4 GiB, and the old packs are never rewritten (peak extra disk = the loose objects, not the whole history).
+# Lowest CPU and I/O priority and 2 threads: the first run took 7 cores and froze the owner's desktop and VM.
+_GC = r"""set -e
+P=.git/objects/pack
+/usr/bin/find "$P" -maxdepth 1 -type f -name 'tmp_pack_*' -mmin +30 -delete
+/usr/bin/nice -n 19 /usr/bin/ionice -c3 /usr/bin/git -c pack.packSizeLimit=4g -c pack.threads=2 repack -d -q
+"""
+
+
+def repack_later(cfg: sys_config.Config, project: Path) -> None:
+    """The history repacked in the background, in the same cage, with its own time (C1190): one at a time per
+    project, under the save's lock so a save never meets a half-done gc."""
+    key = _key(project)
+    with _guard:
+        lock = _locks.setdefault(key, threading.Lock())
+
+    def run():
+        if not lock.acquire(blocking=False):
+            return
+        try:
+            args = user_cage(prj_run.cage(cfg, project, _GC, readonly=False, git_writable=True))
+            subprocess.run(args, capture_output=True, text=True, timeout=GC_TIMEOUT_S)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            pass
+        finally:
+            lock.release()
+    threading.Thread(target=run, name=f"prj-gc-{project.name}", daemon=True).start()
 
 
 def open_bundle(cfg: sys_config.Config, name: str) -> tuple[int, int]:

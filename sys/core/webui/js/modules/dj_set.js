@@ -141,6 +141,7 @@ export function styleSelects(options, axes = ["genre", "dress", "voice", "tempo"
   const grid = el("div", "dj-style-grid");
   const sel = {};
   for (const axis of axes) {
+    if (Array.isArray(options?.[axis]) && !options[axis].length) continue;   // no choice for this model (turbo «steps»)
     const s = el("select");
     const auto = el("option", "", t("dj.style.auto")); auto.value = "auto"; s.append(auto);
     for (const o of options?.[axis] || []) { const op = el("option", "", o.label); op.value = o.id; s.append(op); }
@@ -158,7 +159,7 @@ export function styleSelects(options, axes = ["genre", "dress", "voice", "tempo"
   };
 }
 
-export function songPanel(state, done, styleOptions) {
+export function songPanel(state, done, styleOptions, model) {
   const box = el("details", "report dj-song");
   box.open = true;
   box.append(el("summary", "", t("dj.song.title")));
@@ -261,6 +262,10 @@ export function songPanel(state, done, styleOptions) {
   });
   const row = el("div", "appr-actions");
   row.append(lang, secs, go, out);
-  box.append(el("p", "muted", t("dj.song.hint")), el("p", "muted", t("dj.suggest.hint")), ideaBox, avoid.box, dressed, own, row);
+  // 🎚️ which DiT sings and its last measured time (C1195: the SFT is slower than the turbo the hint was written for)
+  const which = model?.dit ? el("p", "muted", t("dj.song.model", { dit: model.dit }) +
+    (model.last_minutes ? ` · ${t("dj.song.last", { m: model.last_minutes })}` : "") +
+    (model.sft ? "" : ` · ${t("dj.song.turbo_steps")}`)) : "";
+  box.append(el("p", "muted", t("dj.song.hint")), which, el("p", "muted", t("dj.suggest.hint")), ideaBox, avoid.box, dressed, own, row);
   return box;
 }

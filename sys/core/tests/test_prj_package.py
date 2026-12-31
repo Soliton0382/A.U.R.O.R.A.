@@ -102,3 +102,33 @@ def test_c1021_a_folder_of_another_account_is_said_before_git_runs(cfg, proj, mo
     with pytest.raises(prj_package.PackageError, match="belongs to another account"):
         prj_package.prepare(cfg, "demo", "anna", "First version")
     assert not (proj / ".git").exists()                                  # nothing half-made left behind
+
+
+def test_c1190_big_files_and_checkpoints_stay_out_of_the_history(cfg, proj, tmp_path, monkeypatch):
+    # C1190 (31 Dec: a project's .git at 26 GB of checkpoints, tables and montages): a file over the limit stays on
+    # disk, out of the commit, and the page is told; a resume checkpoint never enters; a ledger with «ckpt» does
+    monkeypatch.setattr(prj_package, "MAX_FILE_B", 1000)
+    (proj / "src" / "big.npz").write_bytes(b"x" * 5000)
+    (proj / "src" / "run_ckpt.pkl").write_bytes(b"y" * 10)
+    (proj / "src" / "iwv_ckpt.jsonl").write_text("{}\n")
+    out = prj_package.prepare(cfg, "demo", "anna", "first")
+    assert out["committed"] and out["skipped_big"] == [{"path": "src/big.npz", "size": 5000}]
+    _clone(proj / "aurora.bundle", tmp_path / "c")
+    files = set(subprocess.run(["git", "-C", str(tmp_path / "c"), "ls-files"], capture_output=True, text=True)
+                .stdout.split())
+    assert "src/main.py" in files and "src/iwv_ckpt.jsonl" in files
+    assert "src/big.npz" not in files and "src/run_ckpt.pkl" not in files
+    assert (proj / "src" / "big.npz").stat().st_size == 5000          # still on disk
+
+
+def test_c1190_a_tracked_file_grown_too_big_keeps_its_last_small_version(cfg, proj, tmp_path, monkeypatch):
+    (proj / "src" / "table.dat").write_bytes(b"a" * 10)
+    prj_package.prepare(cfg, "demo", "anna", "small")
+    monkeypatch.setattr(prj_package, "MAX_FILE_B", 1000)
+    (proj / "src" / "table.dat").write_bytes(b"b" * 5000)
+    (proj / "src" / "more.py").write_text("x = 1\n")
+    out = prj_package.prepare(cfg, "demo", "anna", "grown")
+    assert out["committed"] and [b["path"] for b in out["skipped_big"]] == ["src/table.dat"]
+    _clone(proj / "aurora.bundle", tmp_path / "c")
+    assert (tmp_path / "c" / "src" / "table.dat").read_bytes() == b"a" * 10    # never recorded as deleted
+    assert (tmp_path / "c" / "src" / "more.py").is_file()

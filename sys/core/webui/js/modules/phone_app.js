@@ -35,13 +35,22 @@ export default {
   mount(root) {
     root.classList.add("page");
     useCss("/static/css/phone_app.css");
-    root.innerHTML = `<h2 data-i18n="phoneapp.title"></h2><p class="muted" data-i18n="phoneapp.hint"></p>
+    // owner, 30 Dec: «la pagina … app cellulare non fa capire che c'è anche la parte desktop» — two apps, said at the top
+    root.innerHTML = `<h2 data-i18n="phoneapp.title"></h2><p class="muted" data-i18n="phoneapp.intro"></p>
+      <div class="pa-choose"><button type="button" data-go="pa-phone" data-i18n="phoneapp.go_phone"></button>
+        <button type="button" data-go="pa-deskbox" data-i18n="phoneapp.go_desk"></button></div>
+      <section class="pa-phone"><h3 class="setting-cat" data-i18n="phoneapp.phone_title"></h3>
+      <p class="muted" data-i18n="phoneapp.hint"></p>
       <div class="pa-get"></div><div class="pa-lines"></div><ol class="pa-steps"></ol>
       <details class="pa-bg"><summary data-i18n="phoneapp.bg.title"></summary><p data-i18n="phoneapp.bg.intro"></p>
         <ul><li data-i18n="phoneapp.bg.check"></li><li data-i18n="phoneapp.bg.battery"></li><li data-i18n="phoneapp.bg.recent"></li></ul>
         <table class="pa-brands"><tbody></tbody></table></details>
-      <p class="muted" data-i18n="phoneapp.tips"></p>`;
+      <p class="muted" data-i18n="phoneapp.tips"></p></section>
+      <section class="pa-deskbox"></section>`;
     apply(root);
+    for (const b of root.querySelectorAll(".pa-choose [data-go]"))
+      b.addEventListener("click", () => root.querySelector(`.${b.dataset.go}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    this.desk(root.querySelector(".pa-deskbox"));
     this.get = root.querySelector(".pa-get");
     this.lines = root.querySelector(".pa-lines");
     const brands = root.querySelector(".pa-brands tbody");          // where each maker hides «run in the background»
@@ -64,6 +73,23 @@ export default {
       }
       ol.append(li);
     }
+  },
+
+  // 🖥️ N169 (owner, 27 Nov): the same Aurora on a computer where she is not installed — the window, its address form
+  // (the Android app's), its notifications; C1184 (30 Dec): the installer checks the system and installs what is missing
+  desk(box) {
+    const addr = `https://${location.hostname}:${location.port || "443"}`;
+    const dl = el("a", "pa-download approve", `🖥️ ${t("phoneapp.desk_download")}`);
+    dl.href = "/v1/aurora/app/desk";
+    dl.setAttribute("download", "aurora-desk-client.tar.gz");
+    const ol = el("ol", "pa-steps");
+    ol.append(el("li", "pa-step", t("phoneapp.desk_s1")));
+    const s2 = el("li", "pa-step", t("phoneapp.desk_s2"));
+    s2.append(el("pre", "pa-code", "tar -xzf aurora-desk-client.tar.gz\nsh aurora-desk-client/install.sh"));
+    ol.append(s2, el("li", "pa-step", t("phoneapp.desk_s3", { addr })), el("li", "pa-step", t("phoneapp.desk_s4")));
+    const check = el("p", "muted", t("phoneapp.desk_check"));          // the check alone, nothing installed
+    box.replaceChildren(el("h3", "setting-cat", `🖥️ ${t("phoneapp.desk_title")}`), el("p", "muted", t("phoneapp.desk_hint")),
+      dl, ol, check, el("pre", "pa-code", `tar -xzf aurora-desk-client.tar.gz\nsh aurora-desk-client/check.sh --address ${addr}`));
   },
 
   async enter() {
@@ -90,15 +116,6 @@ export default {
       });
       this.lines.append(ring);
     }
-    // 🖥️ N169 (owner, 27 Nov): the same Aurora on a computer where she is not installed — the window, its address
-    // form (the Android app's), its notifications; one script for the user, nothing as root
-    const desk = el("div", "pa-desk");
-    const dl = el("a", "pa-download", `🖥️ ${t("phoneapp.desk_download")}`);
-    dl.href = "/v1/aurora/app/desk";
-    dl.setAttribute("download", "aurora-desk-client.tar.gz");
-    desk.append(el("h3", "setting-cat", `🖥️ ${t("phoneapp.desk_title")}`), el("p", "muted", t("phoneapp.desk_hint")), dl,
-      el("pre", "pa-code", "tar -xzf aurora-desk-client.tar.gz && sh aurora-desk-client/install.sh"));
-    box.append(desk);
     const mine = (navigator.userAgent.match(/AuroraApp\/([\d.]+)/) || [])[1];
     if (mine) box.append(el("p", "pa-mine", t(a.available && older(mine, a.version) ? "phoneapp.update" : "phoneapp.using",
                                             { v: mine, n: a.version || "" })));

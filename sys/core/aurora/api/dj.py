@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import re
 import time
 
@@ -42,6 +43,26 @@ def _file(name: str, mixes: bool = False):
     return f
 
 
+def _song_model(mixes) -> dict:
+    """The DiT that would sing now and the work time of its last song, measured (work_s in the .song.json), for the
+    page's «about N min» (C1195: the SFT takes longer than the turbo the old hint was written for)."""
+    from aurora import aud_song_models
+    try:
+        dit = aud_song_models.choose(cfg, vram=None, gpus=1)["dit"]
+    except Exception:                                   # no models folder yet: nothing to say
+        return {"dit": "", "sft": False, "last_minutes": None}
+    last = None
+    for f in sorted(mixes.glob("*.song.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
+        try:
+            j = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (j.get("models") or {}).get("dit") == dit and j.get("work_s"):
+            last = round(float(j["work_s"]) / 60, 1)
+            break
+    return {"dit": dit, "sft": aud_song_models.is_sft(dit), "last_minutes": last}
+
+
 def _pick(ref: str):
     """A track to mix: an uploaded one by its name, or one of the mixes — a song Aurora sang, a remix — as «mixes/<name>»
     (owner, 27 Oct: «le canzoni create e caricate finiscono nel player ma si possono selezionare per il mix»)."""
@@ -61,11 +82,12 @@ def dj_state() -> dict:
     from aurora import aud_playlists, aud_song, aud_song_style, sys_lang
     lang = sys_lang.reader(cfg.now())                 # the styles' names in the reader's language (C526)
     tracks, mixes = _list(d), _list(d / "mixes")
+    model = _song_model(d / "mixes")
     have = {t["name"] for t in tracks} | {f"mixes/{m['name']}" for m in mixes}
     return {"styles": aud_dj.styles(lang), "tracks": tracks, "mixes": mixes, "song": aud_song.installed(cfg),
             "playlists": aud_playlists.load(d, have),
             "spotify": {"client_id": str(cfg["AURORA_SPOTIFY_CLIENT_ID"] or "").strip()},
-            "song_style": aud_song_style.options(lang),
+            "song_style": aud_song_style.options(lang, model["sft"]), "song_model": model,
             "busy": _busy.get(me() or "", {}).get("title"), "max_minutes": cfg["AURORA_DJ_MAX_MINUTES"]}
 
 
@@ -362,12 +384,28 @@ async def dj_song(request: Request) -> dict:
                  "lyrics": "[instrumental]" if r["instrumental"] else lyrics, "language": lang, "style": style,
                  **{k: r[k] for k in ("bpm", "key_scale", "lm_temperature", "time_signature", "inference_steps", "lm_cfg_scale") if k in r},
                  **({"negative": negative} if negative else {}), **({"avoid": avoid} if avoid else {})}
+    # owner, 31 Dec: «trasportare la v2 con la complessità della nuova»: a cover — the music model re-sings one of the
+    # user's own tracks (an upload, or «mixes/<name>»), keeping its structure and harmony as much as `strength` says
+    # (ACE-Step's audio_cover_strength: 1 = closest to the source, about 0.2 = only its style)
+    cover = None
+    if isinstance(body.get("cover"), dict):
+        try:
+            strength = float(body["cover"].get("strength", 0.6))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="cover.strength: a number from 0 to 1") from None
+        if not 0.0 <= strength <= 1.0:
+            raise HTTPException(status_code=422, detail="cover.strength: a number from 0 to 1")
+        cover = {"path": str(_pick(str(body["cover"].get("from") or ""))), "strength": strength}
+        if given:
+            given = {**given, "cover": cover}
     title = f"🎤 {(given or {}).get('title') or idea[:60] or 'canzone'}"
     _busy[who] = {"title": title, "since": time.time()}
 
     def work():
         try:
             song = given or aud_song.write(pipeline().llm, idea or "a song on these lyrics", lang, lyrics, style, avoid)
+            if cover and "cover" not in song:
+                song = {**song, "cover": cover}
             stem = re.sub(r"[^\w-]+", "-", song["title"].lower()).strip("-")[:50] or "song"
             out = _dir() / "mixes" / f"{stem}-{time.strftime('%Y%m%d-%H%M')}.mp3"
             r = aud_song.sing(cfg, song, seconds, out)

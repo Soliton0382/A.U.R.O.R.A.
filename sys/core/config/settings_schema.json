@@ -649,11 +649,12 @@
    "type": "enum",
    "choices": [
     "auto",
+    "acestep-v15-xl-sft",
     "acestep-v15-xl-turbo",
     "acestep-v15-turbo"
    ],
    "recommended": "auto",
-   "en": "The music model that sings (ACE-Step's DiT). auto: the XL turbo (4B) when downloaded into the weights folder, else the turbo (2B). With the XL the DiT leaves the GPU while the planner works (CPU offload: slower, not measured).",
+   "en": "The music model that sings (ACE-Step's DiT). auto: the XL SFT (4B, 50 steps, best quality) when downloaded into the weights folder, else the XL turbo (4B), else the turbo (2B). With two GPUs the DiT runs on the first and the planner on the second. With the XL the DiT leaves the GPU while the planner works (CPU offload: slower, not measured).",
    "it": "Il modello musicale che canta (il DiT di ACE-Step). auto: l'XL turbo (4B) se è scaricato nella cartella dei pesi, altrimenti il turbo (2B). Con l'XL il DiT lascia la GPU mentre lavora il pianificatore (scarico su CPU: più lento, non misurato).",
    "category": "attachments",
    "optional": true,

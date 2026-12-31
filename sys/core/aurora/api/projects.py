@@ -222,7 +222,7 @@ async def project_save(name: str, request: Request) -> dict:
     who = me()
     out = await in_thread(lambda: _pkg(prj_package.prepare, name, who, message, bundle=False))
     log.info("audit: project %s saved from the page (cage)", name)
-    return {"saved": out["committed"], "text": (out["commits"] or [""])[0][:300]}
+    return {"saved": out["committed"], "text": (out["commits"] or [""])[0][:300], "skipped_big": out.get("skipped_big", [])}
 
 
 @router.get("/v1/aurora/projects/{name}/policy", dependencies=[Depends(auth)])

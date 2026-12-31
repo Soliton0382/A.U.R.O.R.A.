@@ -43,13 +43,23 @@ export async function songEditor({ editor, it, styleOptions, reload, btn }) {
     sing({ style: chosen });
   });
   close.addEventListener("click", () => { editor.hidden = true; });
+  // 🔁 a cover (owner, 31 Dec): this track re-sung by the music model, its shape kept as much as the slider says
+  const strength = el("input");
+  strength.type = "range"; strength.min = "0.2"; strength.max = "0.9"; strength.step = "0.01"; strength.value = "0.5";
+  const sv = el("span", "muted", strength.value);
+  strength.addEventListener("input", () => { sv.textContent = strength.value; });
+  const cover = btn(t("dj.player.cover"), "");
+  cover.addEventListener("click", () => sing({ cover: { from: `mixes/${it.name}`, strength: Number(strength.value) } }));
+  const coverRow = el("div", "appr-actions");
+  coverRow.append(el("label", "", t("dj.player.cover_strength")), strength, sv, cover);
   const row = el("div", "appr-actions");
   row.append(save, again, close, out);
   const dressRow = el("div", "appr-actions");
   dressRow.append(dice, redress);
   editor.replaceChildren(el("strong", "", `✏️ ${nice(it.name)}`), el("label", "", t("dj.player.f_title")), title,
     el("label", "", t("dj.player.f_caption")), capBox, avoid.box, el("label", "", t("dj.player.f_lyrics")), lyr, row,
-    el("strong", "", `🎨 ${t("dj.player.redress_title")}`), style.grid, dressRow);
+    el("strong", "", `🎨 ${t("dj.player.redress_title")}`), style.grid, dressRow,
+    el("p", "muted", t("dj.player.cover_hint")), coverRow);
   editor.hidden = false;
   editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }

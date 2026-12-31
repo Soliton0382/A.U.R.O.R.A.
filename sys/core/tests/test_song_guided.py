@@ -181,7 +181,7 @@ def test_auto_prefers_the_xl_and_offloads_it(cfg, weights):
     assert p["dit"] == "acestep-v15-xl-turbo" and p["env"]["ACESTEP_CONFIG_PATH"] == "acestep-v15-xl-turbo"
     assert p["env"]["ACESTEP_OFFLOAD_DIT_TO_CPU"] == "1" and p["env"]["ACESTEP_CHECKPOINTS_DIR"] == str(weights)
     assert M.record(p) == {"dit": "acestep-v15-xl-turbo", "lm": "acestep-5Hz-lm-1.7B",
-                           "offload": ["ACESTEP_OFFLOAD_DIT_TO_CPU", "ACESTEP_OFFLOAD_TO_CPU"]}
+                           "offload": ["ACESTEP_OFFLOAD_DIT_TO_CPU", "ACESTEP_OFFLOAD_TO_CPU"], "sft": False}
 
 
 def test_the_4b_planner_only_where_ace_step_takes_it(cfg, weights):
@@ -221,3 +221,27 @@ def test_the_server_gets_the_models_chosen(cfg, weights, monkeypatch, tmp_path):
     aud_song._server(cfg, "k", 8011, M.choose(cfg, vram=15.9))
     assert seen["ACESTEP_CONFIG_PATH"] == "acestep-v15-xl-turbo" and seen["ACESTEP_OFFLOAD_DIT_TO_CPU"] == "1"
     assert seen["ACESTEP_LM_MODEL_PATH"] == str(weights / "acestep-5Hz-lm-1.7B") and seen["HF_HUB_OFFLINE"] == "1"
+
+
+def test_the_sft_first_split_on_two_cards_with_its_steps(cfg, weights):
+    # owner, 31 Dec: the XL SFT when downloaded; DiT and planner on two GPUs, nothing parked on the CPU; 50 steps
+    for m in ("acestep-v15-xl-turbo", "acestep-v15-xl-sft", "acestep-5Hz-lm-1.7B"):
+        _model(weights, m)
+    p = M.choose(cfg, vram=15.9, gpus=2)
+    assert p["dit"] == "acestep-v15-xl-sft" and p["steps"] == M.SFT_STEPS == 50
+    assert p["env"]["ACESTEP_DEVICE"] == "cuda" and p["env"]["ACESTEP_LM_DEVICE"] == "cuda:1"
+    assert p["env"]["ACESTEP_OFFLOAD_DIT_TO_CPU"] == "1"                 # bf16 on the CPU before the card (C1194)
+    one = M.choose(cfg, vram=15.9, gpus=1)                                # one card: back to one at a time
+    assert one["env"]["ACESTEP_OFFLOAD_DIT_TO_CPU"] == "1" and "ACESTEP_DEVICE" not in one["env"]
+    cfg.values.update(AURORA_SONG_DIT="acestep-v15-xl-turbo")
+    assert M.choose(cfg, vram=15.9, gpus=2)["steps"] is None              # a turbo keeps the dress's steps
+
+
+def test_the_dit_knobs_follow_the_model(cfg, weights):
+    # C1195 (31 Dec): a turbo takes 8 steps whatever the dress says; the SFT its steps and guidance by «detail»/«adherence»
+    assert M.knobs("acestep-v15-xl-turbo", {"steps": "max", "adherence": "strict"}) == {"inference_steps": 8}
+    assert M.knobs("acestep-v15-xl-sft", {}) == {"inference_steps": 50, "guidance_scale": 7.0}
+    assert M.knobs("acestep-v15-xl-sft", {"steps": "standard", "adherence": "loose"}) == {"inference_steps": 30, "guidance_scale": 5.0}
+    assert M.knobs("acestep-v15-xl-sft", {"steps": "max", "adherence": "strict"}) == {"inference_steps": 70, "guidance_scale": 9.0}
+    from aurora import aud_song_style as ST
+    assert ST.options("it", sft=False)["steps"] == [] and len(ST.options("en", sft=True)["steps"]) == 3

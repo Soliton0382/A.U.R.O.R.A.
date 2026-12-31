@@ -18,6 +18,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -117,11 +118,24 @@ def _server(cfg: sys_config.Config, key: str, port: int, pick: dict | None = Non
     pick = pick or aud_song_models.choose(cfg)
     env = {**os.environ, **inside(cfg.root), "ACESTEP_API_HOST": "127.0.0.1", "ACESTEP_API_PORT": str(port), "ACESTEP_API_KEY": key,
            "ACESTEP_LM_BACKEND": "pt", **pick["env"],
+           # the cover's source is accepted only under tempfile.gettempdir() (release_task_audio_paths), which Python
+           # caches before ACE-Step's lifespan sets TMPDIR: the first covers got 400. TMPDIR given from the start.
+           "TMPDIR": inside(cfg.root)["ACESTEP_TMPDIR"],
            "HF_HUB_OFFLINE": "1"}                       # the weights are the owner's download: nothing fetched here
     cfg.path("AURORA_LOG_DIR").mkdir(parents=True, exist_ok=True)
     log = open(cfg.path("AURORA_LOG_DIR") / "song.log", "ab")
     return subprocess.Popen(command(cfg), cwd=cfg.path("AURORA_SONG_DIR"), env=env,
                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+
+
+def _cover_copy(cfg: sys_config.Config, src: str) -> str:
+    """The cover's source copied into ACE-Step's temp folder: its API takes an absolute audio path only from there
+    (release_task_audio_paths.validate_audio_path). One copy, replaced at each cover."""
+    tmp = Path(inside(cfg.root)["ACESTEP_TMPDIR"])
+    tmp.mkdir(parents=True, exist_ok=True)
+    dst = tmp / ("aurora-cover" + Path(src).suffix.lower())
+    shutil.copyfile(src, dst)
+    return str(dst)
 
 
 def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None) -> dict:
@@ -142,6 +156,8 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
     from . import aud_song_models
     pick = aud_song_models.choose(cfg)
     log.info("song: DiT %s, planner %s%s", pick["dit"], pick["lm"] or "none", f" ({'; '.join(pick['notes'])})" if pick["notes"] else "")
+    # the DiT's own fields (aud_song_models.knobs, 31 Dec): a turbo's 8 steps; the SFT's steps and guidance by the dress
+    song = {**song, **aud_song_models.knobs(pick["dit"], song.get("style"))}
     with mdl_image.gpu_lock(cfg, limit, f"song {out.stem}"):
         try:
             if mdl_image._active(mdl_image.LLM_UNIT):        # the reasoner out of the GPU, as for a dream
@@ -167,9 +183,12 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
                 "thinking": bool(cfg["AURORA_SONG_THINKING"]),
                 # the dress's own fields (aud_song_style): the tempo, the key, how bold the planner is
                 **{k: song[k] for k in ("bpm", "key_scale", "lm_temperature", "time_signature", "inference_steps",
-                                        "lm_cfg_scale") if song.get(k) is not None},
+                                        "lm_cfg_scale", "guidance_scale") if song.get(k) is not None},
                 # the mix's elements left out (aud_song_style): what the planner must not put in
-                **({"lm_negative_prompt": song["negative"]} if song.get("negative") else {})})
+                **({"lm_negative_prompt": song["negative"]} if song.get("negative") else {}),
+                # a cover (api/dj.py): one of the user's tracks re-sung, its shape kept as much as the strength says
+                **({"task_type": "cover", "src_audio_path": _cover_copy(cfg, song["cover"]["path"]),
+                    "audio_cover_strength": float(song["cover"]["strength"])} if song.get("cover") else {})})
             r.raise_for_status()
             task = r.json()["data"]["task_id"]
             say("song.sing", {"task": task})
@@ -204,7 +223,9 @@ def sing(cfg: sys_config.Config, song: dict, seconds: int, out: Path, emit=None)
                 ok = mdl_image.reasoner_back(cfg, 600)
                 log.info("song: %s started again (%s)", mdl_image.LLM_UNIT, "healthy" if ok else "NOT healthy yet")
                 say("song.swap", {"start": mdl_image.LLM_UNIT, "healthy": ok})
-    out.with_suffix(".song.json").write_text(json.dumps({**song, "seconds": seconds, "models": aud_song_models.record(pick)},
+    work = round(time.time() - t0, 1)                        # measured, shown on the page as the model's last time
+    out.with_suffix(".song.json").write_text(json.dumps({**song, "seconds": seconds, "work_s": work,
+                                                         "models": aud_song_models.record(pick)},
                                                         ensure_ascii=False, indent=1),
                                              encoding="utf-8")
-    return {"file": out.name, "title": song["title"], "seconds": round(time.time() - t0, 1), "swap": swapped}
+    return {"file": out.name, "title": song["title"], "seconds": work, "swap": swapped}

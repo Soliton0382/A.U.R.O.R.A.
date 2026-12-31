@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import (agt_asked, agt_phone, agt_tools, desk_catalog, desk_plan, desk_run, kno_compute, kno_prove, prj_discover, prj_longrun,
+from . import (agt_antivirus, agt_asked, agt_health, agt_phone, agt_printer, agt_tools, desk_catalog, desk_plan, desk_run, kno_compute, kno_prove, prj_discover, prj_longrun,
                prj_novelty, prj_prereg, prj_proof)
 from . import agt_loop as L  # its own names read at the call
 from .agt_loop_report import SEP
@@ -184,6 +184,12 @@ class AgentCalls:
             return kno_prove.agent_call(self, args)
         if name == kno_compute.NAME:                         # 🧮 compute instead of remembering, in the cage (N158)
             return kno_compute.agent_call(self, args)
+        if name in agt_printer.NAMES:                        # 🖨️ the 3-D printer section, in the chat (owner, 30 Dec)
+            return agt_printer.agent_call(self, name, args)
+        if name in agt_antivirus.NAMES:                      # 🦠 the antivirus section, in the chat (owner, 30 Dec)
+            return agt_antivirus.agent_call(self, name, args)
+        if name in agt_health.NAMES:                         # 🩺 Aurora's own health, as the Status page (C1183)
+            return agt_health.agent_call(self, name, args)
         if name == desk_catalog.NAME:                        # 🖥️ what she knows on a desktop, read only (N157 phase A)
             return desk_catalog.agent_call(self, args)
         if name == desk_run.NAME:                            # 🖥️ do one, approved on the phone (N157 stage 4a)

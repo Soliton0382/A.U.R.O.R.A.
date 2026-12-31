@@ -101,10 +101,12 @@ TEMPOS = {"slow": ("Lento", "Slow", 78), "mid": ("Medio", "Medium", 112), "fast"
 KEYS = {"major": ("Maggiore (luminosa)", "Major (bright)", "major"), "minor": ("Minore (malinconica)", "Minor (moody)", "minor")}
 CREATIVITY = {"safe": ("Sicura", "Safe", 0.7), "balanced": ("Equilibrata", "Balanced", 0.85), "bold": ("Audace", "Bold", 1.05)}
 # the music model's own fields (owner, 28 Oct: «aggiungi i parametri del modello musicale nella pagina»), only those that
-# act on the turbo model installed: its guidance_scale works only on the base model (ACE-Step's API.md), so it is not here
+# act on the model installed. 31 Dec (C1195): a turbo DiT takes 8 steps whatever is asked, so «detail» is shown only for
+# the SFT DiT, with its own steps (aud_song_models.SFT_STEPS_BY); «adherence» also sets the SFT's guidance
 METERS = {"4": ("4/4", "4/4", "4"), "3": ("3/4 (valzer)", "3/4 (waltz)", "3"), "6": ("6/8", "6/8", "6"), "2": ("2/4 (marcia)", "2/4 (march)", "2")}
-STEPS = {"standard": ("Rifinitura standard", "Standard detail", 8), "fine": ("Più rifinita (più lenta)", "Finer (slower)", 14),
-         "max": ("Massima (la più lenta)", "Most detail (slowest)", 20)}          # turbo: 1-20, 8 recommended
+STEPS = {"standard": ("Rifinitura standard (30 passi)", "Standard detail (30 steps)", 30),
+         "fine": ("Più rifinita (50 passi, consigliata)", "Finer (50 steps, recommended)", 50),
+         "max": ("Massima (70 passi, la più lenta)", "Most detail (70 steps, slowest)", 70)}   # the SFT DiT's steps
 ADHERENCE = {"loose": ("Libera", "Loose", 1.8), "normal": ("Normale", "Normal", 2.5), "strict": ("Stretta", "Strict", 3.5)}  # the planner's CFG
 NOTES = ["C", "D", "E", "F", "G", "A", "B"]
 AXES = {"genre": GENRES, "dress": DRESSES, "voice": VOICES, "tempo": TEMPOS, "key": KEYS, "creativity": CREATIVITY,
@@ -113,10 +115,13 @@ INSPIRATION_MAX = 160
 AVOID_MAX = 400                                       # «Da evitare»: what the planner's negative prompt may carry
 
 
-def options(lang: str = "it") -> dict:
-    """Each axis with its choices, for the page: {axis: [{"id", "label"}]} («auto» is the page's own first choice)."""
+def options(lang: str = "it", sft: bool = True) -> dict:
+    """Each axis with its choices, for the page: {axis: [{"id", "label"}]} («auto» is the page's own first choice).
+    With a turbo DiT (`sft` False) «steps» has no choice: the page says «8 steps, fixed» instead (C1195)."""
     k = 0 if lang.startswith("it") else 1
     out = {axis: [{"id": i, "label": v[k]} for i, v in table.items()] for axis, table in AXES.items()}
+    if not sft:
+        out["steps"] = []
     from . import aud_song_vocab                      # the «Da evitare» chips (owner, 12 Dec)
     return {**out, "mix": [{"id": i, "label": v[k]} for i, v in MIX.items()], "avoid": aud_song_vocab.vocab()["avoid"]}
 
